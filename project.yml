@@ -1,0 +1,27 @@
+name: PitStopTiming
+options:
+  deploymentTarget:
+    iOS: '17.0'
+settings:
+  base:
+    SWIFT_VERSION: '6.0'
+    MARKETING_VERSION: 0.1.0
+    CURRENT_PROJECT_VERSION: 1
+targets:
+  PitStopTiming:
+    type: application
+    platform: iOS
+    sources: [PitStopTiming]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.panandafog.pitstoptiming
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: PitStop Timing
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        TARGETED_DEVICE_FAMILY: '1,2'
+schemes:
+  PitStopTiming:
+    build:
+      targets:
+        PitStopTiming: all
