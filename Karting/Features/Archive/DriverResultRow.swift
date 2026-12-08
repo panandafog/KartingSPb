@@ -1,0 +1,52 @@
+import SwiftUI
+
+struct DriverResultRow: View {
+    let result: DriverResult
+    let pilot: PilotPresentation
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(result.position ?? "—")
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .frame(minWidth: 22, alignment: .leading)
+                .accessibilityLabel(String(localized: "Место \(result.position ?? String(localized: "не указано"))"))
+            ActivityBoxPortrait(pilot: pilot.identity.activityBox, size: 28)
+                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text(pilot.name.localizedDriverName)
+                    if pilot.isMe { Text("Вы").font(.caption).foregroundStyle(.tint) }
+                }
+                if let nickname = result.nickname {
+                    Text(nickname)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                if let crew = result.crew {
+                    Text(crew)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                HStack(spacing: 8) {
+                    if let kart = result.kart { Text("Карт №\(kart)") }
+                    if let laps = result.laps { Text("Кругов: \(laps)") }
+                }
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+            VStack(alignment: .trailing, spacing: 4) {
+                if let best = result.bestLap {
+                    Text(best)
+                        .accessibilityLabel(String(localized: "Лучший круг \(best)"))
+                        .accessibilityIdentifier("best-lap-\(result.id)")
+                }
+                if let gap = result.leaderGap {
+                    Text(gap).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .monospacedDigit()
+        }
+    }
+}

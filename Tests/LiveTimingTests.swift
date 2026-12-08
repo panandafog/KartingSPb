@@ -1,0 +1,583 @@
+import Foundation
+import Testing
+@testable import Karting
+
+struct LiveTimingTests {
+    private let arrival = Date(timeIntervalSince1970: 1_796_325_239)
+
+    @Test
+    func sourceLabelsUseTheConnectedProviderAndDistinguishTheArchive() {
+        #expect(DataSource.live(on: .drive, origin: .standard) == .kartChronoLive)
+        #expect(DataSource.live(on: .narvskaya, origin: .standard) == .publicLive)
+        #expect(DataSource.live(on: .premium, origin: .activityBox) == .activityBoxLive)
+        #expect(RaceTrack.drive.archiveDataSource == .kartChronoArchive)
+        #expect(RaceTrack.premium.archiveDataSource == .publicArchive)
+        #expect(DataSource.activityBoxSaved != .activityBoxLive)
+    }
+
+    @Test
+    func liveDriverUsesTheExactTrackAndDriverIDForProfiles() throws {
+        let driver = LiveDriver(id: "158", name: "Андрей")
+        let narvskaya = try #require(driver.profile(on: .narvskaya))
+        let premium = try #require(driver.profile(on: .premium))
+        #expect(narvskaya.url.path == "/tracks/narvskaya/drivers/158")
+        #expect(premium.url.path == "/tracks/premium/drivers/158")
+        #expect(driver.profile(on: .drive) == nil)
+        #expect(LiveDriver(id: "-1005").profile(on: .narvskaya) == nil)
+        #expect(driver.pilotDestination(on: .narvskaya, origin: .standard) == .timingProfile(reference: narvskaya, name: "Андрей"))
+    }
+
+    @Test
+    func activityBoxPilotNavigationKeepsTheSelectedDriversResult() {
+        let driver = LiveDriver(id: "158", position: 2, name: "  Андрей\n", kart: "5", laps: 6, bestLap: 32000)
+        let destination = driver.pilotDestination(on: .premium, origin: .activityBox, raceName: "Финал", observedAt: arrival)
+        let expected = ActivityBoxLivePilot(track: .premium, name: "Андрей", raceName: "Финал", observedAt: arrival, driver: driver)
+        #expect(destination == .activityBoxPilot(expected))
+        let namesake = LiveDriver(id: "159", position: 1, name: "Андрей", kart: "9", laps: 6, bestLap: 31000)
+        let otherDestination = namesake.pilotDestination(on: .premium, origin: .activityBox, raceName: "Финал", observedAt: arrival)
+        #expect(destination != otherDestination)
+        #expect(destination != driver.pilotDestination(on: .drive, origin: .activityBox, raceName: "Финал", observedAt: arrival))
+        #expect(LiveDriver(id: "158", name: " — ").pilotDestination(on: .premium, origin: .activityBox) == nil)
+        #expect(LiveDriver(id: "158").pilotDestination(on: .premium, origin: .activityBox) == nil)
+        #expect(driver.pilotDestination(on: .premium, origin: nil) == nil)
+    }
+
+    @Test
+    func timingSnapshotKeepsTheOriginalPassingTimeInsteadOfPacketTime() throws {
+        let earlier = arrival.addingTimeInterval(-3600)
+        let oldTime = Int(earlier.timeIntervalSince1970 * 1000)
+        var feed = TimingLiveState(track: .narvskaya)
+        let frame = """
+        {"id":41,"mode":0,"serverTime":1796325239000,"pitlaneKarts":[101,102],
+         "drivers":[{"driver":{"id":12},"laps":[{"number":3,"time":35000,"receivedAt":\(oldTime)}]}]}
+        """
+        let snapshot = feed.apply(frame, now: arrival)
+        let race = try #require(snapshot)
+        #expect(race.lastPassingAt == earlier)
+        #expect(race.latestTiming?.date == earlier)
+        #expect(race.phase(at: arrival) == .snapshot)
+        #expect(race.pitlaneKarts == [101, 102])
+
+        let freshTime = Int(arrival.timeIntervalSince1970 * 1000)
+        let update = feed.apply(
+            """
+            {"id":41,"drivers":[{"driver":{"id":12},"laps":[{"number":4,"time":36000,"receivedAt":\(freshTime)}]}]}
+            """, now: arrival
+        )
+        let running = try #require(update)
+        #expect(running.lastPassingAt == arrival)
+        #expect(running.phase(at: arrival) == .running)
+        let late = feed.apply(frame, now: arrival.addingTimeInterval(30))
+        #expect(late?.lastPassingAt == arrival)
+    }
+
+    @Test
+    func kartChronoReadsCommonStartAndUsesSourceTimestamps() throws {
+        let start = arrival.addingTimeInterval(-600)
+        let last = arrival.addingTimeInterval(-10)
+        let startTime = Int(start.timeIntervalSince1970 * 1000)
+        let endTime = Int(last.timeIntervalSince1970 * 1000)
+        var feed = KartChronoLiveState()
+        let snapshot = feed.apply(
+            """
+            {"111":"heat","107":1,"501":"Base Config","changes":{
+              "-1":{"0":{"403":-1,"405":\(startTime),"411":0,"412":3,"413":\(endTime)}},
+              "-2":{"0":{"403":-1,"405":\(startTime),"411":0}}
+             },"results":{"-1":{"1":1,"21":"Rimo Evo6","11":27901,"12":28000,"32":29000}}}
+            """, now: arrival
+        )
+        let race = try #require(snapshot)
+        #expect(race.startedAt == start)
+        #expect(race.lastSessionAt == last)
+        #expect(race.latestTiming?.label == "Последняя запись сессии")
+        #expect(race.configuration == "Base Config")
+        #expect(race.drivers.first?.kartModel == "Rimo Evo6")
+        #expect(race.drivers.first?.previousLap == 27901)
+        #expect(race.drivers.first?.averageLap == 29000)
+
+        let timestamp = Int64(arrival.timeIntervalSince1970 * 1000)
+        let record: [Int32] = [-1, 7, 4, 4, 1, 0, 0, 0, 28000,
+                               Int32(truncatingIfNeeded: timestamp), Int32(timestamp >> 32), 2, 0]
+        var packet = Data("BINLAPS:".utf8)
+        for value in record {
+            var word = value.littleEndian
+            withUnsafeBytes(of: &word) { packet.append(contentsOf: $0) }
+        }
+        let update = feed.applyLaps(packet)
+        #expect(update?.lastPassingAt == arrival)
+        #expect(update?.latestTiming?.label == "Последняя отсечка")
+        let next = feed.apply(#"{"111":"another"}"#, now: arrival)
+        #expect(next?.startedAt == nil)
+        #expect(next?.latestTiming == nil)
+    }
+
+    @Test
+    func timingMergesDeltasAndKeepsTheLastValidLap() throws {
+        var feed = TimingLiveState(track: .premium)
+        let initialFrame = feed.apply(
+            """
+            {"id":41,"track":"premium","name":"Заезд 41","mode":1,"drivers":[
+                {"driver":{"id":12,"name":"Первый"},"position":1,"number":6,"stint":{"kart":8},
+                 "laps":[{"number":1,"time":37103},{"number":2,"time":36290}]},
+                {"driver":{"id":14,"name":"Второй"},"position":2,"number":9,
+                 "laps":[{"number":1,"time":39880}]}
+            ]}
+            """, now: arrival
+        )
+        let initial = try #require(initialFrame)
+        #expect(initial.phase(at: arrival) == .snapshot)
+        #expect(initial.drivers.first?.kart == "8")
+        #expect(initial.drivers.first?.bestLap == 36290)
+        #expect(initial.drivers.first?.previousLap == 37103)
+        #expect(initial.drivers.first?.lapBeforePrevious == nil)
+
+        let updateFrame = feed.apply(
+            """
+            {"id":41,"track":"premium","drivers":[
+                {"driver":{"id":12},"laps":[null,{"number":3,"time":36008}]}
+            ]}
+            """, now: arrival
+        )
+        let update = try #require(updateFrame)
+        #expect(update.phase(at: arrival) == .running)
+        #expect(update.drivers.map(\.id) == ["12", "14"])
+        #expect(update.drivers.first?.laps == 3)
+        #expect(update.drivers.first?.lastLap == 36008)
+        #expect(update.drivers.first?.previousLap == 36290)
+        #expect(update.drivers.first?.lapBeforePrevious == 37103)
+        #expect(update.drivers.first?.bestLap == 36008)
+        #expect(update.phase(at: arrival.addingTimeInterval(181)) == .snapshot)
+
+        let lateFrame = feed.apply(
+            #"{"id":41,"track":"premium","drivers":[{"driver":{"id":12},"laps":[{"number":2,"time":36290}]}]}"#,
+            now: arrival.addingTimeInterval(30)
+        )
+        let late = try #require(lateFrame)
+        #expect(late.drivers.first?.lastLap == 36008)
+        #expect(late.drivers.first?.lapBeforePrevious == 37103)
+        #expect(late.lastNewLap == arrival)
+        let unrelated = feed.apply(#"{"id":70,"track":"narvskaya","drivers":[]}"#, now: arrival)
+        #expect(unrelated == nil)
+
+        let nextFrame = feed.apply(#"{"id":42,"track":"premium","name":"Заезд 42 Pit\u0053top","drivers":[]}"#, now: arrival)
+        let next = try #require(nextFrame)
+        #expect(next.name == "Заезд 42")
+        #expect(next.phase(at: arrival) == .waiting)
+        #expect(next.drivers.isEmpty)
+    }
+
+    @Test
+    func kartChronoPreservesPartialUpdatesAndHonorsFinishFlag() throws {
+        var feed = KartChronoLiveState()
+        let initialFrame = feed.apply(
+            """
+            {"command":"clear","111":"heat-a","104":"Заезд 7","106":0,"results":{
+                "-8":{"1":1,"3":"39","4":"Пилот &amp; Ко","6":26977,"10":27553,"13":55},
+                "-9":{"1":2,"3":42,"4":"Второй","6":27012,"13":54}
+            }}
+            """, now: arrival
+        )
+        let initial = try #require(initialFrame)
+        #expect(initial.phase(at: arrival) == .snapshot)
+        #expect(initial.drivers.first?.name == "Пилот & Ко")
+        #expect(initial.drivers.last?.kart == "42")
+
+        let clockFrame = feed.apply(#"{"100":120,"results":{"-8":{"5":2}}}"#, now: arrival)
+        let clock = try #require(clockFrame)
+        #expect(clock.drivers == initial.drivers)
+        #expect(clock.progress == .elapsed(seconds: 120))
+        let updateFrame = feed.apply(#"{"results":{"-8":{"10":26901,"6":26901,"13":56}}}"#, now: arrival)
+        let update = try #require(updateFrame)
+        #expect(update.phase(at: arrival) == .running)
+        #expect(update.drivers.count == 2)
+        #expect(update.drivers.first?.position == 1)
+        #expect(update.drivers.first?.lastLap == 26901)
+        #expect(update.drivers.first?.bestLap == 26901)
+
+        let finishFrame = feed.apply(#"{"106":3}"#, now: arrival)
+        let finish = try #require(finishFrame)
+        #expect(finish.phase(at: arrival) == .finished)
+        let nextFrame = feed.apply(#"{"command":"clear","111":"heat-b","104":"Pit&#45;Stop — Заезд 8","106":4}"#, now: arrival)
+        let next = try #require(nextFrame)
+        #expect(next.name == "Заезд 8")
+        #expect(next.drivers.isEmpty)
+        #expect(next.phase(at: arrival) == .warmup)
+        #expect(next.progress == nil)
+    }
+
+    @Test
+    func kartChronoDecodesBothGapsAndMergesRaceProgress() throws {
+        var feed = KartChronoLiveState()
+        let snapshot = feed.apply(
+            #"{"111":"a","108":"finishByLaps","102":62,"103":6,"results":{"-1":{"1":2,"14":1653,"15":-1}}}"#,
+            now: arrival
+        )
+        let first = try #require(snapshot)
+        #expect(first.progress == .remainingLaps(6, total: 62))
+        #expect(first.drivers.first?.leaderGap == .milliseconds(1653))
+        #expect(first.drivers.first?.interval == .laps(1))
+
+        let updateFrame = feed.apply(#"{"103":0,"results":{"-1":{"14":-200000,"15":0}}}"#, now: arrival)
+        let update = try #require(updateFrame)
+        #expect(update.progress == .remainingLaps(0, total: 62))
+        #expect(update.drivers.first?.leaderGap == .sectors(2))
+        #expect(update.drivers.first?.interval == nil)
+
+        let timedFrame = feed.apply(#"{"111":"b","108":"finishByTime","101":45,"100":300}"#, now: arrival)
+        let timed = try #require(timedFrame)
+        #expect(timed.progress == .remainingTime(seconds: 45))
+        #expect(timed.drivers.isEmpty)
+    }
+
+    @Test
+    func timingShowsRaceGapAndStintWithoutRewindingOnLateLaps() throws {
+        var feed = TimingLiveState(track: .narvskaya)
+        let snapshot = feed.apply(
+            """
+            {"id":42,"mode":0,"elapsed":822988,"drivers":[{"driver":{"id":12},"position":2,
+             "laps":[{"number":11,"time":74917,"gapTime":1043}],
+             "stint":{"number":1,"length":11,"avgTime":74841,"bestTime":72705,"kart":42}}]}
+            """, now: arrival
+        )
+        let first = try #require(snapshot)
+        #expect(first.progress == .elapsed(seconds: 822))
+        #expect(first.drivers.first?.leaderGap == .milliseconds(1043))
+        #expect(first.drivers.first?.stint?.averageLap == 74841)
+
+        let lateFrame = feed.apply(
+            #"{"id":42,"elapsed":1000,"drivers":[{"driver":{"id":12},"laps":[{"number":10,"time":74001,"gapTime":999}]}]}"#,
+            now: arrival
+        )
+        let late = try #require(lateFrame)
+        #expect(late.progress == first.progress)
+        #expect(late.drivers.first?.leaderGap == first.drivers.first?.leaderGap)
+        let changeFrame = feed.apply(
+            #"{"id":42,"drivers":[{"driver":{"id":12},"position":1,"stint":{"number":2,"length":1,"kart":43}}]}"#,
+            now: arrival
+        )
+        let change = try #require(changeFrame)
+        #expect(change.drivers.first?.leaderGap == nil)
+        #expect(change.drivers.first?.stint == LiveStint(number: 2, laps: 1))
+
+        let timeAttackFrame = feed.apply(
+            #"{"id":43,"mode":1,"elapsed":0,"drivers":[{"driver":{"id":12},"position":2,"laps":[{"number":4,"time":74560,"gapTime":100}]}]}"#,
+            now: arrival
+        )
+        let timeAttack = try #require(timeAttackFrame)
+        #expect(timeAttack.progress == nil)
+        #expect(timeAttack.drivers.first?.leaderGap == nil)
+        #expect(timeAttack.drivers.first?.previousLap == nil)
+    }
+
+    @Test
+    func kartChronoMergesTimersAndPitStopsWithoutAddingUnknownDrivers() throws {
+        var feed = KartChronoLiveState()
+        let snapshot = feed.apply(
+            """
+            {"111":"heat-a","results":{"-1":{"1":1,"27":2,"28":31625}},
+             "sessions":{"-1":{"29":814000,"44":3150},"-2":{"44":1234}}}
+            """, now: arrival
+        )
+        let race = try #require(snapshot)
+        #expect(race.drivers.map(\.id) == ["-1"])
+        #expect(race.drivers.first?.sessionTime == 814000)
+        #expect(race.drivers.first?.currentLapTime == 3150)
+        #expect(race.drivers.first?.pitCount == 2)
+        #expect(race.drivers.first?.pitTime == 31625)
+
+        let timer = feed.apply(#"{"sessions":{"-1":{"44":0}}}"#, now: arrival)
+        #expect(timer?.drivers.first?.currentLapTime == 0)
+        #expect(timer?.drivers.first?.sessionTime == 814000)
+        #expect(timer?.drivers.first?.pitCount == 2)
+
+        let reset = feed.apply(#"{"111":"heat-b","results":{"-1":{"1":1,"27":0,"28":0}}}"#, now: arrival)
+        #expect(reset?.drivers.first?.currentLapTime == nil)
+        #expect(reset?.drivers.first?.sessionTime == nil)
+        #expect(reset?.drivers.first?.pitCount == nil)
+        #expect(reset?.drivers.first?.pitTime == nil)
+    }
+
+    @Test
+    func freshlyConnectedReaderStartsFromItsOwnSnapshot() throws {
+        let frame = """
+        {"command":"clear","111":"heat-b","104":"Заезд 8","106":0,
+         "results":{"-12":{"1":1,"3":21,"10":26901,"13":5}}}
+        """
+        var freshFeed = KartChronoLiveState()
+        let reconnectedFrame = freshFeed.apply(frame, now: arrival)
+        let reconnected = try #require(reconnectedFrame)
+        #expect(reconnected.drivers.map(\.id) == ["-12"])
+        #expect(reconnected.phase(at: arrival) == .snapshot)
+    }
+
+    @Test
+    func kartChronoReadsItsPublicTrackIdentifier() throws {
+        let endpoint = try LiveTimingEndpoint.kartChrono(page: #"<script>var trackId = "drive-test_1";</script>"#)
+        #expect(endpoint.request.url?.absoluteString == "wss://kartchrono.com:9180")
+        #expect(endpoint.request.value(forHTTPHeaderField: "Origin") == "https://rodeodrive.kartchrono.com")
+        #expect(endpoint.subscription == #"{"trackId":"drive-test_1"}"#)
+        #expect(throws: ArchiveError.self) {
+            try LiveTimingEndpoint.kartChrono(page: "<html></html>")
+        }
+    }
+}
+
+struct ActivityBoxLiveTimingTests {
+    @Test
+    func computesIntervalsOnlyForAdjacentDriversOnTheLeadersLap() throws {
+        let frame = """
+        {"S":1,"N":"[HEAT] 42","D":[
+          {"D":11,"P":1,"L":10,"G":""},
+          {"D":12,"P":2,"L":10,"G":"+11.911"},
+          {"D":13,"P":3,"L":10,"G":"+12.416"},
+          {"D":15,"P":5,"L":10,"G":"+13.699"},
+          {"D":16,"P":6,"L":9,"G":"+1 круг"},
+          {"D":17,"P":7,"L":9,"G":"+18.338"}]}
+        """
+        let snapshot = try #require(ActivityBoxLiveSnapshot.decode(Data(frame.utf8)))
+        let race = snapshot.race(at: .now)
+        #expect(race.drivers.map(\.interval) == [nil, .milliseconds(11_911), .milliseconds(505), nil, nil, nil])
+    }
+
+    @Test
+    func directSnapshotDecodesRaceAndTimingAndWaitsForANewLap() throws {
+        let first = Data("""
+        {"S":1,"N":"[HEAT] 42","T":1796400000,"CS":1,"C":336754,"L":50,"E":2,
+         "D":[{"D":27,"N":"Саша","P":2,"K":"9","L":9,"T":31234,"B":30992,"A":31200,"G":"+1 круг","personId":"pilot-27"},
+              {"D":42,"N":"Ира","P":1,"K":"5","L":10,"T":31335,"B":30994,"A":31216,"G":""}]}
+        """.utf8)
+        let now = Date(timeIntervalSince1970: 1_796_400_400)
+        let snapshot = try JSONDecoder().decode(ActivityBoxLiveSnapshot.self, from: first)
+        let race = snapshot.race(at: now)
+        #expect(race.name == "Заезд 42")
+        #expect(race.flag == .running)
+        #expect(race.startedAt == Date(timeIntervalSince1970: 1_796_400_000))
+        #expect(race.progress == .remainingLaps(50, total: nil))
+        #expect(race.drivers.map(\.id) == ["42", "27"])
+        #expect(race.drivers.map(\.activityBoxPersonID) == [nil, "pilot-27"])
+        #expect(race.drivers.first?.averageLap == 31216)
+        #expect(race.drivers.last?.leaderGap == .laps(1))
+        #expect(race.latestTiming == nil)
+
+        let changed = String(decoding: first, as: UTF8.self).replacingOccurrences(of: #""L":9"#, with: #""L":10"#)
+        let second = try JSONDecoder().decode(ActivityBoxLiveSnapshot.self, from: Data(changed.utf8))
+        let received = now.addingTimeInterval(31)
+        #expect(second.race(at: received, previous: race).lastNewLap == received)
+    }
+
+    @Test
+    func idleFrameClearsOldDriversAndFutureTimestampIsHidden() throws {
+        let idle = Data(#"{"S":0,"N":"[HEAT] 42","T":1796400000,"D":[{"D":42,"L":5}]}"#.utf8)
+        let running = Data(#"{"S":2,"N":"[HEAT] 43","T":1796400000,"E":1,"CS":1,"C":3200,"D":[{"D":42,"L":5}]}"#.utf8)
+        let now = Date(timeIntervalSince1970: 1_796_399_000)
+        let decoder = JSONDecoder()
+        let paused = try decoder.decode(ActivityBoxLiveSnapshot.self, from: running).race(at: now)
+        #expect(paused.flag == .paused)
+        #expect(paused.startedAt == nil)
+        #expect(paused.progress == .remainingTime(seconds: 3))
+        let waiting = try decoder.decode(ActivityBoxLiveSnapshot.self, from: idle).race(at: now, previous: paused)
+        #expect(waiting.flag == .waiting)
+        #expect(waiting.drivers.isEmpty)
+    }
+
+    @Test
+    func subscriptionUsesAnnouncedSecureServerWithoutForwardingCredentials() throws {
+        let config = Data(#"{"settings":{"host":"webserver8.sms-timing.com","wssPort":10015},"resources":[{"resourceId":"RACE 1"}]}"#.utf8)
+        let endpoint = try ActivityBoxLiveEndpoint(settings: config, venue: "premium")
+        #expect(endpoint.request.url?.absoluteString == "wss://webserver8.sms-timing.com:10015/")
+        #expect(endpoint.request.allHTTPHeaderFields?.isEmpty ?? true)
+        #expect(endpoint.subscription == "START RACE 1@premium")
+    }
+}
+
+struct ActivityBoxLiveKartObservationTests {
+    @Test
+    func onlyConsecutiveLapsOnTheSameKartEnterTheSample() throws {
+        let before = try snapshot("""
+        {"S":1,"N":"Повторяющийся заезд","T":1796400000,"D":[
+          {"D":11,"K":"8","L":3,"T":31200},{"D":22,"K":"9","L":2,"T":32300},
+          {"D":33,"K":"10","L":2,"T":30200},{"D":44,"K":"11","L":3,"T":31000}]}
+        """)
+        let after = try snapshot("""
+        {"S":4,"N":"Повторяющийся заезд","T":1796400000,"D":[
+          {"D":11,"K":"8","L":4,"T":31500},{"D":22,"K":"12","L":3,"T":32600},
+          {"D":33,"K":"10","L":4,"T":30300},{"D":44,"K":"11","L":3,"T":31000},
+          {"D":55,"K":"13","L":4,"T":31100}]}
+        """)
+        let sample = try #require(after.kartSamples(after: before))
+        #expect(sample.lapsByKart == ["8": 31500])
+        #expect(sample.participantIDs == [11, 22, 33, 44, 55])
+        #expect(before.kartSamples(after: before) == nil)
+        #expect(after.kartSamples(after: after) == nil)
+        let differentHeat = try snapshot("""
+        {"S":1,"N":"Новый заезд","T":1796400000,"D":[{"D":11,"K":"8","L":4,"T":31500}]}
+        """)
+        #expect(differentHeat.kartSamples(after: before) == nil)
+    }
+
+    @Test
+    func savedStatisticsUseOneBestPerHeatAndTrackTheObservationWindow() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appending(path: "observations.json")
+        let store = ActivityBoxKartLapStore(archiveURL: url)
+        let end = Date(timeIntervalSince1970: 1_796_500_000)
+        let heat = ActivityBoxLiveKartSamples.HeatKey(name: "Финал", timestamp: 1796400000)
+        let first = end.addingTimeInterval(-240)
+        let legacy = Data("""
+        [{"key":{"name":"Финал","timestamp":1796400000},"firstObservedAt":\(first.timeIntervalSinceReferenceDate),
+          "participantIDs":[11,12],"bestByKart":{"8":32100,"9":34000}}]
+        """.utf8)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try legacy.write(to: url)
+        let second = ActivityBoxLiveKartSamples(heat: heat, participantIDs: [12, 13], lapsByKart: ["8": 31500, "9": 35000])
+        await store.record(second, on: .premium, at: first.addingTimeInterval(31))
+        await store.record(.init(heat: heat, participantIDs: [12, 13], lapsByKart: ["8": 28000]), on: .narvskaya, at: first)
+        // Same broadcast title and timestamp can be reused. A distinct roster keeps this heat separate.
+        await store.record(.init(heat: heat, participantIDs: [21, 22], lapsByKart: ["8": 35500]), on: .premium, at: end)
+        let older = ActivityBoxLiveKartSamples.HeatKey(name: "Тренировка", timestamp: 1796000000)
+        await store.record(.init(heat: older, participantIDs: [31], lapsByKart: ["8": 33100]), on: .premium, at: end.addingTimeInterval(-2 * 86_400))
+
+        let reopened = ActivityBoxKartLapStore(archiveURL: url)
+        let today = await reopened.kartStatistics(for: .day, on: .premium, now: end)
+        let kart = try #require(today.first { $0.id == "8" })
+        #expect(kart.bestLap == 31500)
+        #expect(kart.heatCount == 2)
+        #expect(kart.averageLap == 33500)
+        #expect(today.first { $0.id == "9" }?.bestLap == 34000)
+        #expect(today.first { $0.id == "9" }?.averageLap == nil)
+        let narvskaya = await reopened.kartStatistics(for: .day, on: .narvskaya, now: end)
+        #expect(narvskaya.first?.bestLap == 28000)
+        #expect(narvskaya.first?.heatCount == 1)
+        #expect(await reopened.kartStatistics(for: .day, on: .drive, now: end).isEmpty)
+        let week = await reopened.kartStatistics(for: .week, on: .premium, now: end)
+        #expect(week.first { $0.id == "8" }?.averageLap == 33367)
+        let expired = await reopened.kartStatistics(for: .fortnight, on: .premium, now: end.addingTimeInterval(15 * 86_400))
+        #expect(expired.isEmpty)
+    }
+
+    private func snapshot(_ json: String) throws -> ActivityBoxLiveSnapshot {
+        try JSONDecoder().decode(ActivityBoxLiveSnapshot.self, from: Data(json.utf8))
+    }
+}
+
+struct ActivityBoxLiveArchiveTests {
+    @Test
+    func legacyRecordedProtocolsLoadWithoutIntervalsOrKartChanges() throws {
+        let data = Data("""
+        {"id":"CA01330B-ABFC-43E8-8B60-9D52C9B53E61","title":"Финал",
+         "firstObservedAt":0,"finishReceivedAt":45,
+         "drivers":[{"name":"Аня","laps":[{"number":1,"time":32123,"receivedAt":36}]}]}
+        """.utf8)
+        let race = try JSONDecoder().decode(ActivityBoxObservedRace.self, from: data)
+        #expect(race.track == .premium)
+        #expect(race.details.drivers.first?.lapResults.first?.time == 32123)
+        #expect(race.details.drivers.first?.lapResults.first?.interval == nil)
+        #expect(race.details.kartChanges.isEmpty)
+    }
+
+    @Test
+    func acceptsTheProvidersEmptyWaitingPacketButNotAnErrorObject() throws {
+        let snapshot = try #require(ActivityBoxLiveSnapshot.decode(Data(" { } ".utf8)))
+        let race = snapshot.race(at: .now)
+        #expect(race.flag == .waiting)
+        #expect(race.drivers.isEmpty)
+        #expect(ActivityBoxLiveSnapshot.decode(Data(#"{"error":"unavailable"}"#.utf8)) == nil)
+    }
+
+    @Test
+    func savesOneObservedFinishWithTheProvidersGapsAndTheLapReceiptTimes() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appending(path: "archive.json")
+        let store = ActivityBoxLiveArchiveStore(archiveURL: url)
+        let now = Date(timeIntervalSince1970: 1_796_400_000)
+        let waiting = LiveRace(name: "", drivers: [], flag: .waiting)
+        let start = try snapshot("""
+        {"S":1,"N":"[HEAT] 42","T":1796401000,"D":[
+          {"D":11,"N":"Саша","K":"8","P":2,"L":0},{"D":22,"N":"Ира","K":"5","P":1,"L":0}]}
+        """, at: now)
+        let middle = try snapshot("""
+        {"S":1,"N":"[HEAT] 42","T":1796401000,"D":[
+          {"D":11,"N":"Саша","K":"8","P":2,"L":1,"T":31500,"B":31500,"G":"+0.250"},
+          {"D":22,"N":"Ира","K":"5","P":1,"L":1,"T":31250,"B":31250}]}
+        """, at: now.addingTimeInterval(34))
+        let finish = try snapshot("""
+        {"S":4,"N":"[HEAT] 42","T":1796401000,"D":[
+          {"D":11,"N":"Саша","K":"9","P":2,"L":2,"T":32000,"B":31500,"A":31750,"G":"+1.300"},
+          {"D":22,"N":"Ира","K":"5","P":1,"L":2,"T":30900,"B":30900,"A":31075}]}
+        """, at: now.addingTimeInterval(69))
+        await store.observe(finish, on: .premium, at: now)
+        #expect(await store.recordedRaces(on: .premium).isEmpty)
+
+        await store.observe(waiting, on: .premium, at: now)
+        await store.observe(start, on: .premium, at: now.addingTimeInterval(1))
+        await store.observe(middle, on: .premium, at: now.addingTimeInterval(34))
+        // The same timing identifiers can be used at two venues independently.
+        await store.observe(start, on: .narvskaya, at: now.addingTimeInterval(2))
+        await store.observe(finish, on: .narvskaya, at: now.addingTimeInterval(68))
+        await store.beginConnection(on: .premium)
+        await store.observe(finish, on: .premium, at: now.addingTimeInterval(69))
+        await store.observe(finish, on: .premium, at: now.addingTimeInterval(70))
+
+        let reopened = ActivityBoxLiveArchiveStore(archiveURL: url)
+        let entries = await reopened.recordedRaces(on: .premium)
+        #expect(entries.count == 1)
+        let narvskaya = await reopened.recordedRaces(on: .narvskaya)
+        #expect(narvskaya.count == 1)
+        #expect(narvskaya.first?.track == .narvskaya)
+        #expect(narvskaya.first?.startReceivedAt == nil)
+        #expect(narvskaya.first?.drivers.last?.laps.isEmpty == true)
+        #expect(await reopened.recordedRaces(on: .drive).isEmpty)
+        let race = try #require(entries.first)
+        #expect(race.matches("  саша "))
+        #expect(race.matches(" 42 "))
+        #expect(!race.matches("Другой пилот"))
+        #expect(race.startedAt == nil)
+        #expect(race.startReceivedAt == now.addingTimeInterval(1))
+        #expect(race.finishReceivedAt == now.addingTimeInterval(69))
+        let driver = try #require(race.drivers.last)
+        #expect(driver.gap == "+1.300")
+        #expect(driver.interval == "+1.300")
+        #expect(driver.laps.map(\.time) == [31500, 32000])
+        #expect(driver.laps.map(\.kart) == ["8", nil])
+        #expect(race.details.drivers.last?.lapResults.first?.recordedAt == nil)
+        #expect(race.details.drivers.last?.lapResults.first?.gap == "+0.250")
+        #expect(race.details.drivers.last?.lapResults.first?.interval == "+0.250")
+        #expect(race.bestLapByKart == ["5": 30900, "8": 31500])
+        let kartHistory = await reopened.archivedKartStatistics(on: .premium)
+        #expect(kartHistory.first { $0.id == "5" }?.bestLap == 30900)
+        #expect(kartHistory.first { $0.id == "5" }?.heatCount == 1)
+        #expect(kartHistory.contains { $0.id == "9" } == false)
+        #expect(await reopened.archivedKartStatistics(on: .narvskaya).isEmpty)
+        let finishes = await reopened.kartHistory(for: "5", on: .premium)
+        #expect(finishes.map(\.id) == [race.id])
+        #expect(finishes.map(\.bestLap) == [30900])
+        #expect(finishes.first?.date == race.firstObservedAt)
+        #expect(await reopened.kartHistory(for: "5", on: .narvskaya).isEmpty)
+        #expect(await reopened.kartHistory(for: "9", on: .premium).isEmpty)
+        #expect(race.details.kartChanges.count == 1)
+        let change = try #require(race.details.kartChanges.first)
+        #expect(change.driver == "Саша")
+        #expect(change.previousKart == "8")
+        #expect(change.nextKart == "9")
+        #expect(change.lap == 2)
+        #expect(change.receivedAt == now.addingTimeInterval(69))
+    }
+
+    @Test
+    func doesNotAssignAnUnrelatedFinishToAnObservedRaceWithTheSameTitle() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        let store = ActivityBoxLiveArchiveStore(archiveURL: directory.appending(path: "archive.json"))
+        let now = Date(timeIntervalSince1970: 1_796_400_000)
+        let start = try snapshot(#"{"S":1,"N":"Заезд","T":1796400000,"D":[{"D":11,"L":1}]}"#, at: now)
+        let finish = try snapshot(#"{"S":4,"N":"Заезд","T":1796400000,"D":[{"D":22,"L":2}]}"#, at: now)
+        await store.observe(start, on: .premium, at: now)
+        await store.observe(finish, on: .premium, at: now.addingTimeInterval(30))
+        #expect(await store.recordedRaces(on: .premium).isEmpty)
+    }
+
+    private func snapshot(_ json: String, at now: Date) throws -> LiveRace {
+        try #require(ActivityBoxLiveSnapshot.decode(Data(json.utf8))).race(at: now)
+    }
+}

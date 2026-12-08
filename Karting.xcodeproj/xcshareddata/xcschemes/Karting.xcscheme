@@ -15,10 +15,10 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "EB38E2292DB4F9720325FFEC"
-               BuildableName = "PitStopTiming.app"
-               BlueprintName = "PitStopTiming"
-               ReferencedContainer = "container:PitStopTiming.xcodeproj">
+               BlueprintIdentifier = "2DB4433A7CC4E6972F850387"
+               BuildableName = "Karting.app"
+               BlueprintName = "Karting"
+               ReferencedContainer = "container:Karting.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
       </BuildActionEntries>
@@ -32,14 +32,27 @@
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "EB38E2292DB4F9720325FFEC"
-            BuildableName = "PitStopTiming.app"
-            BlueprintName = "PitStopTiming"
-            ReferencedContainer = "container:PitStopTiming.xcodeproj">
+            BlueprintIdentifier = "2DB4433A7CC4E6972F850387"
+            BuildableName = "Karting.app"
+            BlueprintName = "Karting"
+            ReferencedContainer = "container:Karting.xcodeproj">
          </BuildableReference>
       </MacroExpansion>
       <Testables>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "7A2B3DB6B515906BEAED3384"
+               BuildableName = "KartingTests.xctest"
+               BlueprintName = "KartingTests"
+               ReferencedContainer = "container:Karting.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
+      <CommandLineArguments>
+      </CommandLineArguments>
    </TestAction>
    <LaunchAction
       buildConfiguration = "Debug"
@@ -55,10 +68,10 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "EB38E2292DB4F9720325FFEC"
-            BuildableName = "PitStopTiming.app"
-            BlueprintName = "PitStopTiming"
-            ReferencedContainer = "container:PitStopTiming.xcodeproj">
+            BlueprintIdentifier = "2DB4433A7CC4E6972F850387"
+            BuildableName = "Karting.app"
+            BlueprintName = "Karting"
+            ReferencedContainer = "container:Karting.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </LaunchAction>
@@ -72,10 +85,10 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "EB38E2292DB4F9720325FFEC"
-            BuildableName = "PitStopTiming.app"
-            BlueprintName = "PitStopTiming"
-            ReferencedContainer = "container:PitStopTiming.xcodeproj">
+            BlueprintIdentifier = "2DB4433A7CC4E6972F850387"
+            BuildableName = "Karting.app"
+            BlueprintName = "Karting"
+            ReferencedContainer = "container:Karting.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </ProfileAction>

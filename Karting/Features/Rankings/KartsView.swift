@@ -1,0 +1,217 @@
+import SwiftUI
+
+struct KartsView: View {
+    @Environment(\.appServices) private var services
+    @Environment(\.archiveAPI) private var api
+    let track: RaceTrack
+    @Binding var period: TimingPeriod
+    @Binding var rankings: [TimingRankingScope: [KartRanking]]
+    let isSelected: Bool
+    @AppStorage("kartRankingSort") private var sort = SortOrder.best
+    @State private var results: [TimingRankingScope: Snapshot] = [:]
+    @State private var activeLoads: [TimingRankingScope: UUID] = [:]
+
+    private var scope: TimingRankingScope { TimingRankingScope(track: track, period: period) }
+    private var usesActivityBox: Bool { api == .activityBox }
+
+    var body: some View {
+        List {
+            Section {
+                TimingPeriodPicker(period: $period)
+                Picker("Сортировка", selection: $sort) {
+                    Text("По лучшему").tag(SortOrder.best)
+                    Text("По среднему").tag(SortOrder.average)
+                }
+                .pickerStyle(.segmented)
+            }
+            rankingSection(scope)
+        }
+        .refreshable { await load(scope, refresh: true) }
+        .task(id: isSelected ? scope : nil) { [scope] in
+            if isSelected { await load(scope) }
+        }
+    }
+
+    private func rankingSection(_ scope: TimingRankingScope) -> some View {
+        Section {
+            if let snapshot = results[scope] {
+                if !snapshot.entries.isEmpty {
+                    DataSourceNotice(sources: snapshot.sources)
+                    ForEach(Array(ordered(snapshot.entries).enumerated()), id: \.element.id) { index, entry in
+                        NavigationLink {
+                            if !usesActivityBox, let archive = entry.archive {
+                                KartDestination.archive(archive, period: scope.period).screen
+                            } else {
+                                CombinedKartView(track: scope.track, period: scope.period, entry: entry)
+                            }
+                        } label: {
+                            kartRow(entry, rank: index + 1)
+                        }
+                    }
+                    if snapshot.canRetry {
+                        Button("Повторить загрузку") { Task { await load(scope, refresh: true) } }
+                    }
+                } else if let failure = snapshot.failure {
+                    LoadErrorView(message: failure) { Task { await load(scope, refresh: true) } }
+                } else if snapshot.signInRequired {
+                    Text("Войдите в Activity Box во вкладке «Профиль».").foregroundStyle(.secondary)
+                } else {
+                    Text("Результатов за этот период пока нет").foregroundStyle(.secondary)
+                }
+            } else {
+                LoadingIndicator("Загрузка рейтинга картов…")
+            }
+        } header: {
+            Text("Рейтинг картов")
+        } footer: {
+            Text("Среднее рассчитано из лучших кругов карта в каждом заезде. Рекорды без привязки к заезду учитываются в лучшем времени.")
+        }
+    }
+
+    private func kartRow(_ entry: CombinedKartRanking, rank: Int) -> some View {
+        let ranked = sort == .best || entry.averageLap != nil
+        let name = String(localized: "Карт №\(entry.id)")
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(ranked ? "\(rank). \(name)" : name).fontWeight(ranked && rank == 1 ? .semibold : .regular)
+                Spacer()
+                if let count = entry.heatCount {
+                    Text("Заездов: \(count)").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            HStack {
+                Text("Лучший \(ArchiveTime.formatted(entry.bestLap))")
+                Spacer()
+                Text(String(localized: "Среднее \(entry.averageLap.map(ArchiveTime.formatted) ?? "—")"))
+            }
+            .font(.subheadline)
+            .monospacedDigit()
+            .foregroundStyle(.secondary)
+        }
+    }
+
+    private func ordered(_ entries: [CombinedKartRanking]) -> [CombinedKartRanking] {
+        entries.sorted { lhs, rhs in
+            let first = sort == .average ? lhs.averageLap ?? Int.max : lhs.bestLap
+            let second = sort == .average ? rhs.averageLap ?? Int.max : rhs.bestLap
+            return (first, lhs.bestLap, Int(lhs.id) ?? Int.max, lhs.id) < (second, rhs.bestLap, Int(rhs.id) ?? Int.max, rhs.id)
+        }
+    }
+
+    private func load(_ scope: TimingRankingScope, refresh: Bool = false) async {
+        guard !Task.isCancelled else { return }
+        let request = UUID()
+        activeLoads[scope] = request
+        defer { if activeLoads[scope] == request { activeLoads[scope] = nil } }
+        async let archive = archiveInputs(for: scope, refresh: refresh)
+        async let activity = usesActivityBox ? activityInputs(for: scope) : ActivityInputs()
+        let (publicData, boxData) = await (archive, activity)
+        guard !Task.isCancelled, activeLoads[scope] == request else { return }
+        if let rows = publicData.rows { rankings[scope] = rows }
+        let entries = KartRankingMerge.entries(archive: publicData.rows ?? [], finishes: boxData.finishes, observed: boxData.observations,
+                                               published: boxData.published, for: scope)
+        results[scope] = Snapshot(entries: entries, failure: publicData.failure ?? boxData.failure, signInRequired: boxData.signInRequired)
+    }
+
+    private func archiveInputs(for scope: TimingRankingScope, refresh: Bool) async -> ArchiveInputs {
+        let cached = rankings[scope]
+        if !refresh, let cached { return ArchiveInputs(rows: cached) }
+        do {
+            return ArchiveInputs(rows: try await services.pilots.kartRankings(for: scope))
+        } catch {
+            return ArchiveInputs(rows: cached, failure: error.localizedDescription)
+        }
+    }
+
+    private func activityInputs(for scope: TimingRankingScope) async -> ActivityInputs {
+        async let observations = services.activityBoxKartObservations.kartStatistics(for: scope.period, on: scope.track)
+        async let finishes = services.activityBoxObservedRaces.recordedRaces(on: scope.track)
+        var inputs = ActivityInputs()
+        do {
+            if let ranking = try await services.activityBoxAccounts.pilotRankings(on: scope.track, period: scope.period) {
+                inputs.published = ActivityBoxKartRecord.group(ranking)
+            } else {
+                inputs.signInRequired = true
+            }
+        } catch {
+            inputs.failure = String(localized: "Не удалось загрузить рекорды Activity Box.")
+        }
+        inputs.observations = await observations
+        inputs.finishes = await finishes
+        return inputs
+    }
+
+    private struct ArchiveInputs {
+        var rows: [KartRanking]?
+        var failure: String?
+    }
+
+    private struct ActivityInputs {
+        var observations: [ActivityBoxObservedKart] = []
+        var finishes: [ActivityBoxObservedRace] = []
+        var published: [ActivityBoxKartRecord] = []
+        var failure: String?
+        var signInRequired = false
+    }
+
+    private struct Snapshot {
+        let entries: [CombinedKartRanking]
+        let failure: String?
+        let signInRequired: Bool
+
+        var sources: [DataSource] {
+            entries.flatMap(\.sources).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+        }
+
+        var canRetry: Bool { failure != nil || entries.contains(where: \.missingArchiveSample) }
+    }
+
+    private enum SortOrder: String {
+        case best, average
+    }
+}
+
+private struct CombinedKartView: View {
+    let track: RaceTrack
+    let period: TimingPeriod
+    let entry: CombinedKartRanking
+
+    var body: some View {
+        List {
+            Section(period.title) {
+                DataSourceNotice(sources: entry.sources)
+                LabeledContent("Лучший круг", value: ArchiveTime.formatted(entry.bestLap)).monospacedDigit()
+                if let average = entry.averageLap {
+                    LabeledContent("Среднее по заездам", value: ArchiveTime.formatted(average)).monospacedDigit()
+                }
+                if let count = entry.heatCount { LabeledContent("Заездов", value: String(count)) }
+            }
+            Section("Заезды") {
+                if entry.heats.isEmpty { Text("Нет заездов с подтверждённым временем круга.").foregroundStyle(.secondary) }
+                ForEach(entry.heats) { result in
+                    switch result.origin {
+                    case .archive(let heat, _):
+                        RaceLink(item: .archived(heat, on: track, bestLap: result.lapTime))
+                    case .activityBox(let race):
+                        RaceLink(item: .observed(race, bestLap: result.lapTime))
+                    }
+                }
+            }
+        }
+        .navigationTitle("Карт №\(entry.id) · \(track.name)")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+struct TimingPeriodPicker: View {
+    @Binding var period: TimingPeriod
+
+    var body: some View {
+        Picker("Период", selection: $period) {
+            ForEach(TimingPeriod.allCases) { period in
+                Text(period.title).tag(period)
+            }
+        }
+        .pickerStyle(.segmented)
+    }
+}

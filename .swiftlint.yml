@@ -1,0 +1,46 @@
+included:
+  - Karting
+
+disabled_rules:
+  - identifier_name
+  - nesting
+
+line_length:
+  warning: 150
+  error: 180
+  ignores_comments: true
+  ignores_urls: true
+
+function_body_length:
+  warning: 75
+  error: 100
+
+type_body_length:
+  warning: 310
+  error: 400
+
+file_length:
+  warning: 470
+  error: 600
+
+cyclomatic_complexity:
+  warning: 20
+  error: 28
+  ignores_case_statements: true
+
+custom_rules:
+  url_session_in_transport:
+    excluded: 'Karting/Data/Transport/'
+    regex: '\b(?:URLSession|URLSessionWebSocketTask)\b'
+    message: 'Keep URLSession and its tasks in Data/Transport.'
+    severity: error
+  no_provider_types_in_features_or_domain:
+    included: 'Karting/(Features|Domain)/'
+    regex: '\b(?:HTTPTransport|WebSocketTransport|URLRequest|KartChronoArchive|TimingArchive|TimingProfiles|LiveTimingEndpoint|LiveTimingClient|ActivityBoxAccessClient)\b'
+    message: 'Use the domain interfaces for remote data.'
+    severity: error
+  no_ui_imports_in_data_or_domain:
+    included: 'Karting/(Data|Domain)/'
+    regex: '^\h*import\h+(?:SwiftUI|UIKit|Charts)\b'
+    message: 'Keep UI frameworks in App and Features.'
+    severity: error

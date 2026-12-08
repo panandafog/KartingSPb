@@ -1,0 +1,1261 @@
+import Foundation
+import Testing
+@testable import Karting
+
+struct PresentationTests {
+    @Test
+    func raceRowsKeepSourceAndTrackIdentityAndPersonalResults() throws {
+        let race = try JSONDecoder().decode(ActivityBoxRaceSummary.self, from: Data("""
+        {"id":"42","name":"Финал","date":"2026-12-02T18:17:00+03:00","finishPosition":2,"bestTimeMs":"32000","winner":"Мария"}
+        """.utf8))
+        let heat = HeatSummary(id: 42, name: "Финал", date: "02.12.2026", time: "18:17", driverCount: 6)
+        let personal = RaceListItem.personal(race, on: .premium, matching: ["Андрей"])
+        let winner = RaceListItem.personal(race, on: .premium, showsPersonalResult: false)
+        let published = RaceListItem.archived(heat, on: .premium)
+        var kartChronoHeat = heat
+        kartChronoHeat.source = .kartChronoArchive
+        let drivePublic = RaceListItem.archived(heat, on: .drive)
+        let driveKartChrono = RaceListItem.archived(kartChronoHeat, on: .drive)
+
+        #expect(personal.id != published.id)
+        #expect(personal.id != RaceListItem.personal(race, on: .narvskaya).id)
+        #expect(personal.id == winner.id)
+        #expect(personal.bestLap == "32.000")
+        #expect(personal.details.contains(String(localized: "Место \(2)")))
+        #expect(personal.details.contains("Андрей"))
+        #expect(winner.bestLap == nil)
+        #expect(winner.details.count == 1)
+        #expect(published.destination.summary.participantCount == 6)
+        #expect(drivePublic.id != driveKartChrono.id)
+        #expect(drivePublic.destination.resultSource == .publicArchive)
+        #expect(driveKartChrono.destination.resultSource == .kartChronoArchive)
+    }
+
+    @MainActor
+    @Test
+    func pilotPresentationPreservesAnExplicitProfileAndDoesNotMatchSameNames() throws {
+        let suite = "PilotPresentationTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let library = PilotLibrary(defaults: defaults)
+        let reference = try #require(TimingProfileReference(track: .premium, kind: .driver, id: 12))
+        let archived = Pilot(reference: reference, name: "Андрей")
+        let linked = ActivityBoxFavoritePilot(track: .premium, id: "linked", name: "Андрей")
+        #expect(library.link(archived, with: linked))
+        library.toggleMe(archived)
+
+        let publicPilot = PilotPresentation.resolve(name: "Андрей", on: .premium, library: library, archive: archived)
+        #expect(publicPilot.identity.activityBox?.id == "linked")
+        #expect(publicPilot.preferredSource == nil)
+        #expect(publicPilot.isMe)
+        let explicit = PilotPresentation.resolve(name: "Андрей", on: .premium, library: library, personID: "different", confirmed: linked)
+        #expect(explicit.identity.activityBox?.id == "different")
+        #expect(explicit.preferredSource == .activityBox)
+        #expect(!explicit.isMe)
+        let unidentified = PilotPresentation.resolve(name: "Андрей", on: .premium, library: library)
+        #expect(!unidentified.canOpenProfile)
+    }
+}
+
+struct HeatDetailsTests {
+    @Test
+    func timingReadsLapsStintsGapsAndPitVisitsFromThePublishedPage() throws {
+        let url = URL(string: "https://timing.batyrshin.name/tracks/premium/heats/42")!
+        let html = """
+        <table id="lap-table"><tr id="lap-4"><td></td></tr><tr id="lap-5"><td></td></tr></table>
+        <script type="application/json" class="race-data">
+        {"id":42,"name":"Pit\u{53}top · Финал","raceLabel":"Race · 5 laps","startedAt":"3 Dec 2026, 20:42",
+         "tags":[{"name":"Pit\u{53}top"},{"name":"Кубок Пит‑\u{421}топ"}],
+         "direction":2,"weather":{"temperature":"+3 °C","description":"broken clouds"},
+         "hasStints":true,"pitlaneKarts":["101","102"],
+         "drivers":[{"id":12,"name":"Иван Иванов","displayName":"Иван","kart":"8","url":"/tracks/premium/drivers/12","kartUrl":"/tracks/premium/karts/8"},
+                    {"id":13,"name":"Анна","kart":"5"}],
+         "laps":[[null,{"time":"32.386","p":"P2","g":"+1.300","ig":"+0.400","kind":"race","stintNumber":1}],
+                 [{"time":"1:17.044","p":"P1","kind":"pit","stintNumber":1,"stintEnd":true},null]],
+         "stats":[{"name":"Best","values":["33.010","32.386"],"deltas":["+0.624",null]},
+                  {"name":"S1 kart","values":["8","5"]},{"name":"S1 avg","values":["33.223","32.903"]}],
+         "pits":[{"lap":5,"time":"00:03:12","driverId":12,"driverName":"Иван","karts":"8 → 101","pitlane":"8 102"}],
+         "bestLap":{"lap":4,"driver":1,"time":"32.386"}}
+        </script>
+        """
+        let result = try TimingArchive.parsePage(html, url: url)
+        #expect(result.title == "Финал")
+        #expect(result.metadata.contains(where: { $0.label == "Серия" && $0.value == "Кубок" }))
+        #expect(result.metadata.contains(where: { $0.label == "Направление" && $0.value == "Обратное" }))
+        #expect(result.metadata.contains(where: { $0.label == "Погода" && $0.value == "Облачно" }))
+        #expect(result.startedAt == ArchiveTime.date("03.12.2026 20:42", format: "dd.MM.yyyy HH:mm"))
+        #expect(result.highlights.contains(where: { $0.label == "Лучший круг" && $0.value == "Анна" }))
+        #expect(result.pits.first?.driverID == 12)
+        #expect(result.pits.first?.change == "8 → 101")
+
+        let first = try #require(result.drivers.first)
+        #expect(first.stints.first?.facts.contains(where: { $0.label == "Карт" && $0.value == "8" }) == true)
+        #expect(first.lapResults.first?.number == 5)
+        #expect(first.lapResults.first?.time == 77044)
+        #expect(first.lapResults.first?.isPaceLap == false)
+        #expect(first.profile?.url.absoluteString == "https://timing.batyrshin.name/tracks/premium/drivers/12")
+        #expect(first.name == "Иван Иванов")
+        #expect(first.nickname == "Иван")
+        #expect(first.kartProfile?.id == 8)
+
+        let fastest = try #require(result.fastestDriver)
+        #expect(fastest.bestLapNumber == 4)
+        #expect(fastest.lapResults.first?.position == "2")
+        #expect(fastest.lapResults.first?.gap == "+1.300")
+        #expect(fastest.lapResults.first?.interval == "+0.400")
+    }
+
+    @Test
+    func timingJSONFallbackPreservesStartAndSkipsMissingLaps() throws {
+        let url = URL(string: "https://timing.batyrshin.name/tracks/narvskaya/heats/42")!
+        let json = """
+        {"id":42,"name":"Квалификация","started_at":"2026-12-03T20:42:39.987529+03:00",
+         "drivers":[{"id":9,"name":"Пилот","position":2,"kart_id":6,"gap":"+0.644",
+            "laps":[null,{"number":2,"position":1,"time":37103}],"best_lap":{"number":2,"time":37103}}]}
+        """
+        let result = try TimingArchive.parseResults(Data(json.utf8), url: url)
+        #expect(result.startedAt?.timeIntervalSince1970 != nil)
+        let driver = try #require(result.drivers.first)
+        #expect(driver.laps == 1)
+        #expect(driver.bestLap == "37.103")
+        #expect(driver.bestLapNumber == 2)
+        #expect(driver.lapResults.first?.position == "1")
+        #expect(driver.leaderGap == "+0.644")
+        #expect(driver.profile?.id == 9)
+        #expect(driver.kartProfile?.id == 6)
+    }
+
+    @Test
+    func kartChronoDecodesLapSectorsFlagsAndOfficialTotal() throws {
+        let url = URL(string: "https://rodeodrive.kartchrono.com/archive/?runId=8")!
+        var binary = Data()
+        let laps: [(Int32, Int32, Int32)] = [(0, 0, 2), (1, 29912, 32), (2, 31200, 1 << 21), (3, 28000, 18)]
+        for (index, time, flags) in laps {
+            let values: [Int32] = [-10, index + 10, index, 0, 1, 8000, 9000, 0, time, 900 + index, 400, flags, 0]
+            for value in values {
+                var word = value.littleEndian
+                withUnsafeBytes(of: &word) { binary.append(contentsOf: $0) }
+            }
+        }
+        let html = """
+        <script>var jsCompetitors = {"-10":{"num":"9","name":"Пилот","laps":2,"total_time":84444,"theor_lap":29500,
+            "binary_laps":"\(binary.base64EncodedString())"}};</script>
+        <div id="runStartDate">02.12.2026</div><div id="race_name">Кубок Pit&#32;Stop</div>
+        <div id="run_param">1:24</div>
+        <div id="dataRow" competitorId=-10><div id="pos">1</div><div id="best_lap_time">29.912</div></div>
+        """
+        let heat = HeatSummary(id: 8, name: "Финал", date: "02.12.2026", time: "21:36", driverCount: 1)
+        let result = try KartChronoArchive.parseResults(html, heat: heat, url: url)
+        let driver = try #require(result.drivers.first)
+        #expect(result.metadata.contains(where: { $0.label == "Серия" && $0.value == "Кубок" }))
+        #expect(driver.lapResults.count == 4)
+        #expect(driver.lapResults[0].labels == ["Старт"])
+        #expect(driver.lapResults[1].sectors == [8000, 9000, nil, nil])
+        #expect(driver.lapResults[2].labels == ["Не засчитан"])
+        #expect(driver.lapResults[2].isPaceLap == false)
+        #expect(!driver.lapResults[2].countsForRace)
+        #expect(driver.lapResults[3].labels.contains("После финиша"))
+        #expect(!driver.lapResults[3].countsForRace)
+        #expect(driver.bestLapNumber == 1)
+        #expect(driver.facts.contains(where: { $0.label == "Общее время" && $0.value == "1:24.444" }))
+        #expect(driver.facts.contains(where: { $0.label == "Средний круг" && $0.value == "29.912" }))
+        #expect(KartChronoArchive.decodeLaps("AQID").isEmpty)
+    }
+
+    @Test
+    func heatChartShowsAllDriversWithoutBridgingMissedLaps() throws {
+        var first = DriverResult(id: 12, position: "1", name: "Пилот", kart: "8", laps: 4, bestLap: "30.000")
+        first.lapResults = [
+            LapResult(id: 0, number: nil, time: nil, position: "2", labels: ["Старт"], isPaceLap: false),
+            LapResult(id: 1, number: 1, time: 31_000, position: "1"),
+            LapResult(id: 2, number: 2, time: 55_000, position: "3", labels: ["Заезд в боксы"], isPaceLap: false),
+            LapResult(id: 3, number: 4, time: 30_000, position: "1"),
+            LapResult(id: 4, number: 5, time: 29_000, position: "2", isPaceLap: false, countsForRace: false)
+        ]
+        var second = DriverResult(id: 30, position: "2", name: "Пилот", kart: "10", laps: 2, bestLap: "31.700")
+        second.lapResults = [
+            LapResult(id: 1, number: 1, time: 31_700, position: "2"),
+            LapResult(id: 2, number: 2, time: 33_100)
+        ]
+        let charts = HeatChartData(drivers: [first, second])
+        #expect(charts.drivers.map(\.id) == [12, 30])
+        #expect(charts.hasMarkedLaps)
+
+        let driver = try #require(charts.drivers.first)
+        #expect(driver.positions.map { $0.points.map(\.lap) } == [[0, 1, 2], [4]])
+        #expect(driver.positions.flatMap(\.points).map(\.value) == [2, 1, 3, 1])
+        #expect(driver.cleanTimes.map { $0.points.map(\.lap) } == [[1], [4]])
+        #expect(driver.allTimes.map { $0.points.map(\.lap) } == [[1, 2], [4]])
+        #expect(driver.bestTime == 30_000)
+        #expect(charts.drivers.last?.positions.flatMap(\.points).map(\.lap) == [1])
+        #expect(HeatChartMetric.position.yValue(1) > HeatChartMetric.position.yValue(2))
+    }
+
+    @Test
+    func driverProfileReadsSummaryAndLinksAcrossNewYear() throws {
+        let reference = try #require(TimingProfileReference(track: .premium, kind: .driver, id: 12))
+        let now = try #require(ArchiveTime.date("02.01.2027 20:00", format: "dd.MM.yyyy HH:mm"))
+        let html = """
+        <h2>Пилот &amp; Ко <a href="/tracks/premium/drivers/12/compare"></a></h2>
+        <h5>Stat for 3 months</h5><b>Laps:</b> 789<br><b>Heats:</b> 46
+        <table><tbody>
+        <tr><td><a href="/tracks/premium/heats/42">Финал</a></td><td><a href="/tracks/premium/karts/8">8</a></td>
+            <td>31.709</td><td>Jan 02, 19:23</td></tr>
+        <tr><td><a href="/tracks/premium/heats/41">Квалификация</a></td><td>5</td><td>32.068</td><td>Dec 30, 20:02</td></tr>
+        <tr><td><a href="/tracks/narvskaya/heats/99">Другая трасса</a></td><td>5</td><td>30.001</td><td>Dec 29, 21:00</td></tr>
+        </tbody></table>
+        """
+        let profile = try TimingProfiles.parse(html, reference: reference, now: now)
+        #expect(profile.name == "Пилот & Ко")
+        #expect(profile.lapCount == 789)
+        #expect(profile.heatCount == 46)
+        #expect(profile.bestLap == 31709)
+        #expect(profile.results.map(\.heat.id) == [42, 41])
+        #expect(profile.results.first?.counterpart?.id == 8)
+        #expect(profile.results.last?.date == ArchiveTime.date("30.12.2026 20:02", format: "dd.MM.yyyy HH:mm"))
+    }
+
+    @Test
+    func kartProfileUsesSelectedPeriodAndReadsTimes() throws {
+        let reference = try #require(TimingProfileReference(track: .narvskaya, kind: .kart, id: 8))
+        let url = TimingProfiles.url(for: reference, period: .fortnight)
+        #expect(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.contains(URLQueryItem(name: "p", value: "14d")) == true)
+        let html = """
+        <h4>Kart <span>8</span></h4>
+        <table><tbody><tr><td>1:13.413</td><td><a href="/tracks/narvskaya/drivers/12">Пилот</a></td>
+        <td><a href="/tracks/narvskaya/heats/42">Финал</a></td><td>Dec 03, 20:10</td></tr></tbody></table>
+        """
+        let profile = try TimingProfiles.parse(html, reference: reference)
+        #expect(profile.name == "Карт №8")
+        #expect(profile.bestLap == 73413)
+        #expect(profile.results.first?.counterpartName == "Пилот")
+        #expect(profile.results.first?.counterpart?.kind == .driver)
+        #expect(profile.results.first?.heat.id == 42)
+        #expect(try TimingProfiles.parse("<h4>Kart <span>8</span></h4>", reference: reference).results.isEmpty)
+    }
+
+    @Test
+    func pilotRankingKeepsBestTimesAndTrackScopedProfiles() throws {
+        let scope = TimingRankingScope(track: .narvskaya, period: .week)
+        let url = TimingProfiles.rankingURL(for: scope, kind: .driver)
+        #expect(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.contains(URLQueryItem(name: "p", value: "7d")) == true)
+        let html = """
+        <table><tbody>
+        <tr><td>1</td><td><a href="/tracks/narvskaya/drivers/12">Пилот &amp; Ко</a></td><td>8</td><td>1:12.705</td><td>Финал</td><td>Dec 03</td></tr>
+        <tr><td>2</td><td><a href="/tracks/narvskaya/drivers/12">Пилот &amp; Ко</a></td><td>5</td><td>1:13.223</td><td>Практика</td><td>Dec 03</td></tr>
+        <tr><td>3</td><td><a href="/tracks/premium/drivers/12">Другой профиль</a></td><td>8</td><td>1:15.035</td><td>Финал</td><td>Dec 03</td></tr>
+        </tbody></table>
+        """
+        let ranking = try TimingProfiles.parsePilotRankings(html, url: url)
+        let first = try #require(ranking.first)
+        #expect(ranking.count == 1)
+        #expect(first.id.track == .narvskaya)
+        #expect(first.pilot.displayName == "Пилот & Ко")
+        #expect(first.bestLap == 72705)
+    }
+
+    @Test
+    func recentPilotSearchKeepsSeparateIDsForTheSameName() {
+        let url = TimingArchive.archiveURL(for: .premium)
+        let html = """
+        <a href="/tracks/premium/drivers/12">Андрей</a>
+        <a href="/tracks/premium/drivers/24"><b>Андрей</b></a>
+        <a href="/tracks/premium/drivers/31">Андрей Петров</a>
+        <a href="/tracks/premium/drivers/12">Андрей</a>
+        <a href="/tracks/narvskaya/drivers/12">Андрей</a>
+        """
+        let pilots = TimingProfiles.parseRecentPilots(html, url: url)
+        #expect(pilots.map(\.reference.id) == [12, 24, 31])
+        #expect(pilots.map(\.displayName) == ["Андрей", "Андрей", "Андрей Петров"])
+    }
+
+    @Test
+    func archiveIndexFindsNamesakesAndHistoricNamesByProtocolID() throws {
+        let archive = TimingArchive.archiveURL(for: .premium)
+        let latest = Data("""
+        {"id":42,"drivers":[{"id":12,"name":"Андрей Петров","display_name":"Петрович","laps":{"unavailable":true}},
+          {"id":24,"name":"Андрей Петров"},{"id":0,"name":"Без имени"},{"name":"Пилот без ID"}]}
+        """.utf8)
+        let older = Data(#"{"id":41,"drivers":[{"id":12,"name":"Другой ник"}]}"#.utf8)
+        var index = ArchivePilotIndex()
+        index.record(try TimingArchive.parseProtocolPilots(latest, url: archive.appending(path: "42")),
+                     in: HeatSummary(id: 42, name: "Финал", date: "03.12.2026", time: "21:45", driverCount: nil))
+        index.record(try TimingArchive.parseProtocolPilots(older, url: archive.appending(path: "41")),
+                     in: HeatSummary(id: 41, name: "Практика", date: "29.11.2026", time: "20:30", driverCount: nil))
+        index.nextCursor = 101
+        index.hasScannedLatest = true
+        let restored = try JSONDecoder().decode(ArchivePilotIndex.self, from: JSONEncoder().encode(index))
+        #expect(restored.matches("АНДРЕЙ").map(\.id.id) == [12, 24])
+        #expect(restored.matches("Петрович").map(\.id.id) == [12])
+        #expect(restored.matches("другой ник").first?.pilot.displayName == "Андрей Петров")
+        #expect(restored.matches("24").map(\.id.id) == [24])
+        #expect(restored.matches("Без имени").isEmpty)
+        #expect(restored.matches("Пилот без ID").isEmpty)
+        #expect(restored.indexedHeatIDs == [41, 42])
+        #expect(restored.nextCursor == 101)
+        #expect(restored.hasScannedLatest)
+        #expect(throws: ArchiveError.self) {
+            try TimingArchive.parseProtocolPilots(latest, url: archive.appending(path: "41"))
+        }
+    }
+
+    @Test
+    func listedPilotIsSearchableWhileProtocolDetailsAreUnavailable() throws {
+        let url = TimingArchive.archiveURL(for: .premium).appending(path: "42")
+        let reference = try #require(TimingProfileReference(track: .premium, kind: .driver, id: 158))
+        var index = ArchivePilotIndex()
+        index.seed([Pilot(reference: reference, name: "Андрей")])
+        #expect(index.matches("158").first?.id == reference)
+        #expect(index.indexedHeatIDs.isEmpty)
+
+        let html = """
+        <script type="application/json" class="race-data">
+        {"id":42,"drivers":[{"id":158,"name":"Андрей","displayName":"Ник"}]}
+        </script>
+        """
+        let roster = try TimingArchive.parseProtocolPilots(TimingArchive.racePageData(html), url: url)
+        let heat = HeatSummary(id: 42, name: "Заезд", date: "03.12.2026", time: "21:45", driverCount: nil)
+        index.record(roster, in: heat)
+        #expect(index.matches("Ник").first?.id == reference)
+        #expect(index.matches("Андрей").count == 1)
+        #expect(index.indexedHeatIDs == [42])
+    }
+
+    @MainActor
+    @Test
+    func selectingOnePilotDoesNotMatchTheirNamesakes() throws {
+        let suite = "PilotIdentityTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let first = try #require(TimingProfileReference(track: .premium, kind: .driver, id: 12))
+        let second = try #require(TimingProfileReference(track: .premium, kind: .driver, id: 24))
+        let otherTrack = try #require(TimingProfileReference(track: .narvskaya, kind: .driver, id: 12))
+        let library = PilotLibrary(defaults: defaults)
+        library.toggleMe(Pilot(reference: first, name: "Андрей"))
+        #expect(library.isMe(first))
+        #expect(!library.isMe(second))
+        #expect(!library.isMe(otherTrack))
+
+        let reopened = PilotLibrary(defaults: defaults)
+        #expect(reopened.myProfile(on: .premium)?.reference == first)
+        reopened.toggleMe(Pilot(reference: second, name: "Андрей"))
+        #expect(reopened.myProfile(on: .premium)?.reference == second)
+        #expect(!reopened.isMe(first))
+    }
+
+    @Test
+    func kartRankingUsesOfficialBestAndAveragesOneBestLapPerHeat() throws {
+        let scope = TimingRankingScope(track: .premium, period: .day)
+        let rankingURL = TimingProfiles.rankingURL(for: scope, kind: .kart)
+        let index = """
+        <table><tbody><tr><td><a href="/tracks/premium/karts/7?p=1d">7</a></td><td>31.079</td>
+        <td>Пилот</td><td>Финал</td><td>Dec 03, 20:10</td></tr></tbody></table>
+        """
+        let ranked = try TimingProfiles.parseKartRankings(index, url: rankingURL)
+        let kart = try #require(ranked.first)
+        #expect(kart.id.id == 7)
+        #expect(kart.id.track == .premium)
+        #expect(kart.bestLap == 31079)
+        #expect(kart.sample == nil)
+
+        let details = """
+        <h4>Kart <span>7</span></h4>
+        <table><tbody>
+        <tr><td>31.079</td><td>Пилот А</td><td><a href="/tracks/premium/heats/42">Финал</a></td><td>Dec 03, 20:10</td></tr>
+        <tr><td>1:21.000</td><td>Пилот Б</td><td><a href="/tracks/premium/heats/42">Финал</a></td><td>Dec 03, 20:10</td></tr>
+        <tr><td>32.500</td><td>Пилот В</td><td><a href="/tracks/premium/heats/41">Квалификация</a></td><td>Dec 03, 19:45</td></tr>
+        </tbody></table>
+        """
+        let profile = try TimingProfiles.parse(details, reference: kart.id)
+        let sample = KartLapSample(results: profile.results)
+        #expect(sample.heatCount == 2)
+        #expect(sample.averageLap == 31790)
+        #expect(KartLapSample(results: []).averageLap == nil)
+    }
+
+    @MainActor
+    @Test
+    func pilotLibraryMigratesAndKeepsFavoritesIndependentFromMyProfiles() throws {
+        let suite = "PilotLibraryTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(12, forKey: "favoriteTimingDriver.premium")
+        let premium = try #require(TimingProfileReference(track: .premium, kind: .driver, id: 12))
+        let narvskaya = try #require(TimingProfileReference(track: .narvskaya, kind: .driver, id: 12))
+        let otherPremium = try #require(TimingProfileReference(track: .premium, kind: .driver, id: 34))
+        let library = PilotLibrary(defaults: defaults)
+        #expect(library.isFavorite(premium))
+        #expect(!library.isFavorite(narvskaya))
+        #expect(library.myProfile(on: .premium) == nil)
+        #expect(library.myProfile(on: .narvskaya) == nil)
+
+        library.updateName("Пилот", for: premium)
+        library.toggleFavorite(Pilot(reference: narvskaya, name: "Пилот Нарвской"))
+        library.toggleMe(Pilot(reference: premium, name: "Пилот"))
+        library.toggleMe(Pilot(reference: narvskaya, name: "Пилот Нарвской"))
+        library.toggleMe(Pilot(reference: otherPremium, name: "Свой профиль"))
+        #expect(library.favorites.count == 2)
+        #expect(library.favorites.first?.name == "Пилот")
+        #expect(!library.isMe(premium))
+        #expect(library.isMe(otherPremium))
+        #expect(library.isMe(narvskaya))
+
+        let reopened = PilotLibrary(defaults: defaults)
+        let activityBoxPremium = ActivityBoxFavoritePilot(track: .premium, id: "12", name: "Пилот Activity Box")
+        let activityBoxNarvskaya = ActivityBoxFavoritePilot(track: .narvskaya, id: "12", name: "Пилот Нарвской Activity Box")
+        #expect(!reopened.isFavorite(activityBoxPremium))
+        reopened.toggleFavorite(activityBoxPremium)
+        reopened.toggleFavorite(activityBoxNarvskaya)
+        reopened.toggleFavorite(activityBoxPremium)
+        reopened.toggleFavorite(Pilot(reference: premium, name: "Пилот"))
+        reopened.toggleMe(Pilot(reference: otherPremium, name: "Свой профиль"))
+        let final = PilotLibrary(defaults: defaults)
+        #expect(final.favorites.map(\.reference) == [narvskaya])
+        #expect(!final.isFavorite(activityBoxPremium))
+        #expect(final.isFavorite(activityBoxNarvskaya))
+        #expect(final.myProfile(on: .premium) == nil)
+        #expect(final.myProfile(on: .narvskaya)?.reference == narvskaya)
+    }
+    @MainActor
+    @Test
+    func linkedProfilesShareOneFavoriteAndTheSignedInIdentityWins() throws {
+        let suite = "PilotLinkTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let reference = try #require(TimingProfileReference(track: .premium, kind: .driver, id: 158))
+        let namesake = try #require(TimingProfileReference(track: .premium, kind: .driver, id: 159))
+        let pilot = Pilot(reference: reference, name: "Андрей")
+        let otherPilot = Pilot(reference: namesake, name: "Андрей")
+        let box = ActivityBoxFavoritePilot(track: .premium, id: "200", name: "Андрей")
+        let otherBox = ActivityBoxFavoritePilot(track: .premium, id: "201", name: "Андрей")
+        let library = PilotLibrary(defaults: defaults)
+        library.toggleFavorite(pilot)
+        library.toggleFavorite(box)
+        library.toggleFavorite(otherBox)
+        library.toggleMe(otherPilot)
+        #expect(library.unifiedFavorites(on: .premium).count == 3)
+        #expect(library.link(pilot, with: box))
+        #expect(!library.link(otherPilot, with: box))
+        #expect(!library.link(pilot, with: otherBox))
+        #expect(!library.link(pilot, with: .init(track: .narvskaya, id: box.id, name: box.name)))
+
+        let account = try JSONDecoder().decode(ActivityBoxProfile.self, from: Data(#"{"personId":"200","name":"Андрей"}"#.utf8))
+        library.setActivityBoxAccount(account, on: .premium)
+        library.toggleMe(otherPilot)
+        #expect(library.isMe(reference))
+        #expect(library.isMe(box))
+        #expect(!library.isMe(otherBox))
+        #expect(!library.isMe(namesake))
+        #expect(library.legacyProfile(on: .premium)?.reference == namesake)
+        let reopened = PilotLibrary(defaults: defaults)
+        reopened.setActivityBoxSession(true, on: .premium)
+        #expect(reopened.isMe(reference))
+        #expect(reopened.unifiedFavorites(on: .premium).count == 2)
+        reopened.toggleFavorite(box)
+        #expect(!reopened.isFavorite(reference))
+        #expect(reopened.isFavorite(otherBox))
+        reopened.toggleFavorite(pilot)
+        #expect(reopened.isFavorite(box))
+        reopened.unlink(box)
+        #expect(!reopened.isMe(reference))
+        #expect(reopened.isFavorite(reference))
+        #expect(!reopened.isFavorite(box))
+        #expect(!PilotLibrary(defaults: defaults).allowsAutoLink(box))
+    }
+
+    @Test
+    func existingPersonalArchiveLinkRequiresTwoUnambiguousSharedResults() throws {
+        let races = try ActivityBoxRaceSummary.decodeList(Data("""
+        [{"id":"a","date":"2026-12-01T22:32:45","bestTimeMs":"32000"},
+         {"id":"b","date":"2026-12-02T18:17:23","bestTimeMs":"33000"}]
+        """.utf8))
+        func result(id: Int, date: String, time: Int) -> TimingProfileResult {
+            let heat = HeatSummary(id: id, name: "Заезд", date: "", time: "", driverCount: nil)
+            return TimingProfileResult(id: id, heat: heat, lapTime: time, date: ActivityBoxDate.parse(date),
+                                       when: "", counterpart: nil, counterpartName: nil)
+        }
+        let first = result(id: 1, date: "2026-12-01T22:32:00", time: 32000)
+        let second = result(id: 2, date: "2026-12-02T18:17:00", time: 33000)
+        let ambiguous = result(id: 3, date: "2026-12-02T18:17:01", time: 33000)
+        let wrongTime = result(id: 2, date: "2026-12-02T18:17:00", time: 33001)
+        #expect(PilotRaceMatch.confirmsIdentity(personal: races, archive: [first, second]))
+        #expect(!PilotRaceMatch.confirmsIdentity(personal: races, archive: [first, first]))
+        #expect(!PilotRaceMatch.confirmsIdentity(personal: races, archive: [first, second, ambiguous]))
+        #expect(!PilotRaceMatch.confirmsIdentity(personal: races, archive: [first, wrongTime]))
+    }
+
+    @Test
+    func winnerEvidenceRequiresANamedUnambiguousFirstPlace() {
+        let winner = DriverResult(id: 1, position: "1", name: "Пилот", kart: nil, laps: 10, bestLap: "32.519", nickname: "RK")
+        let namesake = DriverResult(id: 2, position: "1", name: "RK", kart: nil, laps: 10, bestLap: "33.000")
+        #expect(PilotRaceMatch.winner(in: HeatDetails(drivers: [winner]), named: "rk")?.id == winner.id)
+        #expect(PilotRaceMatch.winner(in: HeatDetails(drivers: [winner]), named: "R") == nil)
+        #expect(PilotRaceMatch.winner(in: HeatDetails(drivers: [winner, namesake]), named: "RK") == nil)
+    }
+
+    @Test
+    func extendedPilotHistoryUsesCalendarDaysAndExactDriverLinks() throws {
+        let pilot = try #require(TimingProfileReference(track: .premium, kind: .driver, id: 21))
+        let card = """
+        <h2>Пилот</h2><script id="calendar-heatmap-data" type="application/json">
+        {"minDate":"2026-10-01","values":{"2026-11-24":46,"2026-11-22":0,"2026-10-27":60}}
+        </script>
+        """
+        let profile = try TimingProfiles.parse(card, reference: pilot)
+        #expect(profile.activityDays.map { $0.formatted(ArchiveTime.archiveDate) } == ["24.11.2026", "27.10.2026"])
+        let archive = """
+        <a href="/tracks/premium/heats/12"><strong>Финал</strong></a>
+        <a href="/tracks/premium/drivers/121">Пилот</a>
+        <a href="/tracks/premium/heats/11"><strong>Квалификация</strong></a>
+        <a href="/tracks/premium/drivers/21">Пилот</a>
+        <a href="/tracks/premium/heats/10"><strong>Тренировка</strong></a>
+        <a href="/tracks/narvskaya/drivers/21">Пилот</a>
+        """
+        #expect(TimingArchive.listedHeatIDs(containing: pilot, in: archive, url: TimingArchive.archiveURL(for: .premium)) == [11])
+    }
+}
+
+struct ActivityBoxVenueRoutingTests {
+    @Test(arguments: [RaceTrack.narvskaya, .drive, .pulkovo, .revo])
+    func readsTheSelectedVenuesHistoryAndLiveSettings(track: RaceTrack) async throws {
+        let venue = track.rawValue
+        let transport = VenueTransport(venue: venue, includesRankings: track.usesActivityBox)
+        let routes = [
+            "activity-history.list": "history", "livetiming.settings": "live",
+            "racestatistics.session": "session", "activity-history.details": "details",
+            "ranking.settingsV2": "rank-settings", "ranking.recordsV2": "records", "person.picture": "photo"
+        ].mapValues { ActivityBoxSession.Route(method: "GET", url: "api/\($0)/{clientKey}") }
+        let session = ActivityBoxSession(host: "mobile-api8.sms-timing.com", venue: venue, accessToken: "fixture",
+                                         version: "fixture", routes: routes, deviceToken: "device-\(venue)")
+        let keychain = ReadOnlySessionStorage(sessions: [track: try JSONEncoder().encode(session)])
+        let client = ActivityBoxAccountClient(http: transport, keychain: keychain)
+
+        let history = try await client.recentRaces(on: track)
+        #expect(history?.map(\.id) == ["race", "older"])
+        let protocols = try #require(try await client.personalProtocols(on: track))
+        #expect(protocols.map(\.id) == ["race", "older"])
+        #expect(protocols.filter { $0.matches("  вТоРоЙ ") }.map(\.id) == ["race"])
+        #expect(ActivityBoxProtocolPilotMatch.find("второй", in: protocols).first?.id == "250")
+        #expect(try await client.personalProtocols(on: track, limit: 1)?.map(\.id) == ["race"])
+        #expect(protocols.last?.participants == nil)
+        #expect(protocols.last?.matches("Старый заезд") == true)
+        let endpoint = try await client.liveEndpoint(on: track)
+        #expect(endpoint.subscription == "START RACE 1@\(venue)")
+        let directory = try #require(try await client.pilotDirectory(on: track))
+        let winner = try #require(directory.matching("15").first)
+        #expect(winner.name == "Победитель")
+        #expect(winner.portraitRecord == nil)
+        #expect(await client.racingPortrait(personID: winner.id, on: track) == Data([255, 216, 255]))
+        #expect(directory.matching("21").isEmpty == (track == .drive))
+        #expect(directory.hasMissingSources == (track == .drive))
+        #expect(try await client.recentRaces(on: .premium) == nil)
+    }
+
+    private struct ReadOnlySessionStorage: ActivityBoxTrackStorage {
+        let sessions: [RaceTrack: Data]
+
+        func load(for track: RaceTrack) -> Data? { sessions[track] }
+        func save(_ data: Data, for track: RaceTrack) throws { throw ActivityBoxAccountError.storage }
+        func remove(for track: RaceTrack) throws { throw ActivityBoxAccountError.storage }
+    }
+
+    private struct VenueTransport: HTTPTransport {
+        let venue: String
+        let includesRankings: Bool
+
+        func data(for request: URLRequest, retry: Bool) async throws -> Data {
+            guard request.url?.host == "mobile-api8.sms-timing.com",
+                  request.url?.lastPathComponent == venue,
+                  request.value(forHTTPHeaderField: "X-Fast-DeviceToken") == "device-\(venue)" else {
+                throw URLError(.unsupportedURL)
+            }
+            let payload: String
+            switch request.url?.deletingLastPathComponent().lastPathComponent {
+            case "history":
+                payload = """
+                [{"id":"race","date":"2026-12-01","winner":"Победитель","winnerPersonId":"15"},
+                 {"id":"older","date":"2026-11-01","name":"Старый заезд"}]
+                """
+            case "session" where request.url?.query == "sessionId=race":
+                payload = #"[{"id":"entrant-1","alias":"Второй пилот","position":2,"personId":250}]"#
+            case "live":
+                payload = #"{"settings":{"host":"webserver8.sms-timing.com","wssPort":10015},"resources":[{"resourceId":"RACE 1"}]}"#
+            case "rank-settings" where includesRankings:
+                payload = #"{"resources":[{"id":"resource"}]}"#
+            case "records" where includesRankings:
+                payload = #"[{"position":1,"participant":"Пилот","personId":"21","score":"31.000"}]"#
+            case "photo" where request.url?.query == "personId=15&width=256&height=256":
+                return Data([255, 216, 255])
+            default:
+                throw HTTPResponseError(status: 404)
+            }
+            return Data(payload.utf8)
+        }
+    }
+}
+
+struct ActivityBoxCachedAccountTests {
+    @Test
+    func restoresPersonalProfilesForSeparateTracksAcrossClientRestarts() async throws {
+        let sessions = try makeSessions()
+        let cache = MemoryTrackStorage()
+        let online = ActivityBoxAccountClient(http: ProfileTransport(), keychain: sessions, profileCache: cache)
+
+        #expect(try await online.account(on: .premium)?.profile.personId == "pilot-premium")
+        #expect(try await online.account(on: .narvskaya)?.profile.personId == "pilot-narvskaya")
+
+        let offline = ActivityBoxAccountClient(http: ProfileTransport(offline: true), keychain: sessions, profileCache: cache)
+        #expect(try await offline.hasSavedSession(on: .premium))
+        #expect(try await offline.hasSavedSession(on: .narvskaya))
+        #expect(try await offline.cachedAccount(on: .premium)?.profile.personId == "pilot-premium")
+        #expect(try await offline.cachedAccount(on: .narvskaya)?.profile.personId == "pilot-narvskaya")
+        await #expect(throws: URLError.self) { try await offline.account(on: .premium) }
+        #expect(try await offline.cachedAccount(on: .premium)?.profile.personId == "pilot-premium")
+        #expect(try await offline.cachedAccount(on: .drive) == nil)
+
+        try await offline.signOut(on: .premium)
+        #expect(try await offline.cachedAccount(on: .premium) == nil)
+        #expect(try await offline.cachedAccount(on: .narvskaya)?.profile.personId == "pilot-narvskaya")
+    }
+
+    @Test
+    func preservesSavedProfilesOnForbiddenAndClearsOnlyAnExpiredTrack() async throws {
+        let sessions = try makeSessions()
+        let cache = MemoryTrackStorage()
+        let online = ActivityBoxAccountClient(http: ProfileTransport(), keychain: sessions, profileCache: cache)
+        _ = try await online.account(on: .premium)
+        _ = try await online.account(on: .narvskaya)
+
+        let rejected = ActivityBoxAccountClient(http: ProfileTransport(profileErrors: [.premium: 401, .narvskaya: 403]),
+                                                keychain: sessions, profileCache: cache)
+        await #expect(throws: HTTPResponseError.self) { try await rejected.account(on: .narvskaya) }
+        #expect(try await rejected.hasSavedSession(on: .narvskaya))
+        #expect(try await rejected.cachedAccount(on: .narvskaya)?.profile.personId == "pilot-narvskaya")
+        #expect(try await rejected.account(on: .premium) == nil)
+        #expect(try await rejected.hasSavedSession(on: .premium) == false)
+        #expect(cache.load(for: .premium) == nil)
+        #expect(try await rejected.hasSavedSession(on: .narvskaya))
+    }
+
+    @Test
+    func cachedProfileDoesNotFollowAReplacedAuthorizationWithTheSameDeviceToken() async throws {
+        let sessions = try makeSessions()
+        let cache = MemoryTrackStorage()
+        let client = ActivityBoxAccountClient(http: ProfileTransport(), keychain: sessions, profileCache: cache)
+        _ = try await client.account(on: .premium)
+        let data = try #require(sessions.load(for: .premium))
+        var session = try JSONDecoder().decode(ActivityBoxSession.self, from: data)
+        session.authorizationID = UUID()
+        sessions.save(try JSONEncoder().encode(session), for: .premium)
+
+        #expect(try await client.hasSavedSession(on: .premium))
+        #expect(try await client.cachedAccount(on: .premium) == nil)
+    }
+
+    @Test
+    func recoversRaceLicenseForAnExistingSessionAndKeepsItScopedToTheTrack() async throws {
+        let sessions = try makeSessions(includesRaceLicenseStatus: true)
+        let cache = MemoryTrackStorage()
+        let tag = "00000000-0000-4000-8000-000000000001"
+        let transport = ProfileTransport(raceLicenseTags: [.premium: tag, .narvskaya: "short-tag"])
+        let client = ActivityBoxAccountClient(http: transport, keychain: sessions, profileCache: cache)
+
+        let expected = "https://smstim.in?[\"premium\",\"\(tag)\"]"
+        #expect(try await client.account(on: .premium)?.raceLicenseQR == expected)
+        #expect(try await client.account(on: .narvskaya)?.raceLicenseQR == nil)
+        let report = await client.raceLicenseDebugReport(on: .premium)
+        #expect(report.contains("hasPerson: true"))
+        #expect(report.contains("tag: UUID"))
+        #expect(report.contains("QR tag saved"))
+        #expect(!report.contains(tag))
+        #expect(!report.contains("pilot-premium"))
+        #expect(!report.contains("device-premium"))
+        #expect(!report.contains("smstim.in"))
+
+        let offline = ActivityBoxAccountClient(http: ProfileTransport(offline: true), keychain: sessions, profileCache: cache)
+        #expect(try await offline.cachedAccount(on: .premium)?.raceLicenseQR == expected)
+        try await offline.signOut(on: .premium)
+        #expect(try await offline.cachedAccount(on: .premium) == nil)
+    }
+
+    @Test(arguments: [RaceTrack.narvskaya, .premium])
+    func showsRaceLicenseFromTheShortTagReturnedOnSignIn(track: RaceTrack) async throws {
+        let sessions = MemoryTrackStorage()
+        let cache = MemoryTrackStorage()
+        let codes = MemoryTrackStorage()
+        let (venue, tag) = track == .narvskaya ? ("pitstopnarvskaya", "Abcd1234") : ("pitstoppremium", "fixturetag123")
+        let transport = SignInTransport(venue: venue, tag: tag)
+        let client = ActivityBoxAccountClient(http: transport, keychain: sessions, profileCache: cache, signInCodeStore: codes)
+
+        try await client.requestCode(email: "rider@example.com", device: .phone, on: track)
+        try await client.confirm(code: "code1234", on: track)
+
+        let reopened = ActivityBoxAccountClient(http: transport, keychain: sessions, profileCache: cache, signInCodeStore: codes)
+        let account = try await reopened.account(on: track)
+        #expect(account?.raceLicenseQR == #"https://smstim.in?["\#(venue)","\#(tag)"]"#)
+        #expect(account?.raceLicenseSignInCode == "code1234")
+        #expect(try await reopened.cachedAccount(on: track)?.raceLicenseSignInCode == "code1234")
+        let report = await reopened.raceLicenseDebugReport(on: track)
+        #expect(report.contains("QR available: yes"))
+        #expect(!report.contains(tag))
+        #expect(!report.contains("code1234"))
+    }
+
+    @Test
+    func signInEmailIsAvailableOnAnotherTrackOnlyAfterConfirmation() async throws {
+        let sessions = MemoryTrackStorage()
+        let cache = MemoryTrackStorage()
+        let codes = MemoryTrackStorage()
+        let transport = SignInTransport()
+        let client = ActivityBoxAccountClient(http: transport, keychain: sessions, profileCache: cache, signInCodeStore: codes)
+
+        #expect(await client.suggestedSignInEmail(for: .narvskaya) == nil)
+        try await client.requestCode(email: " Rider@Example.com ", device: .phone, on: .premium)
+        #expect(await client.suggestedSignInEmail(for: .narvskaya) == nil)
+        try await client.confirm(code: "code1234", on: .premium)
+        let report = await client.raceLicenseDebugReport(on: .premium)
+        #expect(report.contains("login.basicLogin (confirmation): HTTP 2xx"))
+        #expect(report.contains("loggedIn: true"))
+        #expect(!report.contains("code1234"))
+        #expect(!report.contains("rider@example.com"))
+
+        let reopened = ActivityBoxAccountClient(http: transport, keychain: sessions, profileCache: cache, signInCodeStore: codes)
+        #expect(await reopened.suggestedSignInEmail(for: .narvskaya) == "rider@example.com")
+        #expect(await reopened.suggestedSignInEmail(for: .premium) == "rider@example.com")
+        #expect(await transport.loginInputs == ["rider@example.com", "code1234"])
+        try await reopened.signOut(on: .premium)
+        #expect(await reopened.suggestedSignInEmail(for: .narvskaya) == nil)
+    }
+
+    @Test
+    func reusesConfirmedCodeAfterSignOutWithoutRequestingEmail() async throws {
+        let sessions = MemoryTrackStorage()
+        let cache = MemoryTrackStorage()
+        let codes = MemoryTrackStorage()
+        let transport = SignInTransport()
+        let client = ActivityBoxAccountClient(http: transport, keychain: sessions, profileCache: cache, signInCodeStore: codes)
+        try await client.requestCode(email: "rider@example.com", device: .phone, on: .premium)
+        #expect(await client.savedSignInCode(for: "rider@example.com", on: .premium) == nil)
+        try await client.confirm(code: "code1234", on: .premium)
+        try await client.signOut(on: .premium)
+
+        let reopened = ActivityBoxAccountClient(http: transport, keychain: sessions, profileCache: cache, signInCodeStore: codes)
+        #expect(await reopened.suggestedSignInEmail(for: .premium) == "rider@example.com")
+        #expect(await reopened.savedSignInCode(for: " Rider@Example.com ", on: .premium) == "code1234")
+        #expect(await reopened.savedSignInCode(for: "other@example.com", on: .premium) == nil)
+        #expect(await reopened.savedSignInCode(for: "rider@example.com", on: .narvskaya) == nil)
+        await #expect(throws: ActivityBoxAccountError.self) {
+            try await reopened.signIn(withSavedCode: "code1234", email: "other@example.com", device: .phone, on: .premium)
+        }
+        try await reopened.signIn(withSavedCode: "code1234", email: "rider@example.com", device: .phone, on: .premium)
+        #expect(await transport.loginInputs == ["rider@example.com", "code1234", "code1234"])
+        #expect(try await reopened.hasSavedSession(on: .premium))
+
+        try await reopened.forgetSignInCode(for: "rider@example.com", on: .premium)
+        #expect(await reopened.savedSignInCode(for: "rider@example.com", on: .premium) == nil)
+        #expect(try await reopened.hasSavedSession(on: .premium))
+    }
+
+    @Test
+    func replacesARejectedSavedCodeOnlyAfterTheNewCodeSucceeds() async throws {
+        let transport = SignInTransport()
+        let client = ActivityBoxAccountClient(http: transport, keychain: MemoryTrackStorage(),
+                                              profileCache: MemoryTrackStorage(), signInCodeStore: MemoryTrackStorage())
+        let email = "rider@example.com"
+        try await client.requestCode(email: email, device: .phone, on: .premium)
+        try await client.confirm(code: "code1234", on: .premium)
+        try await client.signOut(on: .premium)
+        await transport.setAcceptedCode("newcode1")
+
+        await #expect(throws: ActivityBoxAccountError.self) {
+            try await client.signIn(withSavedCode: "code1234", email: email, device: .phone, on: .premium)
+        }
+        #expect(await client.savedSignInCode(for: email, on: .premium) == "code1234")
+        #expect(await transport.loginInputs == [email, "code1234", "code1234"])
+
+        try await client.requestCode(email: email, device: .phone, on: .premium)
+        try await client.confirm(code: "newcode1", on: .premium)
+        #expect(await client.savedSignInCode(for: email, on: .premium) == "newcode1")
+    }
+
+    @Test
+    func suggestsTheMostRecentlyConfirmedAddressFromSavedTracks() async throws {
+        let sessions = try makeSessions()
+        for (track, date) in [(RaceTrack.premium, Date(timeIntervalSince1970: 1)), (.narvskaya, Date(timeIntervalSince1970: 2))] {
+            let data = try #require(sessions.load(for: track))
+            var session = try JSONDecoder().decode(ActivityBoxSession.self, from: data)
+            session.signInAddress = .init(email: "\(track.rawValue)@example.com", verifiedAt: date)
+            sessions.save(try JSONEncoder().encode(session), for: track)
+        }
+        let client = ActivityBoxAccountClient(http: ProfileTransport(offline: true), keychain: sessions, profileCache: MemoryTrackStorage())
+
+        #expect(await client.suggestedSignInEmail(for: .drive) == "narvskaya@example.com")
+        #expect(await client.suggestedSignInEmail(for: .narvskaya) == "premium@example.com")
+    }
+
+    @Test
+    func canRecoverAnEmailFromTheAuthenticatedProfileOfAnOlderSession() async throws {
+        let sessions = try makeSessions()
+        let cache = MemoryTrackStorage()
+        let online = ActivityBoxAccountClient(http: ProfileTransport(profileEmail: "Rider@example.com"), keychain: sessions, profileCache: cache)
+        #expect(await online.suggestedSignInEmail(for: .narvskaya) == "rider@example.com")
+
+        let offline = ActivityBoxAccountClient(http: ProfileTransport(offline: true), keychain: sessions, profileCache: cache)
+        #expect(await offline.suggestedSignInEmail(for: .narvskaya) == "rider@example.com")
+    }
+
+    @Test
+    func recoversAnEmailFromTheOlderProfileMethodWhenV2OmitsIt() async throws {
+        let sessions = try makeSessions(includesLegacyProfile: true)
+        let cache = MemoryTrackStorage()
+        let client = ActivityBoxAccountClient(http: ProfileTransport(legacyProfileEmail: "Rider@example.com"),
+                                              keychain: sessions, profileCache: cache)
+        #expect(await client.suggestedSignInEmail(for: .narvskaya) == "rider@example.com")
+        #expect(try await client.needsSignInEmail(on: .premium) == false)
+
+        let offline = ActivityBoxAccountClient(http: ProfileTransport(offline: true), keychain: sessions, profileCache: cache)
+        #expect(await offline.suggestedSignInEmail(for: .narvskaya) == "rider@example.com")
+    }
+
+    @Test
+    func remembersAnAddressForAnExistingLoginWithoutStartingAnotherLogin() async throws {
+        let sessions = try makeSessions()
+        let client = ActivityBoxAccountClient(http: ProfileTransport(offline: true), keychain: sessions, profileCache: MemoryTrackStorage())
+        #expect(try await client.needsSignInEmail(on: .premium))
+        #expect(await client.suggestedSignInEmail(for: .narvskaya) == nil)
+
+        try await client.rememberSignInEmail(" Rider@example.com ", on: .premium)
+
+        #expect(try await client.hasSavedSession(on: .premium))
+        #expect(try await client.needsSignInEmail(on: .premium) == false)
+        #expect(await client.suggestedSignInEmail(for: .narvskaya) == "rider@example.com")
+        await #expect(throws: ActivityBoxAccountError.self) { try await client.rememberSignInEmail("rider@example.com", on: .drive) }
+    }
+
+    private func makeSessions(includesLegacyProfile: Bool = false, includesRaceLicenseStatus: Bool = false) throws -> MemoryTrackStorage {
+        let storage = MemoryTrackStorage()
+        var actions = ["person.profileV2": "profile", "activity-history.list": "history"]
+        if includesLegacyProfile { actions["person.profile"] = "profile-legacy" }
+        if includesRaceLicenseStatus { actions["person.hasPerson"] = "has-person" }
+        let routes = actions
+            .mapValues { ActivityBoxSession.Route(method: "GET", url: "api/\($0)/{clientKey}") }
+        for track in [RaceTrack.premium, .narvskaya] {
+            let session = ActivityBoxSession(host: "mobile-api8.sms-timing.com", venue: track.rawValue, accessToken: "fixture",
+                                             version: "fixture", routes: routes, deviceToken: "device-\(track.rawValue)")
+            storage.save(try JSONEncoder().encode(session), for: track)
+        }
+        return storage
+    }
+
+    private final class MemoryTrackStorage: ActivityBoxTrackStorage, @unchecked Sendable {
+        private let lock = NSLock()
+        private var values: [RaceTrack: Data] = [:]
+
+        func load(for track: RaceTrack) -> Data? { lock.withLock { values[track] } }
+        func save(_ data: Data, for track: RaceTrack) { lock.withLock { values[track] = data } }
+        func remove(for track: RaceTrack) { lock.withLock { values[track] = nil } }
+    }
+
+    private struct ProfileTransport: HTTPTransport {
+        var offline = false
+        var profileErrors: [RaceTrack: Int] = [:]
+        var profileEmail: String?
+        var legacyProfileEmail: String?
+        var raceLicenseTags: [RaceTrack: String] = [:]
+
+        func data(for request: URLRequest, retry: Bool) async throws -> Data {
+            if offline { throw URLError(.notConnectedToInternet) }
+            guard let venue = request.url?.lastPathComponent, let track = RaceTrack(rawValue: venue),
+                  request.value(forHTTPHeaderField: "X-Fast-DeviceToken") == "device-\(venue)" else {
+                throw URLError(.unsupportedURL)
+            }
+            switch request.url?.deletingLastPathComponent().lastPathComponent {
+            case "profile":
+                if let status = profileErrors[track] { throw HTTPResponseError(status: status) }
+                var profile = ["personId": "pilot-\(venue)", "name": "Пилот"]
+                profile["email"] = profileEmail
+                return try JSONEncoder().encode(profile)
+            case "profile-legacy":
+                guard let legacyProfileEmail else { throw HTTPResponseError(status: 404) }
+                return try JSONSerialization.data(withJSONObject: ["PersonId": 15, "EmailAddress": legacyProfileEmail])
+            case "history":
+                return Data("[]".utf8)
+            case "has-person":
+                guard request.httpMethod == "GET", request.url?.query == nil else { throw URLError(.unsupportedURL) }
+                var response: [String: Any] = ["hasPerson": true]
+                response["tag"] = raceLicenseTags[track]
+                return try JSONSerialization.data(withJSONObject: response)
+            default:
+                throw URLError(.unsupportedURL)
+            }
+        }
+    }
+
+    private actor SignInTransport: HTTPTransport {
+        private(set) var loginInputs: [String] = []
+        private var acceptedCode = "code1234"
+        let venue: String
+        let tag: String
+
+        init(venue: String = "pitstoppremium", tag: String = "fixturetag123") {
+            self.venue = venue
+            self.tag = tag
+        }
+
+        func setAcceptedCode(_ code: String) { acceptedCode = code }
+
+        func data(for request: URLRequest, retry: Bool) async throws -> Data {
+            switch request.url?.path {
+            case "/api/connectioninfo/encrypted":
+                return Data(#"{"ClientKey":"\#(venue)","ServiceAddress":"mobile-api8.sms-timing.com","AccessToken":"fixture"}"#.utf8)
+            case "/api/features/version/\(venue)":
+                return Data("""
+                {"version":"fixture","features":[
+                  {"name":"device","actions":[{"name":"token","method":"GET","url":"api/device/{clientKey}"}]},
+                  {"name":"login","actions":[{"name":"basicLogin","method":"POST","url":"api/login/{clientKey}"}]},
+                  {"name":"person","actions":[{"name":"profileV2","method":"GET","url":"api/profile/{clientKey}"}]},
+                  {"name":"activity-history","actions":[{"name":"list","method":"GET","url":"api/history/{clientKey}"}]}
+                ]}
+                """.utf8)
+            case "/api/device/\(venue)":
+                return Data(#""fixture-device""#.utf8)
+            case "/api/profile/\(venue)":
+                return Data(#"{"personId":"fixture-pilot","name":"Пилот"}"#.utf8)
+            case "/api/history/\(venue)":
+                return Data("[]".utf8)
+            case "/api/login/\(venue)":
+                guard request.httpMethod == "POST", let body = request.httpBody,
+                      let input = try JSONDecoder().decode([String: String].self, from: body)["userInput"] else {
+                    throw URLError(.badServerResponse)
+                }
+                loginInputs.append(input)
+                return Data(input == acceptedCode
+                    ? #"{"loggedIn":true,"tag":"\#(tag)","loginCode":"fixturepin123"}"#.utf8
+                    : #"{"loggedIn":false}"#.utf8)
+            default:
+                throw URLError(.unsupportedURL)
+            }
+        }
+    }
+}
+
+struct ActivityBoxResultsTests {
+    @Test
+    func searchesNonWinnersWithoutConflatingNamesakesOrRaceRowIDs() throws {
+        let race = try summary()
+        let roster = try ActivityBoxRaceParser.roster(in: Data("""
+        {"participants":[
+          {"id":"row1","alias":"Победитель","position":1},
+          {"id":"row2","alias":"Mokhovikow","position":2,"personId":63000000000000123},
+          {"id":"row3","alias":"Mokhovikow","position":3,"personId":"different"},
+          {"id":"","alias":"Mokhovikow","position":4}
+        ]}
+        """.utf8))
+        let protocolEntry = ActivityBoxProtocolEntry(race: race, roster: roster)
+
+        #expect(Set(ActivityBoxProtocolPilotMatch.find("mokhovikow", in: [protocolEntry]).map(\.id)) == ["63000000000000123", "different"])
+        #expect(ActivityBoxProtocolPilotMatch.find("row2", in: [protocolEntry]).isEmpty)
+        #expect(ActivityBoxProtocolPilotMatch.unidentified("mokhovikow", in: [protocolEntry]).map(\.id) == [race.id])
+    }
+
+    @Test
+    func rankingAndHistoryAcceptNumericIDsWithoutLosingOtherEntries() throws {
+        let records = try JSONDecoder().decode([ActivityBoxPilotRanking].self, from: Data("""
+        [{"position":1,"participant":"Пилот","personId":63000000000000123},
+         {"position":2,"participant":"Другой","personId":"known"}]
+        """.utf8))
+        let race = try JSONDecoder().decode(ActivityBoxRaceSummary.self, from: Data(#"{"id":"race","winnerPersonId":1234}"#.utf8))
+
+        #expect(records.compactMap(\.pilotID) == ["63000000000000123", "known"])
+        #expect(race.winnerPilotID == "1234")
+    }
+
+    @Test
+    func personalTrendUsesDatedPersonalBestLapsAndOrdersThemChronologically() throws {
+        let data = Data("""
+        [
+          {"id":"third","name":"Финал","date":"2026-12-03T22:32:00","bestTimeMs":"28000"},
+          {"id":"unknown-date","date":"0001-01-01T00:00:00","bestTimeMs":"27000"},
+          {"id":"no-lap","date":"2026-12-01T22:32:00"},
+          {"id":"second","date":"2026-12-02T18:17:00+03:00","bestTime":"34.001"},
+          {"id":"first","date":"2026-12-01T22:32:00","bestTimeMs":"32000","bestTime":"31.000"}
+        ]
+        """.utf8)
+
+        let races = try ActivityBoxRaceSummary.decodeList(data)
+        let trend = LapTrend(points: races.compactMap(\.personalLapTrendPoint))
+        #expect(trend.points.map(\.id) == ["first", "second", "third"])
+        #expect(trend.points.map(\.milliseconds) == [32000, 34001, 28000])
+        #expect(trend.points.last?.title == "Финал")
+        #expect(trend.runningAverages.map(\.id) == ["second", "third"])
+        #expect(trend.runningAverages.map(\.milliseconds) == [33001, 31334])
+    }
+
+    @Test
+    func historyUsesMillisecondsAndSortsUniqueSessions() throws {
+        let data = Data("""
+        [
+          {"id":"old","date":"2026-12-01T22:32:00"},
+          {"id":"new","date":"2026-12-02T18:17:00+03:00","bestTimeMs":"32456","bestTime":"32.000","finishPosition":2},
+          {"id":"new","date":"2026-12-02T18:17:00+03:00"},
+          {"id":"unknown","date":"0001-01-01T00:00:00"}
+        ]
+        """.utf8)
+        let races = try ActivityBoxRaceSummary.decodeList(data)
+        #expect(races.map(\.id) == ["new", "old", "unknown"])
+        #expect(races.first?.personalBestTime == "32.456")
+        #expect(races.first?.startedAt == ActivityBoxDate.parse("2026-12-02T15:17:00Z"))
+        #expect(races.last?.startedAt == nil)
+    }
+
+    @Test
+    func protocolUsesActualLapTimesAndAssociatesStringParticipantIDs() throws {
+        let participants = Data("""
+        [
+          {"id":"driver-x","position":2,"alias":"Лена","totalPoints":6,"score":"32.100","scoreDefault":32100},
+          {"id":"driver-y","position":1,"alias":"Миша","totalPoints":10,"score":"31.000","scoreDefault":31000}
+        ]
+        """.utf8)
+        let laps = Data("""
+        [
+          {"participantId":"driver-x","lapNumber":1,"LapTimeMs":35500,"position":1,"startTime":"0001-01-01T00:00:00","kartNumber":"17"},
+          {"participantId":"driver-x","lapNumber":2,"LapTimeMs":32100,"position":2,"startTime":"2026-12-02T18:17:00+03:00","kartNumber":18,"points":2},
+          {"participantId":"driver-x","lapNumber":0,"LapTimeMs":12000,"position":0},
+          {"participantId":"driver-y","lapNumber":1,"LapTimeMs":31000,"position":1}
+        ]
+        """.utf8)
+        let details = try ActivityBoxRaceParser.details(summary(), results: participants, laps: laps, includeBestLapGaps: true)
+        let driver = try #require(details.drivers.last)
+        #expect(details.highlights.first?.value == "Миша")
+        #expect(details.fastestDriver?.name == "Миша")
+        #expect(driver.name == "Лена")
+        #expect(driver.bestLapNumber == 2)
+        #expect(driver.laps == 2)
+        #expect(driver.kart == nil)
+        #expect(driver.lapResults.first?.countsForRace == false)
+        #expect(driver.lapResults.first?.position == nil)
+        #expect(driver.lapResults.last?.labels == [String(localized: "Карт №\("18")"), String(localized: "Очки: \(2)")])
+        #expect(driver.lapResults.last?.recordedAt == ActivityBoxDate.parse("2026-12-02T15:17:00Z"))
+        #expect(driver.facts.first { $0.label == "Средний круг" }?.value == "33.800")
+        #expect(driver.facts.first { $0.label == "До лучшего круга заезда" }?.value == "+1.100")
+    }
+
+    @Test
+    func protocolKeepsResultsWhenLapDataIsUnavailableAndDoesNotConvertPointsToTime() throws {
+        let participants = Data("""
+        [
+          {"id":"driver-x","position":1,"alias":"Лена","totalPoints":6,"score":"32.100","scoreDefault":32100},
+          {"id":"driver-y","position":2,"alias":"Миша","totalPoints":4,"score":"4","scoreDefault":4}
+        ]
+        """.utf8)
+        let details = try ActivityBoxRaceParser.details(summary(), results: participants, laps: Data("{}".utf8))
+        #expect(details.lapDataUnavailable)
+        #expect(details.drivers.first?.bestLap == "32.100")
+        #expect(details.drivers.first?.laps == nil)
+        #expect(details.drivers.last?.bestLap == nil)
+        #expect(details.drivers.last?.facts.first?.value == "4")
+    }
+
+    @Test
+    func protocolIdentifiesProfilesWithoutUsingParticipantIDsOrNamesakes() throws {
+        let race = try JSONDecoder().decode(ActivityBoxRaceSummary.self, from: Data("""
+        {"id":"race","winner":"Андрей","winnerPersonId":"winner-profile"}
+        """.utf8))
+        let participants = Data("""
+        {"participants":[
+          {"id":"winner-row","position":1,"alias":"Андрей"},
+          {"id":"other-row","position":2,"alias":"Андрей","personId":63000000000000123},
+          {"id":"unlinked-row","position":3,"alias":"Андрей"},
+          {"id":"wrong-type-row","position":4,"alias":"Андрей","personId":{}}
+        ]}
+        """.utf8)
+
+        let details = try ActivityBoxRaceParser.details(race, results: participants, laps: nil)
+
+        #expect(details.drivers.map(\.activityBoxPersonID) == ["winner-profile", "63000000000000123", nil, nil])
+    }
+
+    @Test
+    func protocolUsesAnExplicitPersonIDAndDoesNotGuessWhenFirstPlaceIsTied() throws {
+        let race = try JSONDecoder().decode(ActivityBoxRaceSummary.self, from: Data("""
+        {"id":"race","winner":"Андрей","winnerPersonId":"winner-profile"}
+        """.utf8))
+        let participants = Data("""
+        [
+          {"id":"first","position":1,"alias":"Андрей"},
+          {"id":"second","position":1,"alias":"Андрей","personId":"explicit-profile"}
+        ]
+        """.utf8)
+
+        let details = try ActivityBoxRaceParser.details(race, results: participants, laps: nil)
+
+        #expect(details.drivers.map(\.activityBoxPersonID) == [nil, "explicit-profile"])
+    }
+
+    @Test
+    func portraitLookupRequiresTheSameRaceKartAndTimeAndRejectsAmbiguousIDs() throws {
+        let data = Data("""
+        [
+          {"position":1,"participant":"Андрей","personId":"match","kart":"17","date":"2026-12-02T18:17:00+03:00","score":"32.100"},
+          {"position":2,"participant":"Андрей","personId":"different-kart","kart":"21","date":"2026-12-02T18:17:00+03:00","score":"32.100"},
+          {"position":3,"participant":"Андрей","personId":"old","kart":"17","date":"2026-11-02T18:17:00+03:00","score":"32.100"},
+          {"position":4,"participant":"Андрей","personId":"other","kart":"17","date":"2026-12-02T18:17:00+03:00","score":"32.100"}
+        ]
+        """.utf8)
+        let records = try JSONDecoder().decode([ActivityBoxPilotRanking].self, from: data)
+        let start = try #require(ActivityBoxDate.parse("2026-12-02T18:17:23+03:00"))
+        let portraits = ActivityBoxRacePortraits(track: .premium, startedAt: start, records: Array(records.dropLast()))
+
+        #expect(portraits.pilot(name: " андрей ", kart: "17", bestLap: 32_100)?.id == "match")
+        #expect(portraits.pilot(name: "Андрей", kart: "17", bestLap: 32_101) == nil)
+        #expect(portraits.pilot(name: "Андрей", kart: nil, bestLap: 32_100) == nil)
+        let ambiguous = ActivityBoxRacePortraits(track: .premium, startedAt: start, records: records)
+        #expect(ambiguous.pilot(name: "Андрей", kart: "17", bestLap: 32_100) == nil)
+    }
+
+    private func summary() throws -> ActivityBoxRaceSummary {
+        try JSONDecoder().decode(ActivityBoxRaceSummary.self, from: Data(#"{"id":"race","name":"Финал"}"#.utf8))
+    }
+}
+
+struct ActivityBoxPilotRankingTests {
+    @Test
+    func rankingKeepsPublicRecordWithoutProfileID() throws {
+        let data = Data("""
+        [
+          {"position":1,"personId":null,"participant":"Пилот","kart":"17","date":"2026-12-01T22:32:00","score":"31.455"},
+          {"position":3,"personId":"pilot-alex","participant":"Саша","kart":null,"date":"2026-12-02T18:17:00+03:00","score":null}
+        ]
+        """.utf8)
+        let records = try JSONDecoder().decode([ActivityBoxPilotRanking].self, from: data)
+        #expect(records.map(\.position) == [1, 3])
+        #expect(records.first?.personId == nil)
+        #expect(records.first?.kart == "17")
+        #expect(records.first?.lapTime == 31_455)
+        #expect(records.first?.recordedAt?.formatted(ArchiveTime.archiveClock) == "22:32")
+        #expect(records.last?.lapTime == nil)
+    }
+}
+
+struct ActivityBoxKartRecordTests {
+    @Test
+    func bestPublishedLapsGroupByKartAndIgnoreMissingNumbers() throws {
+        let data = Data("""
+        [
+          {"position":1,"kart":"5","score":"30.104"},
+          {"position":2,"kart":" 5 ","score":"30.570"},
+          {"position":3,"kart":"8","score":"31.000"},
+          {"position":4,"kart":null,"score":"31.370"},
+          {"position":5,"kart":"0","score":"31.630"},
+          {"position":6,"kart":"9","score":null}
+        ]
+        """.utf8)
+        let ranking = try JSONDecoder().decode([ActivityBoxPilotRanking].self, from: data)
+        let karts = ActivityBoxKartRecord.group(ranking)
+        #expect(karts.map(\.id) == ["5", "8"])
+        #expect(karts.map(\.bestLap) == [30104, 31000])
+        #expect(karts.map(\.recordCount) == [2, 1])
+    }
+}
+
+struct ActivityBoxPilotSearchRecordsTests {
+    @Test
+    func rankingRequestsIncludeBothCalendarDatesAndUTCTimes() throws {
+        let start = try Date("2026-11-06T21:00:00Z", strategy: .iso8601)
+        let end = try Date("2026-11-20T21:00:00Z", strategy: .iso8601)
+        let query = ActivityBoxAccountClient.rankingDateParameters(start...end)
+        #expect(query.map(\.name) == ["startDate", "endDate"])
+        #expect(query.map(\.value) == ["2026-11-06T21:00:00.000Z", "2026-11-20T21:00:00.000Z"])
+    }
+
+    @Test
+    func searchAddsRecentPilotsWithoutMergingEqualNames() throws {
+        let data = Data("""
+        [
+          {"position":1,"personId":"a","participant":"Андрей","score":"30.500"},
+          {"position":2,"personId":"a","participant":"Андрей","score":"31.000"},
+          {"position":3,"personId":"b","participant":"Андрей","score":"32.000"},
+          {"position":4,"personId":"158","participant":"Иван","score":"33.000"}
+        ]
+        """.utf8)
+        let records = try JSONDecoder().decode([ActivityBoxPilotRanking].self, from: data)
+        let rankings = ActivityBoxPilotSearchRecords(
+            records: [.allTime: [records[0]], .fortnight: [records[1]], .quarter: [records[2], records[3]]]
+        )
+        let result = ActivityBoxPilotDirectory(rankings: rankings, otherRecords: [], races: [])
+        let matches = result.matching("андр")
+        #expect(matches.map(\.id) == ["a", "b"])
+        #expect(result.matching("Андрей", includesID: false).map(\.id) == ["a", "b"])
+        #expect(result.matching("158", includesID: false).isEmpty)
+        #expect(result.matching("158").first?.name == "Иван")
+        #expect(result.hasMissingSources)
+        #expect(result.matching("Пётр").isEmpty)
+        #expect(matches.first?.lapTimes.map(\.value) == ["30.500", "31.000"])
+    }
+
+    @Test
+    func directoryJoinsWinnerEvidenceByIDAndKeepsPersonalTimesOutOfCompetitorProfiles() throws {
+        let decoder = JSONDecoder()
+        let ranks = try decoder.decode([ActivityBoxPilotRanking].self, from: Data("""
+        [
+          {"position":1,"personId":"AAAAAAAA-0000-0000-0000-000000000001","participant":"Саша","score":"30.500"},
+          {"position":2,"personId":null,"participant":"Саша","score":"31.000"},
+          {"position":3,"personId":"separate","participant":"Саша","score":"32.000"}
+        ]
+        """.utf8))
+        let points = try decoder.decode([ActivityBoxPilotRanking].self, from: Data("""
+        [{"position":1,"personId":"points","participant":"Мария","score":"20.000"}]
+        """.utf8))
+        let races = try ActivityBoxRaceSummary.decodeList(Data("""
+        [
+          {"id":"race-a","date":"2026-12-01T22:32:00","winner":"Александр",
+           "winnerPersonId":"aaaaaaaa-0000-0000-0000-000000000001","finishPosition":4,"bestTimeMs":"9999"},
+          {"id":"race-b","date":"2026-12-02T18:17:00+03:00","winner":"Лена","winnerPersonId":"e"},
+          {"id":"race-c","winner":"Невидимый","winnerPersonId":"00000000-0000-0000-0000-000000000000"},
+          {"id":"race-d","winner":"Без ID"}
+        ]
+        """.utf8))
+        let rankings = ActivityBoxPilotSearchRecords(records: [.allTime: ranks, .fortnight: [ranks[1]]])
+        let directory = ActivityBoxPilotDirectory(rankings: rankings, otherRecords: points, races: races)
+        let alex = try #require(directory.matching("AAAAAAAA-0000-0000-0000-000000000001").first)
+        #expect(alex.name == "Александр")
+        #expect(alex.otherNames == ["Саша"])
+        #expect(alex.bestLap == 30500)
+        #expect(alex.victories.map(\.id) == ["race-a"])
+        #expect(directory.matching("Саша").count == 2)
+        #expect(directory.unidentifiedMatching("Саша").count == 1)
+        #expect(directory.matching("Мария").first?.bestLap == nil)
+        #expect(directory.matching("Лена").first?.portraitRecord == nil)
+        #expect(directory.matching("Лена").first?.victories.map(\.id) == ["race-b"])
+        #expect(directory.dataSources == [.activityBoxRanking, .activityBoxHistory])
+        #expect(directory.matching("Лена").first?.dataSources == [.activityBoxHistory])
+        #expect(alex.dataSources == [.activityBoxRanking, .activityBoxHistory])
+        #expect(directory.matching("Невидимый").isEmpty)
+        #expect(directory.pilots.count == 4)
+    }
+}
+
+struct ActivityBoxPersonalProtocolTests {
+    @Test
+    func personalHistoryProtocolCanRecoverResultsAndIdentifyOneMatchingDriver() throws {
+        let summary = try JSONDecoder().decode(ActivityBoxRaceSummary.self, from: Data("""
+        {"id":"race","finishPosition":6,"bestTimeMs":"32666"}
+        """.utf8))
+        let data = Data("""
+        {"participants":[
+           {"id":"winner","alias":"Ира","position":1,"score":"32.100","scoreDefault":32100},
+           {"id":"own","alias":"Андрей","position":6,"score":"32.666","scoreDefault":32666},
+           {"id":"namesake","alias":"Андрей","position":7,"score":"32.666","scoreDefault":32666}
+        ]}
+        """.utf8)
+        #expect(ActivityBoxRaceParser.hasParticipants(data))
+        let details = try ActivityBoxRaceParser.details(summary, results: data, laps: nil)
+        #expect(details.drivers.count == 3)
+        #expect(details.lapDataUnavailable)
+        let own = try #require(details.drivers.first { $0.position == "6" })
+        #expect(summary.personalDriver(in: details) == own.id)
+        var ambiguous = details
+        ambiguous.drivers.append(own)
+        #expect(summary.personalDriver(in: ambiguous) == nil)
+    }
+}

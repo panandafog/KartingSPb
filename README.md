@@ -1,0 +1,31 @@
+# Karting SPb
+
+Karting SPb is an iOS app for karting tracks in Saint Petersburg, Russia. It aggregates data from multiple timing APIs and public race archives so you can follow live races, review lap-by-lap results, and compare drivers and karts in one place.
+
+[Join the public beta on TestFlight](https://testflight.apple.com/join/Ynr6T8mq)
+
+## Features
+
+- Live standings, lap times, gaps, and estimated lap progress.
+- Race archives with lap-time and position charts. Sector times and pit stops are available where the timing source publishes them.
+- Driver profiles, favorites, and driver and kart leaderboards.
+
+Supported tracks include Drive, Narvskaya, Premium, Pulkovo, and Revo. Data coverage varies by track. Public sources include the [Kart Chrono archive for Drive](https://rodeodrive.kartchrono.com/archive/) and the [Saint Petersburg karting timing archive](https://timing.batyrshin.name/).
+
+## Development
+
+The app uses Swift 6, SwiftUI, and Swift Charts and requires iOS 17 or later. Open `Karting.xcodeproj` in Xcode and run the `Karting` scheme on an iOS simulator. Select your own development team in Xcode to build for a physical device.
+
+```sh
+make build
+```
+
+The Xcode project is checked into Git. After adding, moving, or removing source files, run `make project` with XcodeGen installed to regenerate it from `project.yml`. Run `make lint` with SwiftLint installed to check code style.
+
+| Directory | Contents |
+| --- | --- |
+| `Karting/App` | App entry point, tab navigation, and dependency configuration |
+| `Karting/Features` | Screens and shared presentation components |
+| `Karting/Domain` | Race and driver models and data interfaces |
+| `Karting/Data` | Source adapters, parsers, networking, and local storage |
+| `Tests` | Tests for parsing, race data, and app behavior |

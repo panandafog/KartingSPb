@@ -1,0 +1,88 @@
+import Foundation
+
+enum ArchiveAPI: String, CaseIterable, Identifiable, Sendable {
+    case standard
+    case activityBox
+
+    var id: Self { self }
+
+    func effective(on track: RaceTrack) -> Self {
+        track.usesActivityBox ? self : .standard
+    }
+
+    var title: String {
+        switch self {
+        case .standard: String(localized: "Kart Chrono и публичный архив")
+        case .activityBox: "Activity Box"
+        }
+    }
+}
+
+enum DataSource: Hashable, Sendable {
+    case kartChronoArchive, kartChronoLive, publicArchive, publicLive
+    case activityBoxProfile, activityBoxPhoto, activityBoxHistory, activityBoxProtocol, activityBoxRanking
+    case activityBoxLive, activityBoxSaved, activityBoxCatalogue, onDevice
+
+    private static let publicSite = URL(string: "https://timing.batyrshin.name")!
+    private static let kartChronoSite = URL(string: "https://rodeodrive.kartchrono.com")!
+    private static let kartChronoSocket = URL(string: "wss://kartchrono.com:9180")!
+    static var publicArchiveHost: String { publicSite.host ?? "" }
+
+    var title: String {
+        switch self {
+        case .kartChronoArchive: String(localized: "Архив Kart Chrono · \(Self.kartChronoSite.host ?? "")")
+        case .kartChronoLive: String(localized: "Табло Kart Chrono · \(Self.kartChronoSocket.host ?? "")")
+        case .publicArchive: String(localized: "Публичный архив · \(Self.publicSite.host ?? "")")
+        case .publicLive: String(localized: "Публичное табло · \(Self.publicSite.host ?? "")")
+        case .activityBoxProfile: String(localized: "Activity Box API · профиль")
+        case .activityBoxPhoto: String(localized: "Activity Box API · фото")
+        case .activityBoxHistory: String(localized: "Activity Box API · личная история")
+        case .activityBoxProtocol: String(localized: "Activity Box API · протоколы")
+        case .activityBoxRanking: String(localized: "Activity Box API · рейтинг")
+        case .activityBoxLive: String(localized: "Табло Activity Box · WebSocket")
+        case .activityBoxSaved: String(localized: "Табло Activity Box · записи на устройстве")
+        case .activityBoxCatalogue: String(localized: "Activity Box API · каталог методов")
+        case .onDevice: String(localized: "На этом устройстве")
+        }
+    }
+
+    static func live(on track: RaceTrack, origin: LiveTimingOrigin) -> Self {
+        switch origin {
+        case .standard: track == .drive ? .kartChronoLive : .publicLive
+        case .activityBox: .activityBoxLive
+        }
+    }
+}
+
+extension RaceTrack {
+    var archiveDataSource: DataSource { self == .drive ? .kartChronoArchive : .publicArchive }
+}
+
+struct ActivityBoxAccessCheck: Identifiable, Sendable {
+    enum Status: Equatable, Sendable {
+        case authorizationRequired
+        case raceAPIAvailable
+        case raceAPIUnavailable
+        case serverError(Int)
+        case networkError
+
+        var title: String {
+            switch self {
+            case .authorizationRequired: String(localized: "Требуется авторизация")
+            case .raceAPIAvailable: String(localized: "Методы объявлены")
+            case .raceAPIUnavailable: String(localized: "Часть методов отсутствует")
+            case .serverError(let code): String(localized: "Сервер вернул HTTP \(code)")
+            case .networkError: String(localized: "Проверка недоступна")
+            }
+        }
+    }
+
+    let track: RaceTrack
+    let status: Status
+
+    var id: RaceTrack { track }
+}
+
+protocol ActivityBoxAccessChecking: Sendable {
+    func checkAccess() async throws -> [ActivityBoxAccessCheck]
+}

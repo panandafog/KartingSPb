@@ -1,5 +1,6 @@
-name: PitStopTiming
+name: Karting
 options:
+  developmentLanguage: ru
   deploymentTarget:
     iOS: '17.0'
 settings:
@@ -8,20 +9,39 @@ settings:
     MARKETING_VERSION: 0.1.0
     CURRENT_PROJECT_VERSION: 1
 targets:
-  PitStopTiming:
+  Karting:
     type: application
     platform: iOS
-    sources: [PitStopTiming]
+    sources:
+      - Karting
+      - path: AppIcon.icon
+        type: file
+        buildPhase: resources
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.panandafog.pitstoptiming
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CURRENT_PROJECT_VERSION: 11
+        PRODUCT_BUNDLE_IDENTIFIER: com.panandafog.karting
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: PitStop Timing
+        INFOPLIST_KEY_CFBundleDisplayName: Live Karting
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         TARGETED_DEVICE_FAMILY: '1,2'
+  KartingTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    dependencies:
+      - target: Karting
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.panandafog.karting.tests
+        GENERATE_INFOPLIST_FILE: YES
 schemes:
-  PitStopTiming:
+  Karting:
     build:
       targets:
-        PitStopTiming: all
+        Karting: all
+    test:
+      targets: [KartingTests]

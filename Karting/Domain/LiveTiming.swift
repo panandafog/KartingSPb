@@ -1,0 +1,200 @@
+import Foundation
+
+struct LiveDriver: Identifiable, Hashable, Sendable {
+    let id: String
+    var position: Int?
+    var name: String?
+    var kart: String?
+    var laps: Int?
+    var lastLap: Int?
+    var bestLap: Int?
+    var leaderGap: LiveGap?
+    var interval: LiveGap?
+    var stint: LiveStint?
+    var kartModel: String?
+    var averageLap: Int?
+    var previousLap: Int?
+    var lapBeforePrevious: Int?
+    var currentLapTime: Int?
+    var sessionTime: Int?
+    var pitCount: Int?
+    var pitTime: Int?
+    var lapStartedAt: Date?
+    var activityBoxPersonID: String?
+
+    var estimatedLapDuration: TimeInterval? {
+        let recent = [lastLap, previousLap, lapBeforePrevious].compactMap { $0 }.filter { $0 > 0 }
+        let fallback = [averageLap, recent.first, bestLap].compactMap { $0 }.first { $0 > 0 }
+        let typical = recent.count == 3 ? recent.sorted()[1] : fallback
+        return typical.map { Double($0) / 1000 }
+    }
+
+    func profile(on track: RaceTrack) -> TimingProfileReference? {
+        guard track != .drive, let id = Int(id) else { return nil }
+        return TimingProfileReference(track: track, kind: .driver, id: id)
+    }
+
+    func pilotDestination(
+        on track: RaceTrack, origin: LiveTimingOrigin?, raceName: String = "", observedAt: Date? = nil, raceID: String? = nil
+    ) -> LivePilotDestination? {
+        switch origin {
+        case .standard:
+            return profile(on: track).map { .timingProfile(reference: $0, name: name) }
+        case .activityBox:
+            guard let name = name?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !name.isEmpty, name != "-", name != "—" else { return nil }
+            return .activityBoxPilot(ActivityBoxLivePilot(track: track, name: name, raceName: raceName, observedAt: observedAt,
+                                                        driver: self, raceID: raceID))
+        case nil:
+            return nil
+        }
+    }
+}
+
+enum LivePilotDestination: Hashable, Sendable {
+    case timingProfile(reference: TimingProfileReference, name: String?)
+    case activityBoxPilot(ActivityBoxLivePilot)
+}
+
+struct ActivityBoxLivePilot: Hashable, Identifiable, Sendable {
+    let track: RaceTrack
+    let name: String
+    let raceName: String
+    let observedAt: Date?
+    let driver: LiveDriver
+    var raceID: String?
+
+    var id: String { driver.id }
+}
+
+enum LiveGap: Hashable, Sendable {
+    case milliseconds(Int)
+    case laps(Int)
+    case sectors(Int)
+
+    var formatted: String {
+        switch self {
+        case .milliseconds(let value): "+\(liveLapTime(value))"
+        case .laps(let value): String(localized: "+\(value) кр.")
+        case .sectors(let value): String(localized: "+\(value) сект.")
+        }
+    }
+}
+
+struct LiveStint: Hashable, Sendable {
+    var number: Int?
+    var laps: Int?
+    var averageLap: Int?
+    var bestLap: Int?
+}
+
+struct LiveRace: Equatable, Sendable {
+    enum Phase: Equatable, Sendable {
+        case waiting, snapshot, running, warmup, paused, stopped, finished
+    }
+
+    enum Progress: Equatable, Sendable {
+        case elapsed(seconds: Int)
+        case remainingTime(seconds: Int)
+        case remainingLaps(Int, total: Int?)
+
+        var formatted: String {
+            switch self {
+            case .elapsed(let seconds): String(localized: "Прошло \(clock(seconds))")
+            case .remainingTime(let seconds): String(localized: "До финиша \(clock(seconds))")
+            case .remainingLaps(let count, let total):
+                if let total { String(localized: "Осталось кругов \(count) из \(total)") } else { String(localized: "Осталось кругов \(count)") }
+            }
+        }
+
+        private func clock(_ seconds: Int) -> String {
+            let minutes = seconds / 60
+            if minutes >= 60 { return String(format: "%d:%02d:%02d", minutes / 60, minutes % 60, seconds % 60) }
+            return String(format: "%d:%02d", minutes, seconds % 60)
+        }
+    }
+
+    enum Ranking: Equatable, Sendable {
+        case position, bestLap
+
+        var title: String { self == .position ? String(localized: "Зачёт по позиции") : String(localized: "Зачёт по лучшему кругу") }
+    }
+
+    struct TimingUpdate {
+        let date: Date
+        let label: String
+    }
+
+    var id: String?
+    let name: String
+    let drivers: [LiveDriver]
+    var flag: Phase?
+    var lastNewLap: Date?
+    var progress: Progress?
+    var startedAt: Date?
+    var startReceivedAt: Date?
+    var lastPassingAt: Date?
+    var lastSessionAt: Date?
+    var ranking: Ranking?
+    var configuration: String?
+    var pitlaneKarts: [Int] = []
+
+    var latestTiming: TimingUpdate? {
+        if let lastPassingAt, lastSessionAt.map({ lastPassingAt >= $0 }) ?? true {
+            return TimingUpdate(date: lastPassingAt, label: "Последняя отсечка")
+        }
+        if let lastSessionAt { return TimingUpdate(date: lastSessionAt, label: "Последняя запись сессии") }
+        return lastNewLap.map { TimingUpdate(date: $0, label: "Круг получен") }
+    }
+
+    func phase(at now: Date) -> Phase {
+        if let flag { return flag }
+        if let age = latestTiming.map({ now.timeIntervalSince($0.date) }), (-5..<180).contains(age) { return .running }
+        return drivers.isEmpty ? .waiting : .snapshot
+    }
+
+    func supportsLapProgress(at now: Date) -> Bool {
+        let phase = phase(at: now)
+        return phase == .running || (phase == .snapshot && latestTiming == nil && drivers.contains { $0.currentLapTime != nil })
+    }
+}
+
+enum LiveTimingEvent: Sendable {
+    case connected(LiveTimingOrigin)
+    case update(receivedAt: Date, race: LiveRace?)
+}
+
+enum LiveTimingOrigin: Sendable {
+    case standard, activityBox
+}
+
+protocol LiveTimingSource: Sendable {
+    func listen(
+        to track: RaceTrack,
+        onEvent: @escaping @Sendable (LiveTimingEvent) async throws -> Void
+    ) async throws
+}
+
+func liveLapTime(_ milliseconds: Int) -> String {
+    let seconds = milliseconds / 1000
+    let remainder = milliseconds % 1000
+    if seconds < 60 { return String(format: "%d.%03d", seconds, remainder) }
+    return String(format: "%d:%02d.%03d", seconds / 60, seconds % 60, remainder)
+}
+
+func liveTimestamp(_ milliseconds: Int?) -> Date? {
+    guard let milliseconds, milliseconds > 0 else { return nil }
+    return Date(timeIntervalSince1970: Double(milliseconds) / 1000)
+}
+
+func sortLiveDrivers(_ drivers: [LiveDriver], mostLapsFirst: Bool = false) -> [LiveDriver] {
+    drivers.sorted { first, second in
+        let firstLaps = first.laps ?? 0
+        let secondLaps = second.laps ?? 0
+        if mostLapsFirst && firstLaps != secondLaps { return firstLaps > secondLaps }
+        let firstPosition = first.position ?? Int.max
+        let secondPosition = second.position ?? Int.max
+        if firstPosition != secondPosition { return firstPosition < secondPosition }
+        return first.id < second.id
+    }
+}
