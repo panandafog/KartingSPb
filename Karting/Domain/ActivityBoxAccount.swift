@@ -359,7 +359,7 @@ extension ActivityBoxAccounts {
     }
 }
 
-enum ActivityBoxDeviceKind: Int, Sendable {
+enum ActivityBoxDeviceKind: Int, Codable, Sendable {
     case phone = 1
     case tablet = 2
 }

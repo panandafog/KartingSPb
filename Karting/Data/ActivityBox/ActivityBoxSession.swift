@@ -60,6 +60,18 @@ struct ActivityBoxSession: Codable, Equatable, Sendable {
     var authorizationID: UUID?
     var signInAddress: SignInAddress?
     var raceLicenseTag: String?
+    var deviceKind: ActivityBoxDeviceKind?
+    var tokenGeneration: UUID?
+
+    func matchesAuthorization(_ other: ActivityBoxSession) -> Bool {
+        guard venue == other.venue, let deviceToken, let otherDeviceToken = other.deviceToken else { return false }
+        if let authorizationID { return authorizationID == other.authorizationID }
+        return other.authorizationID == nil && deviceToken == otherDeviceToken
+    }
+
+    func matchesTokens(_ other: ActivityBoxSession) -> Bool {
+        deviceToken == other.deviceToken && accessToken == other.accessToken && tokenGeneration == other.tokenGeneration
+    }
 
     var raceLicenseQR: String? {
         guard deviceToken != nil, let raceLicenseTag, Self.validRaceLicenseTag(raceLicenseTag),

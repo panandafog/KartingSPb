@@ -78,16 +78,40 @@ struct PrimoBestTimesClient {
     static let cabinet = URL(string: origin + "/gokarts/")!
     private static let loginURL = URL(string: "login.php?center=" + center, relativeTo: cabinet)!.absoluteURL
     private static let resultsURL = URL(string: "results.php?center=" + center, relativeTo: cabinet)!.absoluteURL
-    private let http = URLSessionHTTPTransport.privateRequests()
-    private let keychain = ActivityBoxKeychain(service: "com.panandafog.karting.primo.session")
+    private let http: URLSessionHTTPTransport
+    private let keychain: any ActivityBoxTrackStorage
 
-    func restore() async throws -> Account? {
+    struct Credentials: Codable {
+        let login: String
+        let password: String
+        let memberID: String
+    }
+
+    struct SavedLogin: Codable {
+        let cookies: PrimoCookies?
+        let credentials: Credentials?
+    }
+
+    init(http: URLSessionHTTPTransport = .privateRequests(),
+         keychain: any ActivityBoxTrackStorage = ActivityBoxKeychain(service: "com.panandafog.karting.primo.session")) {
+        self.http = http
+        self.keychain = keychain
+    }
+
+    func savedLogin() throws -> SavedLogin? {
         let saved: Data?
         do { saved = try keychain.load(for: .primo) } catch { throw PrimoAccountError.storage }
         guard let saved else { return nil }
-        guard let cookies = try? JSONDecoder().decode(PrimoCookies.self, from: saved), !cookies.isEmpty else {
-            throw PrimoAccountError.expired
+        let decoder = JSONDecoder()
+        if let login = try? decoder.decode(SavedLogin.self, from: saved), login.cookies != nil || login.credentials != nil {
+            return login
         }
+        let legacyCookies = try? decoder.decode(PrimoCookies.self, from: saved)
+        return SavedLogin(cookies: legacyCookies, credentials: nil)
+    }
+
+    func restore(cookies: PrimoCookies) async throws -> Account {
+        guard !cookies.isEmpty else { throw PrimoAccountError.expired }
         return try await account(cookies: cookies)
     }
 
@@ -96,13 +120,21 @@ struct PrimoBestTimesClient {
         let endpoint = URL(string: "functions/request_login.php", relativeTo: Self.cabinet)!.absoluteURL
         let form = ["type": "login", "center_id": Self.center, "pseudo_email": login, "password": password]
         let result = try await request(endpoint, cookies: bootstrap.cookies, form: form, referer: Self.loginURL)
-        guard result.text.trimmingCharacters(in: .whitespacesAndNewlines) == "ok" else { throw PrimoAccountError.credentials }
+        let reply = result.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !reply.isEmpty, !reply.lowercased().hasPrefix("<!doctype"), !reply.lowercased().hasPrefix("<html") else {
+            throw PrimoAccountError.format
+        }
+        guard reply == "ok" else { throw PrimoAccountError.credentials }
         return try await account(cookies: result.cookies)
     }
 
-    func save(_ cookies: PrimoCookies) throws {
+    func save(cookies: PrimoCookies, credentials: Credentials?) throws {
         guard !cookies.isEmpty else { throw PrimoAccountError.expired }
-        do { try keychain.save(JSONEncoder().encode(cookies), for: .primo) } catch { throw PrimoAccountError.storage }
+        do {
+            try keychain.save(JSONEncoder().encode(SavedLogin(cookies: cookies, credentials: credentials)), for: .primo)
+        } catch {
+            throw PrimoAccountError.storage
+        }
     }
 
     func clear() throws {

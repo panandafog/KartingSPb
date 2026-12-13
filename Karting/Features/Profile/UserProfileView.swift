@@ -219,49 +219,75 @@ final class PrimoSession {
 
     private(set) var status: Status = .checking
     private(set) var didExpire = false
-    @ObservationIgnored private let client = PrimoBestTimesClient()
+    @ObservationIgnored private let client: PrimoBestTimesClient
     @ObservationIgnored private var account: PrimoBestTimesClient.Account?
+    @ObservationIgnored private var credentials: PrimoBestTimesClient.Credentials?
+    @ObservationIgnored private var restoration: Task<Void, Never>?
+    @ObservationIgnored private var recovery: Task<PrimoBestTimesClient.Account, Error>?
     @ObservationIgnored private var revision = 0
+    @ObservationIgnored private var generation = 0
+
+    init(client: PrimoBestTimesClient = .init()) { self.client = client }
 
     var debugBrowserCookies: [HTTPCookie] { account?.cookies.webCookies ?? [] }
 
     func restore() async {
+        if let restoration {
+            await restoration.value
+            return
+        }
         switch status {
         case .checking, .unavailable: break
         case .signedOut, .signedIn: return
         }
-        revision += 1
         let attempt = revision
         status = .checking
+        let task = Task {
+            await restoreSavedLogin(revision: attempt)
+            if revision == attempt { restoration = nil }
+        }
+        restoration = task
+        await task.value
+    }
+
+    private func restoreSavedLogin(revision attempt: Int) async {
         do {
-            let restored = try await client.restore()
-            try Task.checkCancellation()
-            guard revision == attempt else { return }
-            if let restored {
-                try accept(restored)
-            } else {
+            guard let saved = try client.savedLogin() else {
                 status = .signedOut
+                return
             }
-        } catch PrimoAccountError.expired {
-            if revision == attempt, !Task.isCancelled { expire() }
+            credentials = saved.credentials
+            do {
+                guard let cookies = saved.cookies else { throw PrimoAccountError.expired }
+                let restored = try await client.restore(cookies: cookies)
+                try checkRevision(attempt)
+                if let credentials, credentials.memberID != restored.ranking.memberID {
+                    throw PrimoAccountError.expired
+                }
+                try accept(restored, credentials: credentials)
+            } catch PrimoAccountError.expired {
+                _ = try await reconnect(revision: attempt, generation: generation)
+            }
         } catch {
-            if revision == attempt, !Task.isCancelled { status = .unavailable(error.localizedDescription) }
+            guard revision == attempt, !Task.isCancelled else { return }
+            if case .checking = status { status = .unavailable(error.localizedDescription) }
         }
     }
 
     func signIn(login: String, password: String) async throws {
-        revision += 1
+        cancelPendingConnections()
         let attempt = revision
         let signedIn = try await client.signIn(login: login, password: password)
-        try Task.checkCancellation()
-        guard revision == attempt else { throw CancellationError() }
-        try accept(signedIn)
+        try checkRevision(attempt)
+        let credentials = PrimoBestTimesClient.Credentials(login: login, password: password, memberID: signedIn.ranking.memberID)
+        try accept(signedIn, credentials: credentials)
     }
 
     func signOut() throws {
         try client.clear()
-        revision += 1
+        cancelPendingConnections()
         account = nil
+        credentials = nil
         status = .signedOut
         didExpire = false
     }
@@ -287,38 +313,88 @@ final class PrimoSession {
     ) async throws -> Value {
         guard let account else { throw PrimoAccountError.expired }
         let attempt = revision
+        let session = generation
         do {
-            guard !account.cookies.isEmpty else { throw PrimoAccountError.expired }
-            let (value, cookies) = try await load(account)
-            try Task.checkCancellation()
-            guard revision == attempt else { throw CancellationError() }
-            if self.account?.cookies == account.cookies, cookies != account.cookies {
-                try client.save(cookies)
-                self.account?.cookies = cookies
-            }
-            return value
+            return try await read(using: account, revision: attempt, generation: session, load)
         } catch PrimoAccountError.expired {
-            if revision == attempt, !Task.isCancelled { expire() }
-            throw PrimoAccountError.expired
+            try checkRevision(attempt)
+            let renewed = try await reconnect(revision: attempt, generation: session)
+            try checkRevision(attempt)
+            return try await read(using: renewed, revision: attempt, generation: generation, load)
         }
     }
 
-    private func accept(_ account: PrimoBestTimesClient.Account) throws {
-        try client.save(account.cookies)
+    private func read<Value>(
+        using account: PrimoBestTimesClient.Account, revision attempt: Int, generation session: Int,
+        _ load: (PrimoBestTimesClient.Account) async throws -> (Value, PrimoCookies)
+    ) async throws -> Value {
+        guard !account.cookies.isEmpty else { throw PrimoAccountError.expired }
+        let (value, cookies) = try await load(account)
+        try checkRevision(attempt)
+        if generation == session, self.account?.cookies == account.cookies, cookies != account.cookies {
+            try client.save(cookies: cookies, credentials: credentials)
+            self.account?.cookies = cookies
+        }
+        return value
+    }
+
+    private func reconnect(revision attempt: Int, generation session: Int) async throws -> PrimoBestTimesClient.Account {
+        try checkRevision(attempt)
+        if let recovery { return try await recovery.value }
+        if generation != session, let account { return account }
+        guard let credentials else {
+            try forgetExpiredLogin()
+            throw PrimoAccountError.expired
+        }
+        let task = Task {
+            defer { if revision == attempt { recovery = nil } }
+            do {
+                let renewed = try await client.signIn(login: credentials.login, password: credentials.password)
+                try checkRevision(attempt)
+                guard renewed.ranking.memberID == credentials.memberID else { throw PrimoAccountError.credentials }
+                try accept(renewed, credentials: credentials)
+                return renewed
+            } catch PrimoAccountError.credentials {
+                try checkRevision(attempt)
+                try forgetExpiredLogin()
+                throw PrimoAccountError.credentials
+            }
+        }
+        recovery = task
+        return try await task.value
+    }
+
+    private func checkRevision(_ attempt: Int) throws {
+        try Task.checkCancellation()
+        guard revision == attempt else { throw CancellationError() }
+    }
+
+    private func accept(_ account: PrimoBestTimesClient.Account, credentials: PrimoBestTimesClient.Credentials?) throws {
+        try client.save(cookies: account.cookies, credentials: credentials)
         self.account = account
+        self.credentials = credentials
+        generation += 1
         didExpire = false
         status = .signedIn(account.ranking)
     }
 
-    private func expire() {
-        account = nil
-        didExpire = true
+    private func forgetExpiredLogin() throws {
         do {
             try signOut()
             didExpire = true
         } catch {
-            revision += 1
+            account = nil
+            credentials = nil
             status = .unavailable(error.localizedDescription)
+            throw error
         }
+    }
+
+    private func cancelPendingConnections() {
+        revision += 1
+        restoration?.cancel()
+        restoration = nil
+        recovery?.cancel()
+        recovery = nil
     }
 }

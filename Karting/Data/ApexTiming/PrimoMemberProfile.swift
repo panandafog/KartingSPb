@@ -77,7 +77,7 @@ extension PrimoBestTimesClient {
         guard let config = ArchiveHTML.firstCapture(#"(?s)\bvar\s+member_config\s*=\s*\{(.*?)\};"#, in: html),
               configValue("member_id", in: config) == memberID else { throw PrimoAccountError.format }
         guard ArchiveHTML.firstCapture(#"(?m)^\s*own_profile\s*:\s*(true|false)"#, in: config) == "true" else {
-            throw PrimoAccountError.expired
+            throw PrimoAccountError.format
         }
         let hasHistory = ArchiveHTML.firstCapture(#"(?m)^\s*use_members_results\s*:\s*(true|false)"#, in: config) == "true"
         let pageSize = configValue("count", in: config).flatMap(Int.init).flatMap { (1...100).contains($0) ? $0 : nil }

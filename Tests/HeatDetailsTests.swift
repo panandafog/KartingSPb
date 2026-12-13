@@ -832,6 +832,58 @@ struct ActivityBoxCachedAccountTests {
         await #expect(throws: ActivityBoxAccountError.self) { try await client.rememberSignInEmail("rider@example.com", on: .drive) }
     }
 
+    @Test
+    func renewsAnExpiredSessionOnceAcrossConcurrentReadsWithoutAnEmailRequest() async throws {
+        let sessions = MemoryTrackStorage()
+        let codes = MemoryTrackStorage()
+        let cache = MemoryTrackStorage()
+        let transport = SignInTransport()
+        let first = ActivityBoxAccountClient(http: transport, keychain: sessions, profileCache: cache, signInCodeStore: codes)
+        let email = "rider@example.com"
+        try await first.requestCode(email: email, device: .tablet, on: .premium)
+        try await first.confirm(code: "code1234", on: .premium)
+        await transport.expireDevice()
+        let reopened = ActivityBoxAccountClient(http: transport, keychain: sessions, profileCache: cache, signInCodeStore: codes)
+
+        async let profile = reopened.account(on: .premium)
+        async let history = reopened.recentRaces(on: .premium)
+        let (account, races) = try await (profile, history)
+        #expect(account?.profile.personId == "fixture-pilot")
+        #expect(races?.isEmpty == true)
+        #expect(await transport.loginInputs == [email, "code1234", "code1234"])
+        #expect(await transport.deviceKinds == ["2", "2"])
+
+        try await reopened.signOut(on: .premium)
+        #expect(try await reopened.account(on: .premium) == nil)
+        #expect(await reopened.savedSignInCode(for: email, on: .premium) == "code1234")
+        #expect(await transport.loginInputs == [email, "code1234", "code1234"])
+    }
+
+    @Test
+    func keepsCredentialsOnOutageAndPromptsOnlyAfterCodeRejection() async throws {
+        let transport = SignInTransport()
+        let client = ActivityBoxAccountClient(http: transport, keychain: MemoryTrackStorage(),
+                                              profileCache: MemoryTrackStorage(), signInCodeStore: MemoryTrackStorage())
+        let email = "rider@example.com"
+        try await client.requestCode(email: email, device: .phone, on: .premium)
+        try await client.confirm(code: "code1234", on: .premium)
+        await transport.expireDevice()
+        await transport.setConfirmationUnavailable(true)
+
+        await #expect(throws: HTTPResponseError.self) { try await client.account(on: .premium) }
+        #expect(try await client.hasSavedSession(on: .premium))
+        #expect(await client.savedSignInCode(for: email, on: .premium) == "code1234")
+
+        await transport.setConfirmationUnavailable(false)
+        await transport.setAcceptedCode("newcode1")
+        #expect(try await client.account(on: .premium) == nil)
+        #expect(try await client.hasSavedSession(on: .premium) == false)
+        #expect(await client.savedSignInCode(for: email, on: .premium) == nil)
+        #expect(await client.suggestedSignInEmail(for: .premium) == email)
+        #expect(try await client.recentRaces(on: .premium) == nil)
+        #expect(await transport.loginInputs == [email, "code1234", "code1234"])
+    }
+
     private func makeSessions(includesLegacyProfile: Bool = false, includesRaceLicenseStatus: Bool = false) throws -> MemoryTrackStorage {
         let storage = MemoryTrackStorage()
         var actions = ["person.profileV2": "profile", "activity-history.list": "history"]
@@ -893,7 +945,10 @@ struct ActivityBoxCachedAccountTests {
 
     private actor SignInTransport: HTTPTransport {
         private(set) var loginInputs: [String] = []
+        private(set) var deviceKinds: [String] = []
         private var acceptedCode = "code1234"
+        private var acceptedDevice: String?
+        private var confirmationUnavailable = false
         let venue: String
         let tag: String
 
@@ -903,6 +958,8 @@ struct ActivityBoxCachedAccountTests {
         }
 
         func setAcceptedCode(_ code: String) { acceptedCode = code }
+        func expireDevice() { acceptedDevice = nil }
+        func setConfirmationUnavailable(_ value: Bool) { confirmationUnavailable = value }
 
         func data(for request: URLRequest, retry: Bool) async throws -> Data {
             switch request.url?.path {
@@ -918,17 +975,27 @@ struct ActivityBoxCachedAccountTests {
                 ]}
                 """.utf8)
             case "/api/device/\(venue)":
-                return Data(#""fixture-device""#.utf8)
+                let query = request.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems }
+                deviceKinds.append(query?.first { $0.name == "kind" }?.value ?? "")
+                return try JSONEncoder().encode("fixture-device-\(deviceKinds.count)")
             case "/api/profile/\(venue)":
+                guard let acceptedDevice, request.value(forHTTPHeaderField: "X-Fast-DeviceToken") == acceptedDevice else {
+                    throw HTTPResponseError(status: 401)
+                }
                 return Data(#"{"personId":"fixture-pilot","name":"Пилот"}"#.utf8)
             case "/api/history/\(venue)":
+                guard let acceptedDevice, request.value(forHTTPHeaderField: "X-Fast-DeviceToken") == acceptedDevice else {
+                    throw HTTPResponseError(status: 401)
+                }
                 return Data("[]".utf8)
             case "/api/login/\(venue)":
                 guard request.httpMethod == "POST", let body = request.httpBody,
                       let input = try JSONDecoder().decode([String: String].self, from: body)["userInput"] else {
                     throw URLError(.badServerResponse)
                 }
+                if confirmationUnavailable { throw HTTPResponseError(status: 503) }
                 loginInputs.append(input)
+                if input == acceptedCode { acceptedDevice = request.value(forHTTPHeaderField: "X-Fast-DeviceToken") }
                 return Data(input == acceptedCode
                     ? #"{"loggedIn":true,"tag":"\#(tag)","loginCode":"fixturepin123"}"#.utf8
                     : #"{"loggedIn":false}"#.utf8)

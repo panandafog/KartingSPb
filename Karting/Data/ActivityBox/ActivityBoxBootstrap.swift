@@ -13,6 +13,7 @@ struct ActivityBoxBootstrap: Sendable {
         let token = try JSONDecoder().decode(String.self, from: data)
         guard ActivityBoxSession.validHeader(token) else { throw ActivityBoxAccountError.unavailable }
         session.deviceToken = token.trimmingCharacters(in: .whitespacesAndNewlines)
+        session.deviceKind = device
         return session
     }
 
@@ -28,6 +29,8 @@ struct ActivityBoxBootstrap: Sendable {
         updated.authorizationID = session.authorizationID
         updated.signInAddress = session.signInAddress
         updated.raceLicenseTag = session.raceLicenseTag
+        updated.deviceKind = session.deviceKind
+        updated.tokenGeneration = session.tokenGeneration
         return updated
     }
 
