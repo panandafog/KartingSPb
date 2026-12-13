@@ -1,0 +1,45 @@
+name: Tests
+
+on:
+  push:
+    branches: [main, dev, 'feature/**']
+  pull_request:
+    branches: [main, dev]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios:
+    name: iOS tests
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      TEST_DESTINATION: platform=iOS Simulator,name=iPhone 17,OS=latest
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Run KartingTests
+        shell: bash
+        run: make ci 2>&1 | tee "$RUNNER_TEMP/karting-ci.log"
+
+      - name: Upload test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: karting-ios-tests
+          path: |
+            DerivedData/Tests/TestRuns/
+            ${{ runner.temp }}/karting-ci.log
+          retention-days: 7
