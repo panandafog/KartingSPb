@@ -25,5 +25,5 @@ Karting SPb is a SwiftUI app for iOS 17 and later. It brings together live timin
 
 - Open `Karting.xcodeproj` and use the `Karting` scheme. Run `make build` for a simulator build and `make lint` for SwiftLint.
 - When source files are added, moved, or removed, run `make project` with XcodeGen and review the generated changes before committing.
-- Run the relevant tests in `KartingTests` for changes to parsing, matching, or ranking calculations. Use fixtures for timing data so checks can run without a live feed.
+- Run `make test` for the `KartingTests` simulator suite. Run the relevant tests for changes to parsing, matching, or ranking calculations. Use fixtures for timing data so checks can run without a live feed.
 - Keep new or changed user-facing strings available in Russian and English in `Karting/Resources/Localizable.xcstrings`.

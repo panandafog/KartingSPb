@@ -20,6 +20,15 @@ The app uses Swift 6, SwiftUI, and Swift Charts and requires iOS 17 or later. Op
 make build
 ```
 
+Run the `KartingTests` suite with `make test` or `make ci`. The runner uses an available simulator from the newest installed iOS runtime. Set `TEST_DESTINATION` to choose another simulator.
+
+```sh
+make test
+make test TEST_DESTINATION='platform=iOS Simulator,name=iPhone 17'
+```
+
+Xcode writes a fresh `.xcresult` bundle under `DerivedData/Tests/TestRuns/` for each run. Automatic simulator selection uses Python 3.
+
 The Xcode project is checked into Git. After adding, moving, or removing source files, run `make project` with XcodeGen installed to regenerate it from `project.yml`. Run `make lint` with SwiftLint installed to check code style.
 
 | Directory | Contents |
