@@ -20,6 +20,7 @@ enum ArchiveAPI: String, CaseIterable, Identifiable, Sendable {
 
 enum DataSource: Hashable, Sendable {
     case kartChronoArchive, kartChronoLive, publicArchive, publicLive
+    case apexLive, apexRecords, apexMemberProfile, kartCenterArchive
     case activityBoxProfile, activityBoxPhoto, activityBoxHistory, activityBoxProtocol, activityBoxRanking
     case activityBoxLive, activityBoxSaved, activityBoxCatalogue, onDevice
 
@@ -42,20 +43,37 @@ enum DataSource: Hashable, Sendable {
         case .activityBoxLive: String(localized: "Табло Activity Box · WebSocket")
         case .activityBoxSaved: String(localized: "Табло Activity Box · записи на устройстве")
         case .activityBoxCatalogue: String(localized: "Activity Box API · каталог методов")
+        case .apexLive: String(localized: "Табло Apex Timing")
+        case .apexRecords: String(localized: "Рекорды Apex Timing")
+        case .apexMemberProfile: String(localized: "Apex Timing · профиль и личные заезды")
+        case .kartCenterArchive: String(localized: "Архив Kart-Center")
         case .onDevice: String(localized: "На этом устройстве")
         }
     }
 
     static func live(on track: RaceTrack, origin: LiveTimingOrigin) -> Self {
         switch origin {
-        case .standard: track == .drive ? .kartChronoLive : .publicLive
+        case .standard:
+            switch track {
+            case .drive: .kartChronoLive
+            case .primo: .apexLive
+            default: .publicLive
+            }
         case .activityBox: .activityBoxLive
         }
     }
 }
 
 extension RaceTrack {
-    var archiveDataSource: DataSource { self == .drive ? .kartChronoArchive : .publicArchive }
+    var archiveDataSource: DataSource {
+        switch self {
+        case .drive: .kartChronoArchive
+        case .primo: .kartCenterArchive
+        default: .publicArchive
+        }
+    }
+
+    var publicCatalogSource: DataSource { self == .primo ? .kartCenterArchive : .publicArchive }
 }
 
 struct ActivityBoxAccessCheck: Identifiable, Sendable {

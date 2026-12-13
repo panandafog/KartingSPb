@@ -2,6 +2,7 @@ import SwiftUI
 
 struct AppServices: Sendable {
     let archive: any RaceArchive
+    let primoResults: @Sendable () async throws -> PrimoPublicResults
     let pilots: any PilotCatalog
     let liveTiming: any LiveTimingSource
     let activityBoxLiveTiming: any LiveTimingSource
@@ -20,6 +21,7 @@ struct AppServices: Sendable {
         let raceArchive = ActivityBoxLiveArchiveStore()
         return Self(
             archive: RaceArchiveRepository(http: http),
+            primoResults: { try await PrimoRecords(http: http).results() },
             pilots: TimingProfiles(http: http),
             liveTiming: liveTiming,
             activityBoxLiveTiming: ActivityBoxLiveTimingSource(

@@ -8,15 +8,28 @@ struct LiveTimingClient: LiveTimingSource {
         to track: RaceTrack,
         onEvent: @escaping @Sendable (LiveTimingEvent) async throws -> Void
     ) async throws {
+        do {
+            try await listenToSocket(track, onEvent: onEvent)
+        } catch {
+            try Task.checkCancellation()
+            guard track == .primo else { throw error }
+            try await listenToApexPolling(onEvent: onEvent)
+        }
+    }
+
+    private func listenToSocket(
+        _ track: RaceTrack,
+        onEvent: @escaping @Sendable (LiveTimingEvent) async throws -> Void
+    ) async throws {
         let endpoint = try await LiveTimingEndpoint.make(for: track, http: http)
         try Task.checkCancellation()
         let socket = webSocket.connect(to: endpoint.request)
         defer { socket.close() }
 
         try await withTaskCancellationHandler {
-            try await socket.send(endpoint.subscription)
+            if let subscription = endpoint.subscription { try await socket.send(subscription) }
             try Task.checkCancellation()
-            try await onEvent(.connected(.standard))
+            if track != .primo { try await onEvent(.connected(.standard)) }
 
             try await withThrowingTaskGroup(of: Void.self) { group in
                 group.addTask { try await socket.keepAlive() }
@@ -39,7 +52,9 @@ struct LiveTimingClient: LiveTimingSource {
     ) async throws {
         var timing = TimingLiveState(track: track)
         var kartChrono = KartChronoLiveState()
+        var apex = ApexLiveState()
         var previous: LiveRace?
+        var awaitingApexSnapshot = track == .primo
 
         while !Task.isCancelled {
             let message = try await socket.receive()
@@ -47,28 +62,61 @@ struct LiveTimingClient: LiveTimingSource {
             let race: LiveRace?
             switch message {
             case .text(let text):
-                race = track == .drive ? kartChrono.apply(text, now: receivedAt) : timing.apply(text, now: receivedAt)
+                switch track {
+                case .drive: race = kartChrono.apply(text, now: receivedAt)
+                case .primo: race = apex.apply(text, receivedAt: receivedAt)
+                default: race = timing.apply(text, now: receivedAt)
+                }
             case .binary(let data):
                 race = track == .drive ? kartChrono.applyLaps(data) : nil
             case .unknown:
                 race = nil
             }
             guard let race else { continue }
+            if awaitingApexSnapshot {
+                try await onEvent(.connected(.standard))
+                awaitingApexSnapshot = false
+            }
             let changed = race != previous
             previous = race
             try await onEvent(.update(receivedAt: receivedAt, race: changed ? race : nil))
+        }
+    }
+
+    private func listenToApexPolling(onEvent: @escaping @Sendable (LiveTimingEvent) async throws -> Void) async throws {
+        var polling = ApexLivePolling()
+        var apex = ApexLiveState()
+        var previous: LiveRace?
+        var connected = false
+        while !Task.isCancelled {
+            let response = try await http.html(at: polling.nextURL(at: .now))
+            let receivedAt = Date.now
+            let payload = try polling.payload(from: response)
+            if !connected {
+                try await onEvent(.connected(.standard))
+                connected = true
+            }
+            let race = payload.map { apex.apply($0, receivedAt: receivedAt) }
+            try await onEvent(.update(receivedAt: receivedAt, race: race == previous ? nil : race))
+            if let race { previous = race }
+            try await Task.sleep(for: .seconds(10))
         }
     }
 }
 
 struct LiveTimingEndpoint {
     let request: URLRequest
-    let subscription: String
+    let subscription: String?
 
     static func make(for track: RaceTrack, http: any HTTPTransport) async throws -> LiveTimingEndpoint {
         if track == .drive {
             let page = URL(string: "https://rodeodrive.kartchrono.com/online/")!
             return try kartChrono(page: await http.html(at: page))
+        }
+        if track == .primo {
+            var request = URLRequest(url: URL(string: "wss://live-data.apex-timing.com:8303/")!, timeoutInterval: 15)
+            request.setValue("https://www.apex-timing.com", forHTTPHeaderField: "Origin")
+            return LiveTimingEndpoint(request: request, subscription: nil)
         }
         var request = URLRequest(url: URL(string: "wss://timing.batyrshin.name/ws")!, timeoutInterval: 15)
         request.setValue("https://timing.batyrshin.name", forHTTPHeaderField: "Origin")

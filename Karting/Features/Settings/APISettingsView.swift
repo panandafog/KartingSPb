@@ -23,6 +23,7 @@ struct APISettingsView: View {
                     if api == .activityBox {
                         Text("Войдите во вкладке «Профиль» для доступа к личной истории Activity Box.")
                     }
+                    Text("Primo Karting: табло и рекорды из Apex Timing, заезды из Kart-Center.")
                     Text("Драйв: заезды и табло из Kart Chrono, профили и рейтинги из \(DataSource.publicArchiveHost).")
                     Text("Нарвская, Премиум, Пулково и Рево: Activity Box и публичный архив \(DataSource.publicArchiveHost).")
                 }

@@ -7,6 +7,13 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A3D0FC9BCCC341DAE4F4534F /* PrimoPersonalResults.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A99DF83BFA33258DD6625D6 /* PrimoPersonalResults.swift */; };
+		91ECC948389745D762157502 /* PrimoMemberProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44CB36BE4B70FD6652BDB71F /* PrimoMemberProfile.swift */; };
+		46B38D5D4A4F22D53957382B /* PrimoDebugCabinet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE698FDC4090FF662AD4548D /* PrimoDebugCabinet.swift */; };
+		69D0B2145A3A8F54DD46014A /* ApexLiveState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4872D5CC0D4D55073CEEC04E /* ApexLiveState.swift */; };
+		9444C7AE309850DB5D2DFB86 /* PrimoBestTimesClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FA1019FA6C90C056515B005 /* PrimoBestTimesClient.swift */; };
+		974E2E2457FD26E10BB566C9 /* PrimoRecords.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4743608B5519D436E580B522 /* PrimoRecords.swift */; };
+		F62F1BF9F4653653B4EDD67A /* PrimoArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AB164911C26F0941702633A /* PrimoArchive.swift */; };
 		01AEBD09C9E587851FDB0BED /* TimingArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 389B7730602489355FFFAF27 /* TimingArchive.swift */; };
 		0341374B3131C8998EFE1DA8 /* LiveTimingModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC10CACA64B5C08ACC825CD0 /* LiveTimingModel.swift */; };
 		07E442C8A36401836B711743 /* ArchiveAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CDD1A82CACA43DE0391D214 /* ArchiveAPI.swift */; };
@@ -90,6 +97,13 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		6A99DF83BFA33258DD6625D6 /* PrimoPersonalResults.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrimoPersonalResults.swift; sourceTree = "<group>"; };
+		44CB36BE4B70FD6652BDB71F /* PrimoMemberProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrimoMemberProfile.swift; sourceTree = "<group>"; };
+		AE698FDC4090FF662AD4548D /* PrimoDebugCabinet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrimoDebugCabinet.swift; sourceTree = "<group>"; };
+		4743608B5519D436E580B522 /* PrimoRecords.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrimoRecords.swift; sourceTree = "<group>"; };
+		4872D5CC0D4D55073CEEC04E /* ApexLiveState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApexLiveState.swift; sourceTree = "<group>"; };
+		9AB164911C26F0941702633A /* PrimoArchive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrimoArchive.swift; sourceTree = "<group>"; };
+		9FA1019FA6C90C056515B005 /* PrimoBestTimesClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrimoBestTimesClient.swift; sourceTree = "<group>"; };
 		07FB10071C134D37C58A289B /* RankingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RankingsView.swift; sourceTree = "<group>"; };
 		086B346A50A89542C850FC9E /* ArchivePilotIndex.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArchivePilotIndex.swift; sourceTree = "<group>"; };
 		088BA8290457292A90A212BC /* TimingArchiveParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimingArchiveParser.swift; sourceTree = "<group>"; };
@@ -165,6 +179,18 @@
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
+		4797FBDA4D0AFEF5BF082F1D /* ApexTiming */ = {
+			isa = PBXGroup;
+			children = (
+				4872D5CC0D4D55073CEEC04E /* ApexLiveState.swift */,
+				9AB164911C26F0941702633A /* PrimoArchive.swift */,
+				44CB36BE4B70FD6652BDB71F /* PrimoMemberProfile.swift */,
+				9FA1019FA6C90C056515B005 /* PrimoBestTimesClient.swift */,
+				4743608B5519D436E580B522 /* PrimoRecords.swift */,
+			);
+			path = ApexTiming;
+			sourceTree = "<group>";
+		};
 		0B7102338CDDEDEA60D85C17 /* Shared */ = {
 			isa = PBXGroup;
 			children = (
@@ -320,6 +346,7 @@
 		B502C1ADEF2AE2C29DB24984 /* Data */ = {
 			isa = PBXGroup;
 			children = (
+				4797FBDA4D0AFEF5BF082F1D /* ApexTiming */,
 				7BEB09AB3E200FCC86FD6FE0 /* ArchiveHTML.swift */,
 				8999901B1D543485641A6FF8 /* LiveTimingClient.swift */,
 				D3FE6F5325CF1424C0E7CC3F /* RaceArchiveRepository.swift */,
@@ -370,6 +397,8 @@
 				818D416F34D4495E1103A3FA /* ArchivedPilotSearchView.swift */,
 				9CF764F6C770271A46776F98 /* PilotCardView.swift */,
 				13FF28C8B9CDEA6C5D920D6B /* TimingProfileView.swift */,
+				6A99DF83BFA33258DD6625D6 /* PrimoPersonalResults.swift */,
+				AE698FDC4090FF662AD4548D /* PrimoDebugCabinet.swift */,
 				C506903FFE5634510F86B716 /* UserProfileView.swift */,
 			);
 			path = Profile;
@@ -482,6 +511,11 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				69D0B2145A3A8F54DD46014A /* ApexLiveState.swift in Sources */,
+				F62F1BF9F4653653B4EDD67A /* PrimoArchive.swift in Sources */,
+				91ECC948389745D762157502 /* PrimoMemberProfile.swift in Sources */,
+				9444C7AE309850DB5D2DFB86 /* PrimoBestTimesClient.swift in Sources */,
+				974E2E2457FD26E10BB566C9 /* PrimoRecords.swift in Sources */,
 				5C253AF817DE4BEC5BFFED93 /* APISettingsView.swift in Sources */,
 				F660B858D101EC81A3396342 /* ActivityBoxAccessClient.swift in Sources */,
 				24018391115BF85DBCC13409 /* ActivityBoxAccount.swift in Sources */,
@@ -544,6 +578,8 @@
 				D498BC33EB472BEB2128C5F9 /* TimingProfileView.swift in Sources */,
 				59DFC7BD035AD9599EFA99F8 /* TimingProfiles.swift in Sources */,
 				9B7634F672AD3E36C4DAE8E7 /* TrackPicker.swift in Sources */,
+				A3D0FC9BCCC341DAE4F4534F /* PrimoPersonalResults.swift in Sources */,
+				46B38D5D4A4F22D53957382B /* PrimoDebugCabinet.swift in Sources */,
 				A70B909596B50E6032DFD809 /* UserProfileView.swift in Sources */,
 				2B73547F1C983F2A27DFF8A0 /* WebSocketTransport.swift in Sources */,
 			);

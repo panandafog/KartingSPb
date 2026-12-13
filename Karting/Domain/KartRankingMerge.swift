@@ -56,11 +56,11 @@ enum KartRankingMerge {
             let number = String(kart.id.id)
             karts[number, default: KartSample()].archive = kart.id
             karts[number, default: KartSample()].missingArchiveSample = kart.sample == nil
-            karts[number, default: KartSample()].record(lap: kart.bestLap, source: .publicArchive)
+            karts[number, default: KartSample()].record(lap: kart.bestLap, source: scope.track.publicCatalogSource)
             for result in kart.sample?.results ?? [] {
                 let heat = KartRankingHeat(origin: .archive(result.heat, startedAt: result.date), lapTime: result.lapTime)
                 karts[number, default: KartSample()].heats.append(heat)
-                karts[number, default: KartSample()].record(lap: result.lapTime, source: .publicArchive)
+                karts[number, default: KartSample()].record(lap: result.lapTime, source: result.heat.source)
             }
         }
         let start = now.addingTimeInterval(-Double(scope.period.days * 86_400))

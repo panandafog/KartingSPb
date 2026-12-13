@@ -30,7 +30,7 @@ struct LiveDriver: Identifiable, Hashable, Sendable {
     }
 
     func profile(on track: RaceTrack) -> TimingProfileReference? {
-        guard track != .drive, let id = Int(id) else { return nil }
+        guard track != .drive, track != .primo, let id = Int(id) else { return nil }
         return TimingProfileReference(track: track, kind: .driver, id: id)
     }
 

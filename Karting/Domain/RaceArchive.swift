@@ -26,6 +26,7 @@ enum RaceTrack: String, CaseIterable, Codable, Sendable {
     case premium
     case pulkovo
     case revo
+    case primo
 
     var name: String {
         switch self {
@@ -34,6 +35,7 @@ enum RaceTrack: String, CaseIterable, Codable, Sendable {
         case .premium: String(localized: "Премиум")
         case .pulkovo: String(localized: "Пулково")
         case .revo: String(localized: "Рево")
+        case .primo: String(localized: "Примо")
         }
     }
 
@@ -44,13 +46,14 @@ enum RaceTrack: String, CaseIterable, Codable, Sendable {
         case .premium: String(localized: "Пит-Стоп Премиум")
         case .pulkovo: String(localized: "Пит-Стоп Пулково")
         case .revo: String(localized: "Пит-Стоп Рево")
+        case .primo: "Primo Karting"
         }
     }
 
     var usesActivityBox: Bool {
         switch self {
         case .narvskaya, .premium, .pulkovo, .revo: true
-        case .drive: false
+        case .drive, .primo: false
         }
     }
 }

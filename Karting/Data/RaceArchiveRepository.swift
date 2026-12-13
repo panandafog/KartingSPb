@@ -3,24 +3,28 @@ import Foundation
 struct RaceArchiveRepository: RaceArchive {
     private let kartChrono: KartChronoArchive
     private let timing: TimingArchive
+    private let primo: PrimoArchive
 
     init(http: any HTTPTransport) {
         kartChrono = KartChronoArchive(http: http)
         timing = TimingArchive(http: http)
+        primo = PrimoArchive(http: http)
     }
 
     func history(track: RaceTrack, before cursor: Int?) async throws -> ArchivePage {
         switch track {
         case .drive: ArchivePage(days: try await kartChrono.history())
-        case .narvskaya, .premium, .pulkovo, .revo: try await publicHistory(track: track, before: cursor)
+        case .narvskaya, .premium, .pulkovo, .revo, .primo: try await publicHistory(track: track, before: cursor)
         }
     }
 
     func publicHistory(track: RaceTrack, before cursor: Int?) async throws -> ArchivePage {
-        try await timing.history(track: track, before: cursor)
+        if track == .primo { return try await primo.history(before: cursor) }
+        return try await timing.history(track: track, before: cursor)
     }
 
     func results(track: RaceTrack, heat: HeatSummary) async throws -> HeatDetails {
+        if track == .primo { return try await primo.results(for: heat.id) }
         if heat.source == .kartChronoArchive {
             return try await kartChrono.results(for: heat)
         }
@@ -28,14 +32,17 @@ struct RaceArchiveRepository: RaceArchive {
     }
 
     func startTime(track: RaceTrack, heatID: Int) async throws -> Date? {
+        if track == .primo { return try await primo.startTime(for: heatID) }
         return try await timing.startTime(track: track, heatID: heatID)
     }
 
     func pilotSearchPage(track: RaceTrack, before cursor: Int?) async throws -> (ArchivePage, [Pilot]) {
+        if track == .primo { return (try await primo.history(before: cursor), []) }
         return try await timing.pilotSearchPage(track: track, before: cursor)
     }
 
     func protocolPilots(track: RaceTrack, heatID: Int) async throws -> [Pilot] {
+        if track == .primo { return [] }
         return try await timing.protocolPilots(track: track, heatID: heatID)
     }
 }

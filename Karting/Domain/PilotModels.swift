@@ -170,3 +170,29 @@ protocol PilotCatalog: Sendable {
     func listedHeats(for reference: TimingProfileReference, on day: Date) async throws -> [HeatSummary]
     func profileURL(_ reference: TimingProfileReference, period: TimingPeriod) -> URL
 }
+
+struct PublicRecordGroup: Identifiable, Sendable {
+    struct Record: Identifiable, Sendable {
+        let rank: Int
+        let name: String
+        let lapTime: Int
+        var id: Int { rank }
+    }
+
+    let id: String
+    let title: String
+    let subtitle: String?
+    let source: DataSource
+    let records: [Record]
+}
+
+struct PrimoPublicResults: Sendable {
+    struct Roster: Identifiable, Sendable {
+        let heat: HeatSummary
+        let names: [String]
+        var id: Int { heat.id }
+    }
+
+    let records: [PublicRecordGroup]
+    let recentRosters: [Roster]
+}

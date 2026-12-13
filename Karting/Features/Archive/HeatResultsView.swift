@@ -139,7 +139,8 @@ struct HeatResultsView: View {
                 }
             } else if details.lapDataUnavailable {
                 Section {
-                    Text("Activity Box не загрузил времена кругов. Потяните вниз, чтобы повторить.")
+                    Text(details.source == .kartCenterArchive ? String(localized: "Покруговка этого заезда недоступна.") :
+                         String(localized: "Activity Box не загрузил времена кругов. Потяните вниз, чтобы повторить."))
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }

@@ -49,11 +49,16 @@ struct URLSessionHTTPTransport: HTTPTransport {
         }
     }
 
-    private func perform(_ request: URLRequest) async throws -> Data {
+    func response(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         try Task.checkCancellation()
         let (data, response) = try await session.data(for: request)
         try Task.checkCancellation()
         guard let response = response as? HTTPURLResponse else { throw HTTPResponseError(status: nil) }
+        return (data, response)
+    }
+
+    private func perform(_ request: URLRequest) async throws -> Data {
+        let (data, response) = try await self.response(for: request)
         guard (200..<300).contains(response.statusCode) else { throw HTTPResponseError(status: response.statusCode) }
         return data
     }

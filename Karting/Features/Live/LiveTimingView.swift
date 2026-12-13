@@ -15,7 +15,7 @@ struct LiveTimingView: View {
     private var race: LiveRace? { model.scope == scope ? model.race : nil }
     private var isWatching: Bool { isSelected && scenePhase == .active }
     private var archiveHeatID: String? {
-        isWatching && track != .drive && model.origin == .standard ? race?.id : nil
+        isWatching && track != .drive && track != .primo && model.origin == .standard ? race?.id : nil
     }
 
     private struct PortraitRequest: Equatable {
