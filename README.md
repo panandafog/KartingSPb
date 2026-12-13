@@ -29,6 +29,8 @@ make test TEST_DESTINATION='platform=iOS Simulator,name=iPhone 17'
 
 Xcode writes a fresh `.xcresult` bundle under `DerivedData/Tests/TestRuns/` for each run. Automatic simulator selection uses Python 3.
 
+[GitHub Actions](.github/workflows/tests.yml) runs `make ci` on a GitHub-hosted `macos-26` runner using an iPhone 17 simulator. It runs on pushes to `main`, `dev`, and `feature/*` branches, and on pull requests into `main` or `dev`. Download the test log and `.xcresult` from the workflow run's artifacts.
+
 The Xcode project is checked into Git. After adding, moving, or removing source files, run `make project` with XcodeGen installed to regenerate it from `project.yml`. Run `make lint` with SwiftLint installed to check code style.
 
 | Directory | Contents |
