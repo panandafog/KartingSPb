@@ -13,7 +13,7 @@ struct PrimoPersonalResults: View {
     @State private var attempt = 0
     @State private var cardAttempt = 0
     let nickname: String?
-    var linkedMemberID: String? = nil
+    var linkedMemberID: String?
 
     private var name: String { profile?.nickname ?? nickname ?? String(localized: "Пилот") }
     private var portraitURL: URL? { card?.portrait ?? profile?.portrait }
@@ -269,6 +269,11 @@ private struct PrimoPersonalRaceDetails: View {
                 if let kart = race.kart { LabeledContent("Карт", value: kart) }
                 if let rank = race.rank { LabeledContent("Место", value: rank) }
                 if let bestLap = race.bestLap { LabeledContent("Лучший круг", value: bestLap) }
+                NavigationLink {
+                    PrimoPersonalRaceLapsView(race: race)
+                } label: {
+                    Label("Круги и секторы", systemImage: "chart.xyaxis.line")
+                }
             }
             Section("Участники") {
                 if let standings {

@@ -155,12 +155,13 @@ struct HeatResultsView: View {
                     }
                 }
             }
-            if details.drivers.contains(where: HeatChartData.canChart) {
+            if details.drivers.contains(where: HeatChartData.canChart) ||
+                (details.source == .kartCenterArchive && !HeatChartData.publishedSectorComparison(details.drivers).isEmpty) {
                 Section {
                     NavigationLink {
                         HeatChartsView(title: details.summary.title, drivers: details.drivers, source: details.source)
                     } label: {
-                        Label("Графики заезда", systemImage: "chart.xyaxis.line")
+                        Label("Графики и сравнение", systemImage: "chart.xyaxis.line")
                     }
                 }
             }

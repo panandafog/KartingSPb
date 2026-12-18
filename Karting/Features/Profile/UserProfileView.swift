@@ -223,6 +223,7 @@ final class PrimoSession {
     @ObservationIgnored private var account: PrimoBestTimesClient.Account?
     @ObservationIgnored private var credentials: PrimoBestTimesClient.Credentials?
     @ObservationIgnored private var mobileCookies = PrimoCookies()
+    @ObservationIgnored private var mobileLogin: Task<PrimoCookies, Error>?
     @ObservationIgnored private var restoration: Task<Void, Never>?
     @ObservationIgnored private var recovery: Task<PrimoBestTimesClient.Account, Error>?
     @ObservationIgnored private var revision = 0
@@ -310,21 +311,49 @@ final class PrimoSession {
     }
 
     func mobileProgress() async throws -> [PrimoProgressSeries] {
-        guard let credentials, account != nil else { throw PrimoAccountError.expired }
+        try await withMobileAccount { try await client.mobileProgress(cookies: $0) }
+    }
+
+    func personalLapDrivers(sessionID: String) async throws -> [PrimoPersonalLapDriver] {
+        try await withMobileAccount { try await client.personalLapDrivers(sessionID: sessionID, cookies: $0) }
+    }
+
+    func personalLaps(sessionID: String, driver: PrimoPersonalLapDriver) async throws -> [LapResult] {
+        try await withMobileAccount { try await client.personalLaps(sessionID: sessionID, driver: driver, cookies: $0) }
+    }
+
+    private func withMobileAccount<Value>(_ load: (PrimoCookies) async throws -> (Value, PrimoCookies)) async throws -> Value {
         let attempt = revision
-        let result: ([PrimoProgressSeries], PrimoCookies)
+        var cookies = try await mobileSession(revision: attempt)
+        try checkRevision(attempt)
+        let result: (Value, PrimoCookies)
         do {
-            guard !mobileCookies.isEmpty else { throw PrimoAccountError.expired }
-            result = try await client.mobileProgress(cookies: mobileCookies)
+            result = try await load(cookies)
         } catch PrimoAccountError.expired {
             try checkRevision(attempt)
-            let cookies = try await client.signInToMobile(using: credentials)
+            if mobileCookies == cookies { mobileCookies = PrimoCookies() }
+            cookies = try await mobileSession(revision: attempt)
             try checkRevision(attempt)
-            result = try await client.mobileProgress(cookies: cookies)
+            result = try await load(cookies)
         }
         try checkRevision(attempt)
-        mobileCookies = result.1
+        if mobileCookies == cookies { mobileCookies = result.1 }
         return result.0
+    }
+
+    private func mobileSession(revision attempt: Int) async throws -> PrimoCookies {
+        guard let credentials, account != nil else { throw PrimoAccountError.expired }
+        if !mobileCookies.isEmpty { return mobileCookies }
+        if let mobileLogin { return try await mobileLogin.value }
+        let task = Task {
+            defer { if revision == attempt { mobileLogin = nil } }
+            let cookies = try await client.signInToMobile(using: credentials)
+            try checkRevision(attempt)
+            mobileCookies = cookies
+            return cookies
+        }
+        mobileLogin = task
+        return try await task.value
     }
 
     func memberHistory(start: Int, count: Int) async throws -> PrimoPersonalRacePage {
@@ -420,6 +449,8 @@ final class PrimoSession {
     private func cancelPendingConnections() {
         revision += 1
         mobileCookies = PrimoCookies()
+        mobileLogin?.cancel()
+        mobileLogin = nil
         restoration?.cancel()
         restoration = nil
         recovery?.cancel()

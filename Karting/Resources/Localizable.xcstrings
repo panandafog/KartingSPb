@@ -1,6 +1,226 @@
 {
   "sourceLanguage" : "ru",
   "strings" : {
+    "Круги и секторы" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laps and sectors"
+          }
+        }
+      }
+    },
+    "Загрузка кругов…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading laps…"
+          }
+        }
+      }
+    },
+    "Нет покруговки для выбранных пилотов" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lap times are unavailable for the selected drivers"
+          }
+        }
+      }
+    },
+    "Повторить загрузку кругов" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retry loading laps"
+          }
+        }
+      }
+    },
+    "Снять выбор" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deselect all"
+          }
+        }
+      }
+    },
+    "Выбрать всех" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select all"
+          }
+        }
+      }
+    },
+    "Секторы из итогового протокола" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sectors from the final results"
+          }
+        }
+      }
+    },
+    "Протокол не указывает номера кругов для этих отсечек." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The results do not specify the lap numbers for these sector times."
+          }
+        }
+      }
+    },
+    "Сектор %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sector %lld"
+          }
+        }
+      }
+    },
+    "Графики и сравнение" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Charts and comparison"
+          }
+        }
+      }
+    },
+    "Сравнение лучших отсечек" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compare best times"
+          }
+        }
+      }
+    },
+    "С поправкой" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adjusted"
+          }
+        }
+      }
+    },
+    "С поправкой на пилота" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Driver-adjusted pace"
+          }
+        }
+      }
+    },
+    "Сравнение по одному пилоту и дню с учётом известной конфигурации. Минус означает, что карт быстрее середины своей группы." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Matches results for the same driver and day, using the layout when available. A negative value is faster than the group median."
+          }
+        }
+      }
+    },
+    "Нет сопоставимых заездов с подтверждёнными пилотами." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No comparable sessions with identified drivers."
+          }
+        }
+      }
+    },
+    "Группа сравнения %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comparison group %lld"
+          }
+        }
+      }
+    },
+    "Без оценки: %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unrated karts: %lld"
+          }
+        }
+      }
+    },
+    "Сопоставлений: %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Matched samples: %lld"
+          }
+        }
+      }
+    },
+    "Сопоставлений" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Matched samples"
+          }
+        }
+      }
+    },
+    "Разница с группой" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relative to group"
+          }
+        }
+      }
+    },
     "Этот заезд больше не отображается на табло." : {
       "extractionState" : "manual",
       "localizations" : {

@@ -70,10 +70,12 @@ struct KartRanking: Identifiable, Sendable {
 
 struct KartLapSample: Sendable {
     let results: [TimingProfileResult]
+    let driverResults: [TimingProfileResult]
     let heatCount: Int
     let averageLap: Int?
 
     init(results: [TimingProfileResult]) {
+        driverResults = results.filter { $0.counterpart?.kind == .driver && $0.lapTime > 0 }
         let bestByHeat = Dictionary(results.map { ($0.heat.id, $0) }, uniquingKeysWith: { $0.lapTime <= $1.lapTime ? $0 : $1 })
         self.results = bestByHeat.values.sorted { $0.heat.id < $1.heat.id }
         heatCount = bestByHeat.count

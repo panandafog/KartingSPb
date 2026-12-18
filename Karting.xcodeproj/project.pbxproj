@@ -8,7 +8,9 @@
 
 /* Begin PBXBuildFile section */
 		A3D0FC9BCCC341DAE4F4534F /* PrimoPersonalResults.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A99DF83BFA33258DD6625D6 /* PrimoPersonalResults.swift */; };
+		F244C78FCA7866DD65C1F3A6 /* PrimoPersonalRaceLapsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37FC055A2DE8F05E9BF30ABC /* PrimoPersonalRaceLapsView.swift */; };
 		91ECC948389745D762157502 /* PrimoMemberProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44CB36BE4B70FD6652BDB71F /* PrimoMemberProfile.swift */; };
+		3138C00932A10452F1BDA4CC /* PrimoPersonalLaps.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D352D9B05F6694A8CEA290B /* PrimoPersonalLaps.swift */; };
 		46B38D5D4A4F22D53957382B /* PrimoDebugCabinet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE698FDC4090FF662AD4548D /* PrimoDebugCabinet.swift */; };
 		69D0B2145A3A8F54DD46014A /* ApexLiveState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4872D5CC0D4D55073CEEC04E /* ApexLiveState.swift */; };
 		9444C7AE309850DB5D2DFB86 /* PrimoBestTimesClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FA1019FA6C90C056515B005 /* PrimoBestTimesClient.swift */; };
@@ -100,7 +102,9 @@
 
 /* Begin PBXFileReference section */
 		6A99DF83BFA33258DD6625D6 /* PrimoPersonalResults.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrimoPersonalResults.swift; sourceTree = "<group>"; };
+		37FC055A2DE8F05E9BF30ABC /* PrimoPersonalRaceLapsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrimoPersonalRaceLapsView.swift; sourceTree = "<group>"; };
 		44CB36BE4B70FD6652BDB71F /* PrimoMemberProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrimoMemberProfile.swift; sourceTree = "<group>"; };
+		6D352D9B05F6694A8CEA290B /* PrimoPersonalLaps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrimoPersonalLaps.swift; sourceTree = "<group>"; };
 		AE698FDC4090FF662AD4548D /* PrimoDebugCabinet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrimoDebugCabinet.swift; sourceTree = "<group>"; };
 		4743608B5519D436E580B522 /* PrimoRecords.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrimoRecords.swift; sourceTree = "<group>"; };
 		4872D5CC0D4D55073CEEC04E /* ApexLiveState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApexLiveState.swift; sourceTree = "<group>"; };
@@ -189,6 +193,7 @@
 				4872D5CC0D4D55073CEEC04E /* ApexLiveState.swift */,
 				9AB164911C26F0941702633A /* PrimoArchive.swift */,
 				44CB36BE4B70FD6652BDB71F /* PrimoMemberProfile.swift */,
+				6D352D9B05F6694A8CEA290B /* PrimoPersonalLaps.swift */,
 				9FA1019FA6C90C056515B005 /* PrimoBestTimesClient.swift */,
 				FD54B5827AFE13983DE196D3 /* PrimoLiveDetailsClient.swift */,
 				4743608B5519D436E580B522 /* PrimoRecords.swift */,
@@ -404,6 +409,7 @@
 				9CF764F6C770271A46776F98 /* PilotCardView.swift */,
 				13FF28C8B9CDEA6C5D920D6B /* TimingProfileView.swift */,
 				6A99DF83BFA33258DD6625D6 /* PrimoPersonalResults.swift */,
+				37FC055A2DE8F05E9BF30ABC /* PrimoPersonalRaceLapsView.swift */,
 				AE698FDC4090FF662AD4548D /* PrimoDebugCabinet.swift */,
 				C506903FFE5634510F86B716 /* UserProfileView.swift */,
 			);
@@ -520,6 +526,7 @@
 				69D0B2145A3A8F54DD46014A /* ApexLiveState.swift in Sources */,
 				F62F1BF9F4653653B4EDD67A /* PrimoArchive.swift in Sources */,
 				91ECC948389745D762157502 /* PrimoMemberProfile.swift in Sources */,
+				3138C00932A10452F1BDA4CC /* PrimoPersonalLaps.swift in Sources */,
 				9444C7AE309850DB5D2DFB86 /* PrimoBestTimesClient.swift in Sources */,
 				8AADBDECB54A365D265A41A4 /* PrimoLiveDetailsClient.swift in Sources */,
 				974E2E2457FD26E10BB566C9 /* PrimoRecords.swift in Sources */,
@@ -587,6 +594,7 @@
 				59DFC7BD035AD9599EFA99F8 /* TimingProfiles.swift in Sources */,
 				9B7634F672AD3E36C4DAE8E7 /* TrackPicker.swift in Sources */,
 				A3D0FC9BCCC341DAE4F4534F /* PrimoPersonalResults.swift in Sources */,
+				F244C78FCA7866DD65C1F3A6 /* PrimoPersonalRaceLapsView.swift in Sources */,
 				46B38D5D4A4F22D53957382B /* PrimoDebugCabinet.swift in Sources */,
 				A70B909596B50E6032DFD809 /* UserProfileView.swift in Sources */,
 				2B73547F1C983F2A27DFF8A0 /* WebSocketTransport.swift in Sources */,

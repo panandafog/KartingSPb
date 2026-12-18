@@ -179,16 +179,116 @@ struct HeatDetailsTests {
         ]
         let charts = HeatChartData(drivers: [first, second])
         #expect(charts.drivers.map(\.id) == [12, 30])
-        #expect(charts.hasMarkedLaps)
+        #expect(charts.hasMarkedLaps(for: .lapTime))
 
         let driver = try #require(charts.drivers.first)
         #expect(driver.positions.map { $0.points.map(\.lap) } == [[0, 1, 2], [4]])
         #expect(driver.positions.flatMap(\.points).map(\.value) == [2, 1, 3, 1])
         #expect(driver.cleanTimes.map { $0.points.map(\.lap) } == [[1], [4]])
         #expect(driver.allTimes.map { $0.points.map(\.lap) } == [[1, 2], [4]])
-        #expect(driver.bestTime == 30_000)
+        #expect(driver.best(for: .lapTime, includeMarkedLaps: false) == 30_000)
         #expect(charts.drivers.last?.positions.flatMap(\.points).map(\.lap) == [1])
         #expect(HeatChartMetric.position.yValue(1) > HeatChartMetric.position.yValue(2))
+    }
+
+    @Test
+    func heatChartComparesOnlyRecordedSectorsForEachDriver() throws {
+        var first = DriverResult(id: 1, position: nil, name: "Пилот", kart: "8", laps: 3, bestLap: nil)
+        first.lapResults = [
+            .init(id: 1, number: 1, time: nil, sectors: [8_120, nil, nil]),
+            .init(id: 2, number: 2, time: nil, sectors: [7_800, 9_700], isPaceLap: false),
+            .init(id: 3, number: 3, time: nil, sectors: [nil, 9_800, 0]),
+            .init(id: 4, number: 4, time: nil, sectors: [7_200, nil, 1_000], countsForRace: false)
+        ]
+        var second = DriverResult(id: 2, position: nil, name: "Пилот", kart: "10", laps: 1, bestLap: nil)
+        second.lapResults = [.init(id: 1, number: 1, time: nil, sectors: [8_900, nil, 9_900])]
+        let charts = HeatChartData(drivers: [first, second])
+        let driver = try #require(charts.drivers.first)
+        #expect(HeatChartData.canChart(first))
+        #expect(charts.metrics == [.sector(1), .sector(2), .sector(3)])
+        #expect(charts.hasMarkedLaps(for: .sector(2)))
+        #expect(driver.segments(for: .sector(2), includeMarkedLaps: false).flatMap(\.points).map(\.lap) == [3])
+        #expect(driver.best(for: .sector(1), includeMarkedLaps: false) == 8_120)
+        #expect(driver.best(for: .sector(1), includeMarkedLaps: true) == 7_800)
+        #expect(driver.best(for: .sector(3), includeMarkedLaps: true) == nil)
+    }
+
+    @Test
+    func primoFinalClassificationComparesPublishedSectorsWithoutInventingLapNumbers() {
+        var first = DriverResult(id: 1, position: "1", name: "One", kart: "8", laps: 19, bestLap: "28.020")
+        first.facts = [.init(label: "S1", value: "14.218"), .init(label: "S2", value: "13.900")]
+        var second = DriverResult(id: 2, position: "2", name: "Two", kart: "10", laps: 19, bestLap: "28.052")
+        second.facts = [.init(label: "S1", value: "14.086"), .init(label: "S2", value: "—")]
+        let comparison = HeatChartData.publishedSectorComparison([first, second])
+        #expect(comparison.map(\.id) == [1])
+        #expect(comparison.first?.readings.map(\.id) == [2, 1])
+        #expect(comparison.first?.readings.map(\.time) == [14_086, 14_218])
+        #expect(HeatChartData(drivers: [first, second]).metrics.isEmpty)
+    }
+
+    @Test
+    func primoMobileHistoryKeepsResultAndMemberIDsSeparateForNamesakes() {
+        let html = """
+        <div class="row" data-member="101" data-result="201" onclick="show_2_member_session(this)">
+            <div class="rank" data-rank="1">1</div>
+            <div class="photo"><div></div></div><div class="name">А &amp; Б</div><div class="time">28.066</div>
+        </div>
+        <div class="row" data-member="0" data-result="202"><div class="rank">2</div><div class="name">А &amp; Б</div></div>
+        <div class="row" data-member="103" data-result="0"><div class="rank">3</div><div class="name">В</div></div>
+        """
+        let roster = PrimoBestTimesClient.parsePersonalLapDrivers(html)
+        #expect(roster.map(\.name) == ["А & Б", "А & Б", "В"])
+        #expect(roster.map(\.resultID) == ["201", "202", nil])
+        #expect(roster.map(\.memberID) == ["101", nil, "103"])
+        #expect(roster.map(\.canLoadLaps) == [true, true, true])
+        #expect(roster.first?.bestLap == "28.066")
+    }
+
+    @Test
+    func primoMobileHistoryPreservesMissingLapsAndUpToFiveSectors() throws {
+        let laps = try PrimoBestTimesClient.parsePersonalLaps("""
+        [
+            {"lap":4,"time_millisecond":29150,"sector_1_millisecond":0,"sector_4_millisecond":8000,"sector_5_millisecond":7000},
+            {"lap":2,"time_millisecond":28066,"sector_1_millisecond":14000,"sector_2_millisecond":14066},
+            {"lap":2,"time_millisecond":0,"sector_1_millisecond":14000},
+            {"lap":3,"time_millisecond":0,"sector_1_millisecond":0}
+        ]
+        """)
+        #expect(laps.map(\.id) == [2, 4])
+        #expect(laps.first?.time == 28_066)
+        #expect(laps.first?.sectors == [14_000, 14_066, nil, nil, nil])
+        #expect(laps.last?.sectors == [nil, nil, nil, 8_000, 7_000])
+        #expect(try PrimoBestTimesClient.parsePersonalLaps("[]").isEmpty)
+    }
+
+    @Test
+    func kartPaceComparesTheSameDriverAndSeparatesUnconnectedFleets() throws {
+        let day = Date(timeIntervalSince1970: 1_796_325_239)
+        func sample(_ kart: String, _ driver: String, _ ms: Int, heat: String = "1",
+                    date: Date? = nil, configuration: String = "A") -> KartPaceAdjustment.Sample {
+            .init(kart: kart, driver: .activityBox(driver), source: .activityBoxSaved,
+                  date: date ?? day, configuration: configuration, heatID: heat, time: ms)
+        }
+        let scores = KartPaceAdjustment.scores(samples: [
+            sample("1", "fast", 30_000), sample("1", "fast", 35_000),
+            sample("2", "fast", 29_000, heat: "2"), sample("1", "slow", 40_000),
+            sample("2", "slow", 38_667, heat: "2"), sample("3", "only-on-3", 25_000),
+            sample("4", "other", 31_000), sample("5", "other", 30_000, heat: "2"),
+            sample("6", "fast", 25_000, configuration: "B"),
+            sample("7", "fast", 25_000, date: day.addingTimeInterval(86_400))
+        ])
+        let a = try #require(scores["1"])
+        let b = try #require(scores["2"])
+        #expect(a.group == b.group)
+        #expect(a.percent == 1.7)
+        #expect(b.percent == -1.7)
+        #expect(b.comparisons == 2)
+        #expect(a.sources == [.activityBoxSaved])
+        #expect(scores["4"]?.group == scores["5"]?.group)
+        #expect(scores["4"]?.group != a.group)
+        #expect(scores["3"] == nil)
+        #expect(scores["6"] == nil)
+        #expect(scores["7"] == nil)
     }
 
     @Test
