@@ -12,6 +12,7 @@
 		46B38D5D4A4F22D53957382B /* PrimoDebugCabinet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE698FDC4090FF662AD4548D /* PrimoDebugCabinet.swift */; };
 		69D0B2145A3A8F54DD46014A /* ApexLiveState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4872D5CC0D4D55073CEEC04E /* ApexLiveState.swift */; };
 		9444C7AE309850DB5D2DFB86 /* PrimoBestTimesClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FA1019FA6C90C056515B005 /* PrimoBestTimesClient.swift */; };
+		8AADBDECB54A365D265A41A4 /* PrimoLiveDetailsClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD54B5827AFE13983DE196D3 /* PrimoLiveDetailsClient.swift */; };
 		974E2E2457FD26E10BB566C9 /* PrimoRecords.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4743608B5519D436E580B522 /* PrimoRecords.swift */; };
 		F62F1BF9F4653653B4EDD67A /* PrimoArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AB164911C26F0941702633A /* PrimoArchive.swift */; };
 		01AEBD09C9E587851FDB0BED /* TimingArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 389B7730602489355FFFAF27 /* TimingArchive.swift */; };
@@ -45,6 +46,7 @@
 		5A8161D6234C4DBCAC60DA92 /* KartPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E2C42EF048346F2992BA4D1 /* KartPresentation.swift */; };
 		5C253AF817DE4BEC5BFFED93 /* APISettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6473CDB2E429301416CB143D /* APISettingsView.swift */; };
 		6557897A8877E6D946275EF3 /* LiveTimingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A149C890E92887F41F596F4 /* LiveTimingView.swift */; };
+		4E3AA18486A15FEC4E848116 /* PrimoLiveDriverView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E65AC7854BFBC248B00A2B1 /* PrimoLiveDriverView.swift */; };
 		6D08921EE17E47C6AB67D9EC /* DriverResultRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 371E292AC26341CF8A26398F /* DriverResultRow.swift */; };
 		6DB8D2201754192AD65225FB /* LiveTimingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEF6F168CC2336C9F55B21B5 /* LiveTimingTests.swift */; };
 		6E0591CF099241DB74DDAD68 /* HeatResultsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21D20FB4EB5D966A12F6CCDC /* HeatResultsView.swift */; };
@@ -104,6 +106,7 @@
 		4872D5CC0D4D55073CEEC04E /* ApexLiveState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApexLiveState.swift; sourceTree = "<group>"; };
 		9AB164911C26F0941702633A /* PrimoArchive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrimoArchive.swift; sourceTree = "<group>"; };
 		9FA1019FA6C90C056515B005 /* PrimoBestTimesClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrimoBestTimesClient.swift; sourceTree = "<group>"; };
+		FD54B5827AFE13983DE196D3 /* PrimoLiveDetailsClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrimoLiveDetailsClient.swift; sourceTree = "<group>"; };
 		07FB10071C134D37C58A289B /* RankingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RankingsView.swift; sourceTree = "<group>"; };
 		086B346A50A89542C850FC9E /* ArchivePilotIndex.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArchivePilotIndex.swift; sourceTree = "<group>"; };
 		088BA8290457292A90A212BC /* TimingArchiveParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimingArchiveParser.swift; sourceTree = "<group>"; };
@@ -131,6 +134,7 @@
 		371E292AC26341CF8A26398F /* DriverResultRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriverResultRow.swift; sourceTree = "<group>"; };
 		389B7730602489355FFFAF27 /* TimingArchive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimingArchive.swift; sourceTree = "<group>"; };
 		3A149C890E92887F41F596F4 /* LiveTimingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveTimingView.swift; sourceTree = "<group>"; };
+		2E65AC7854BFBC248B00A2B1 /* PrimoLiveDriverView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrimoLiveDriverView.swift; sourceTree = "<group>"; };
 		481BD1F1E67F40D5BFAE847C /* RacePresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RacePresentation.swift; sourceTree = "<group>"; };
 		4E8B6A1AD0464067D2AFE886 /* ActivityBoxLiveArchiveStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityBoxLiveArchiveStore.swift; sourceTree = "<group>"; };
 		597A1574C784B62E739E96FC /* HeatChartsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeatChartsView.swift; sourceTree = "<group>"; };
@@ -186,6 +190,7 @@
 				9AB164911C26F0941702633A /* PrimoArchive.swift */,
 				44CB36BE4B70FD6652BDB71F /* PrimoMemberProfile.swift */,
 				9FA1019FA6C90C056515B005 /* PrimoBestTimesClient.swift */,
+				FD54B5827AFE13983DE196D3 /* PrimoLiveDetailsClient.swift */,
 				4743608B5519D436E580B522 /* PrimoRecords.swift */,
 			);
 			path = ApexTiming;
@@ -339,6 +344,7 @@
 			children = (
 				BC10CACA64B5C08ACC825CD0 /* LiveTimingModel.swift */,
 				3A149C890E92887F41F596F4 /* LiveTimingView.swift */,
+				2E65AC7854BFBC248B00A2B1 /* PrimoLiveDriverView.swift */,
 			);
 			path = Live;
 			sourceTree = "<group>";
@@ -515,6 +521,7 @@
 				F62F1BF9F4653653B4EDD67A /* PrimoArchive.swift in Sources */,
 				91ECC948389745D762157502 /* PrimoMemberProfile.swift in Sources */,
 				9444C7AE309850DB5D2DFB86 /* PrimoBestTimesClient.swift in Sources */,
+				8AADBDECB54A365D265A41A4 /* PrimoLiveDetailsClient.swift in Sources */,
 				974E2E2457FD26E10BB566C9 /* PrimoRecords.swift in Sources */,
 				5C253AF817DE4BEC5BFFED93 /* APISettingsView.swift in Sources */,
 				F660B858D101EC81A3396342 /* ActivityBoxAccessClient.swift in Sources */,
@@ -562,6 +569,7 @@
 				EE36591A2DCB5D9EB084A0C0 /* LiveTimingClient.swift in Sources */,
 				0341374B3131C8998EFE1DA8 /* LiveTimingModel.swift in Sources */,
 				6557897A8877E6D946275EF3 /* LiveTimingView.swift in Sources */,
+				4E3AA18486A15FEC4E848116 /* PrimoLiveDriverView.swift in Sources */,
 				B74C8895F9839211FA72C0F9 /* LoadErrorView.swift in Sources */,
 				B27380D425F91651BCDEE4A0 /* PilotLibrary.swift in Sources */,
 				182F7430E717BBE68A19F5A7 /* PilotCardView.swift in Sources */,

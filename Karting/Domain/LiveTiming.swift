@@ -131,6 +131,7 @@ struct LiveRace: Equatable, Sendable {
     var flag: Phase?
     var lastNewLap: Date?
     var progress: Progress?
+    var progressObservedAt: Date?
     var startedAt: Date?
     var startReceivedAt: Date?
     var lastPassingAt: Date?
@@ -157,11 +158,51 @@ struct LiveRace: Equatable, Sendable {
         let phase = phase(at: now)
         return phase == .running || (phase == .snapshot && latestTiming == nil && drivers.contains { $0.currentLapTime != nil })
     }
+
+    func progress(at date: Date) -> Progress? {
+        guard let progress, let progressObservedAt else { return progress }
+        let offset = Int(max(0, date.timeIntervalSince(progressObservedAt)))
+        return switch progress {
+        case .elapsed(let seconds): .elapsed(seconds: seconds + offset)
+        case .remainingTime(let seconds): .remainingTime(seconds: max(0, seconds - offset))
+        case .remainingLaps: progress
+        }
+    }
 }
 
 enum LiveTimingEvent: Sendable {
     case connected(LiveTimingOrigin)
     case update(receivedAt: Date, race: LiveRace?)
+    case diagnostic(String)
+}
+
+struct PrimoLiveDriverReference: Hashable, Sendable {
+    let raceID: String
+    let driverID: String
+
+    init?(raceID: String?, driverID: String) {
+        let digits = driverID.hasPrefix("r") ? String(driverID.dropFirst()) : driverID
+        guard let raceID, digits.wholeMatch(of: /[0-9]{1,12}/) != nil else { return nil }
+        self.raceID = raceID
+        self.driverID = digits
+    }
+}
+
+struct PrimoLiveDriverDetails: Sendable {
+    struct PitStop: Identifiable, Sendable {
+        let id: Int
+        let lap: Int?
+        let duration: Int
+    }
+
+    let laps: [LapResult]
+    let pits: [PitStop]
+    let memberID: String?
+    let infoAvailable: Bool
+}
+
+protocol PrimoLiveDetailsSource: Sendable {
+    func details(for reference: PrimoLiveDriverReference, lapLimit: Int) async throws -> PrimoLiveDriverDetails
 }
 
 enum LiveTimingOrigin: Sendable {

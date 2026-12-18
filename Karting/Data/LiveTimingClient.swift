@@ -13,6 +13,7 @@ struct LiveTimingClient: LiveTimingSource {
         } catch {
             try Task.checkCancellation()
             guard track == .primo else { throw error }
+            try await onEvent(.diagnostic("Apex WebSocket ended (\((error as NSError).code)); switching to HTTP"))
             try await listenToApexPolling(onEvent: onEvent)
         }
     }
@@ -23,6 +24,7 @@ struct LiveTimingClient: LiveTimingSource {
     ) async throws {
         let endpoint = try await LiveTimingEndpoint.make(for: track, http: http)
         try Task.checkCancellation()
+        if track == .primo { try await onEvent(.diagnostic("Apex WebSocket connecting")) }
         let socket = webSocket.connect(to: endpoint.request)
         defer { socket.close() }
 
@@ -55,6 +57,15 @@ struct LiveTimingClient: LiveTimingSource {
         var apex = ApexLiveState()
         var previous: LiveRace?
         var awaitingApexSnapshot = track == .primo
+        let apexStartupTimeout = awaitingApexSnapshot ? Task {
+            do {
+                try await Task.sleep(for: .seconds(10))
+                socket.close()
+            } catch is CancellationError {
+                return
+            }
+        } : nil
+        defer { apexStartupTimeout?.cancel() }
 
         while !Task.isCancelled {
             let message = try await socket.receive()
@@ -64,7 +75,9 @@ struct LiveTimingClient: LiveTimingSource {
             case .text(let text):
                 switch track {
                 case .drive: race = kartChrono.apply(text, now: receivedAt)
-                case .primo: race = apex.apply(text, receivedAt: receivedAt)
+                case .primo:
+                    race = apex.apply(text, receivedAt: receivedAt)
+                    try await onEvent(.diagnostic("WS \(ApexLiveState.diagnosticShape(text)) parsed=\(race != nil)"))
                 default: race = timing.apply(text, now: receivedAt)
                 }
             case .binary(let data):
@@ -74,6 +87,7 @@ struct LiveTimingClient: LiveTimingSource {
             }
             guard let race else { continue }
             if awaitingApexSnapshot {
+                apexStartupTimeout?.cancel()
                 try await onEvent(.connected(.standard))
                 awaitingApexSnapshot = false
             }
@@ -89,16 +103,36 @@ struct LiveTimingClient: LiveTimingSource {
         var previous: LiveRace?
         var connected = false
         while !Task.isCancelled {
-            let response = try await http.html(at: polling.nextURL(at: .now))
+            let response: String
+            do {
+                response = try await http.html(at: polling.nextURL(at: .now))
+            } catch {
+                try Task.checkCancellation()
+                let code = (error as? HTTPResponseError)?.status ?? (error as NSError).code
+                try await onEvent(.diagnostic("Apex HTTP failed (\(code))"))
+                throw error
+            }
             let receivedAt = Date.now
-            let payload = try polling.payload(from: response)
+            if response.isEmpty { try await onEvent(.diagnostic("Apex HTTP 2xx, empty")) }
+            let payload: String?
+            do {
+                payload = try polling.payload(from: response)
+            } catch {
+                try await onEvent(.diagnostic("Apex HTTP 2xx, unknown framing; bytes=\(response.utf8.count)"))
+                throw error
+            }
             if !connected {
                 try await onEvent(.connected(.standard))
                 connected = true
             }
-            let race = payload.map { apex.apply($0, receivedAt: receivedAt) }
-            try await onEvent(.update(receivedAt: receivedAt, race: race == previous ? nil : race))
-            if let race { previous = race }
+            if let payload {
+                let race = apex.apply(payload, receivedAt: receivedAt)
+                try await onEvent(.diagnostic("HTTP \(ApexLiveState.diagnosticShape(payload)) parsed=\(race != nil)"))
+                if let race {
+                    try await onEvent(.update(receivedAt: receivedAt, race: race == previous ? nil : race))
+                    previous = race
+                }
+            }
             try await Task.sleep(for: .seconds(10))
         }
     }

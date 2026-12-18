@@ -436,7 +436,11 @@ private struct ActivityBoxRaceLicenseView: View {
         .frame(maxWidth: .infinity)
     }
 
-    private var qrImage: CGImage? {
+    private var qrImage: CGImage? { KartingQRCode.image(for: payload) }
+}
+
+enum KartingQRCode {
+    static func image(for payload: String) -> CGImage? {
         let filter = CIFilter.qrCodeGenerator()
         filter.message = Data(payload.utf8)
         guard let output = filter.outputImage else { return nil }

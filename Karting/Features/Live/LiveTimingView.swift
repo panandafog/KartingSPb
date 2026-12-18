@@ -44,9 +44,11 @@ struct LiveTimingView: View {
                         DataSourceNotice(.publicArchive)
                     }
                 }
-                if let progress = race?.progress {
-                    Text(progress.formatted)
-                        .monospacedDigit()
+                if let race, race.progress != nil {
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        let clock = model.connection == .connected ? context.date : model.lastPacketAt ?? context.date
+                        if let progress = race.progress(at: clock) { Text(progress.formatted).monospacedDigit() }
+                    }
                 }
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     Label(status(at: context.date), systemImage: model.connection == .connected ? "clock" : "wifi")
@@ -111,6 +113,7 @@ struct LiveTimingView: View {
         }
         .navigationTitle("Сейчас")
         .navigationBarTitleDisplayMode(.large)
+        .modifier(DebugOptionsToolbar(report: { model.debugReport(for: scope) }))
         .navigationDestination(for: LivePilotDestination.self) { destination in
             switch destination {
             case .timingProfile(let reference, let name):
@@ -153,7 +156,13 @@ struct LiveTimingView: View {
         let row = LiveDriverRow(driver: driver, pilot: pilot, showsLapProgress: showsLapProgress,
                                 lapStartedAt: driver.lapStartedAt ?? model.initialLapStarts[driver.id],
                                 lapDuration: driver.estimatedLapDuration ?? model.typicalLapDuration)
-        if let destination {
+        if track == .primo, let reference = PrimoLiveDriverReference(raceID: race.id, driverID: driver.id) {
+            NavigationLink {
+                PrimoLiveDriverView(reference: reference, driver: driver, model: model)
+            } label: {
+                row
+            }
+        } else if let destination {
             NavigationLink(value: destination) {
                 row
             }

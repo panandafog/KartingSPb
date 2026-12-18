@@ -6,6 +6,9 @@ struct ApexLiveState {
     private var ranking: LiveRace.Ranking?
     private var phase: LiveRace.Phase = .waiting
     private var progress: LiveRace.Progress?
+    private var clockKey: String?
+    private var progressObservedAt: Date?
+    private var raceID: String?
     private var drivers: [String: LiveDriver] = [:]
     private var cells: [String: Cell] = [:]
     private var lastNewLap: Date?
@@ -15,43 +18,67 @@ struct ApexLiveState {
         let type: String
     }
 
-    mutating func apply(_ message: String, receivedAt: Date) -> LiveRace {
+    mutating func apply(_ message: String, receivedAt: Date) -> LiveRace? {
+        var recognized = false
         for line in message.split(whereSeparator: \.isNewline) {
             let fields = line.split(separator: "|", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
-            guard fields.count == 3 else { continue }
-            let (key, kind, value) = (fields[0], fields[1], fields[2])
+            guard fields.count >= 2 else { continue }
+            let (key, kind) = (fields[0], fields[1])
+            let value = fields.count == 3 ? fields[2] : ""
             switch key {
-            case "init": reset(kind)
+            case "init" where !kind.isEmpty:
+                reset(kind)
+                recognized = true
             case "title1", "title2":
-                if let name = PrimoHTML.value(ArchiveHTML.plainText(value)) { title = name }
-            case "track": configuration = PrimoHTML.value(ArchiveHTML.plainText(value))
-            case "dyn1", "dyn2": updateProgress(kind: kind, value: value)
-            case "grid": applyGrid(value)
-            default: updateDriver(key, kind: kind, value: value, receivedAt: receivedAt)
+                if let name = PrimoHTML.value(ArchiveHTML.plainText(value)) {
+                    title = name
+                    recognized = true
+                }
+            case "track":
+                configuration = PrimoHTML.value(ArchiveHTML.plainText(value))
+                recognized = true
+            case "dyn1", "dyn2":
+                if updateProgress(key: key, kind: kind, value: value, receivedAt: receivedAt) { recognized = true }
+            case "grid":
+                applyGrid(value)
+                recognized = true
+            default:
+                if updateDriver(key, kind: kind, value: value, receivedAt: receivedAt) { recognized = true }
             }
         }
-        return LiveRace(name: title, drivers: sortLiveDrivers(Array(drivers.values)), flag: phase,
-                        lastNewLap: lastNewLap, progress: progress, ranking: ranking, configuration: configuration)
+        guard recognized else { return nil }
+        return LiveRace(id: raceID, name: title, drivers: sortLiveDrivers(Array(drivers.values)), flag: phase, lastNewLap: lastNewLap,
+                        progress: progress, progressObservedAt: progressObservedAt, ranking: ranking, configuration: configuration)
     }
 
     private mutating func reset(_ mode: String) {
         self = ApexLiveState()
         guard mode != "n" else { return }
+        raceID = UUID().uuidString
         phase = .snapshot
         ranking = mode == "r" ? .position : .bestLap
     }
 
-    private mutating func updateProgress(kind: String, value: String) {
+    private mutating func updateProgress(key: String, kind: String, value: String, receivedAt: Date) -> Bool {
+        if kind == "text", clockKey == key {
+            progress = nil
+            progressObservedAt = nil
+            clockKey = nil
+            return true
+        }
         let time = value.split(separator: "_", maxSplits: 1).first.map(String.init)
-        guard let time else { return }
+        guard let time else { return false }
         let milliseconds = time.contains(".") ? ArchiveTime.milliseconds(time) : Int(time)
-        guard let milliseconds, milliseconds >= 0 else { return }
+        guard let milliseconds, milliseconds >= 0 else { return false }
         switch kind {
         case "countdown", "countdown_text": progress = .remainingTime(seconds: milliseconds / 1000)
         case "count": progress = .elapsed(seconds: milliseconds / 1000)
-        default: return
+        default: return false
         }
+        clockKey = key
+        progressObservedAt = receivedAt
         phase = .running
+        return true
     }
 
     private mutating func applyGrid(_ html: String) {
@@ -87,23 +114,38 @@ struct ApexLiveState {
         }
         drivers = updated
         cells = updatedCells
+        if !drivers.isEmpty, raceID == nil { raceID = UUID().uuidString }
         if phase == .waiting && !drivers.isEmpty { phase = .snapshot }
     }
 
-    private mutating func updateDriver(_ key: String, kind: String, value: String, receivedAt: Date) {
-        if kind == "#" { drivers[key]?.position = Int(value); return }
+    private mutating func updateDriver(_ key: String, kind: String, value: String, receivedAt: Date) -> Bool {
+        if kind == "#" {
+            guard let position = Int(value), position > 0, drivers[key] != nil else { return false }
+            drivers[key]?.position = position
+            return true
+        }
         if kind == "*", var driver = drivers[key] {
-            driver.lapStartedAt = receivedAt
-            lastNewLap = receivedAt
-            phase = .running
+            recordPassing(for: &driver, receivedAt: receivedAt)
             if let time = value.contains(".") ? ArchiveTime.milliseconds(value) : Int(value), time > 0 {
                 driver.lastLap = time
             }
             drivers[key] = driver
-        } else if let cell = cells[key], var driver = drivers[cell.driver] {
-            Self.set(cell.type, value: value, on: &driver)
-            drivers[cell.driver] = driver
+            return true
         }
+        guard let cell = cells[key], var driver = drivers[cell.driver] else { return false }
+        let previousLapCount = driver.laps
+        Self.set(cell.type, value: value, on: &driver)
+        if let previousLapCount, let lapCount = driver.laps, lapCount > previousLapCount {
+            recordPassing(for: &driver, receivedAt: receivedAt)
+        }
+        drivers[cell.driver] = driver
+        return true
+    }
+
+    private mutating func recordPassing(for driver: inout LiveDriver, receivedAt: Date) {
+        driver.lapStartedAt = receivedAt
+        lastNewLap = receivedAt
+        phase = .running
     }
 
     private static func set(_ type: String, value: String, on driver: inout LiveDriver) {
@@ -129,6 +171,38 @@ struct ApexLiveState {
 
     private static func attribute(_ name: String, in html: String) -> String? {
         ArchiveHTML.firstCapture("(?i)\\b\(name)=['\"]([^'\"]*)['\"]", in: html)
+    }
+
+    static func diagnosticShape(_ message: String) -> String {
+        let lines = message.split(whereSeparator: \.isNewline)
+        var counts: [String: Int] = [:]
+        var columns: Set<String> = []
+        for line in lines.prefix(1_000) {
+            let parts = line.split(separator: "|", maxSplits: 2, omittingEmptySubsequences: false)
+            guard parts.count >= 2 else { continue }
+            let kind: String
+            switch parts[0] {
+            case "init": kind = ["r", "n"].contains(parts[1]) ? "init/\(parts[1])" : "init/other"
+            case "dyn1", "dyn2":
+                kind = ["count", "countdown", "countdown_text", "text"].contains(parts[1]) ? "timer/\(parts[1])" : "timer/other"
+            case "grid":
+                kind = "grid"
+                if parts.count == 3, let firstRow = ArchiveHTML.firstCapture(#"(?is)<tr\b[^>]*>(.*?)</tr>"#, in: String(parts[2])) {
+                    for field in ArchiveHTML.matches(#"(?i)\bdata-type=[\"']([a-z0-9_]{1,12})[\"']"#, in: firstRow) {
+                        if let column = ArchiveHTML.group(1, of: field, in: firstRow) { columns.insert(column) }
+                    }
+                }
+            default:
+                switch parts[1] {
+                case "#": kind = "position"
+                case "*": kind = "passing"
+                default: kind = "cell/other"
+                }
+            }
+            counts[kind, default: 0] += 1
+        }
+        let records = counts.keys.sorted().map { "\($0)=\(counts[$0, default: 0])" }.joined(separator: ", ")
+        return "bytes=\(message.utf8.count) records=[\(records)] columns=[\(columns.sorted().prefix(24).joined(separator: ","))]"
     }
 }
 

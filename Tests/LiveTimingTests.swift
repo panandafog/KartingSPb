@@ -43,6 +43,144 @@ struct LiveTimingTests {
     }
 
     @Test
+    func apexUpdatesPositionsAndLapProgressFromTimingDeltas() throws {
+        var feed = ApexLiveState()
+        let keepalive = feed.apply("keepalive", receivedAt: arrival)
+        #expect(keepalive == nil)
+        let frame = """
+        init|r
+        title2||Final
+        grid||<table><tr><td data-type="dr">Driver</td><td data-type="lap">Laps</td><td data-type="llp">Last lap</td></tr><tr data-id="a" data-pos="1"><td>One</td><td data-id="a-laps">4</td><td data-id="a-time">28.104</td></tr><tr data-id="b" data-pos="2"><td>Two</td><td>4</td><td>28.310</td></tr></table>
+        """
+        let snapshot = feed.apply(frame, receivedAt: arrival)
+        let initial = try #require(snapshot)
+        #expect(initial.name == "Final")
+        #expect(initial.drivers.map(\.id) == ["a", "b"])
+        #expect(initial.drivers.first?.laps == 4)
+        #expect(initial.phase(at: arrival) == .snapshot)
+        #expect(initial.latestTiming == nil)
+
+        let passing = arrival.addingTimeInterval(30)
+        let delta = "a-laps||5\na-time||27.950\na|#|2\nb|#|1"
+        let update = feed.apply(delta, receivedAt: passing)
+        let updated = try #require(update)
+        let driver = try #require(updated.drivers.first(where: { $0.id == "a" }))
+        #expect(updated.drivers.map(\.id) == ["b", "a"])
+        #expect(driver.laps == 5)
+        #expect(driver.lastLap == 27_950)
+        #expect(driver.lapStartedAt == passing)
+        #expect(updated.lastNewLap == passing)
+        #expect(updated.phase(at: passing) == .running)
+
+        let next = passing.addingTimeInterval(1)
+        let repeatUpdate = feed.apply(delta, receivedAt: next)
+        let repeated = try #require(repeatUpdate)
+        #expect(repeated.lastNewLap == passing)
+        let reset = feed.apply("init|n", receivedAt: next)
+        let finished = try #require(reset)
+        #expect(finished.phase(at: next) == .waiting)
+        #expect(finished.drivers.isEmpty)
+        #expect(finished.lastNewLap == nil)
+    }
+
+    @Test
+    func apexPollingKeepsItsCursorAcrossAnEmptyResponse() throws {
+        var polling = ApexLivePolling()
+        let snapshot = try polling.payload(from: "12@34@init|r")
+        #expect(snapshot == "init|r")
+        let empty = try polling.payload(from: "")
+        #expect(empty == nil)
+        let query = URLComponents(url: polling.nextURL(at: arrival), resolvingAgainstBaseURL: false)?.queryItems
+        #expect(query?.first { $0.name == "init" }?.value == "12")
+        #expect(query?.first { $0.name == "index" }?.value == "34")
+    }
+
+    @Test
+    func primoDriverDetailsKeepLapsSectorsAndPitsScopedToTheSelectedDriver() throws {
+        let reference = try #require(PrimoLiveDriverReference(raceID: "race", driverID: "r12"))
+        #expect(reference.driverID == "12")
+        #expect(PrimoLiveDriverReference(raceID: "race", driverID: "r12#") == nil)
+        #expect(PrimoLiveDriverReference(raceID: nil, driverID: "r12") == nil)
+        let laps = """
+        D121.L9#1|2|3|4
+        D12.L3#9072G|0|9581|28066P
+        D12.L2#0|0|0|30000
+        D12.L1#0|0|0|0
+        """
+        let info = """
+        D12.P1#1|2|0|0|9530|0|0|0|0
+        D12.INF#<info id="12" center="51" member="9801"><driver member="700"></driver></info>
+        """
+        let details = PrimoLiveDetailsClient.parse(laps: laps, info: info, driverID: reference.driverID)
+        #expect(details.laps.map(\.id) == [2, 3])
+        #expect(details.laps.last?.time == 28_066)
+        #expect(details.laps.last?.sectors == [9_072, nil, 9_581])
+        #expect(details.pits.first?.lap == 2)
+        #expect(details.pits.first?.duration == 9_530)
+        #expect(details.memberID == "9801")
+        let differentCenter = info.replacingOccurrences(of: #"center="51""#, with: #"center="52""#)
+        #expect(PrimoLiveDetailsClient.parse(laps: laps, info: differentCenter, driverID: reference.driverID).memberID == nil)
+        let missingInfo = PrimoLiveDetailsClient.parse(laps: laps, info: nil, driverID: reference.driverID)
+        #expect(missingInfo.laps.count == 2)
+        #expect(!missingInfo.infoAvailable)
+    }
+
+    @Test
+    func primoDriverDetailsRequestAnExpandedLapWindowForOneDriver() async throws {
+        let transport = PrimoDetailTransport()
+        let reference = try #require(PrimoLiveDriverReference(raceID: "race", driverID: "r12"))
+        let details = try await PrimoLiveDetailsClient(http: transport).details(for: reference, lapLimit: 60)
+        let commands = await transport.commands
+        #expect(commands == ["D#-60#D12.L", "D#-999#D12.P#1#D12.INF"])
+        #expect(details.laps.first?.time == 28_066)
+    }
+
+    private actor PrimoDetailTransport: HTTPTransport {
+        var commands: Set<String> = []
+
+        func data(for request: URLRequest, retry: Bool) async throws -> Data {
+            #expect(request.url?.path == "/live-timing/commonv2/functions/request.php")
+            #expect(request.httpMethod == "POST")
+            let body = try #require(request.httpBody)
+            let form = String(decoding: body, as: UTF8.self)
+            let fields = URLComponents(string: "https://example.invalid/?\(form)")?.queryItems
+            #expect(fields?.first { $0.name == "port" }?.value == "8300")
+            let command = try #require(fields?.first { $0.name == "request" }?.value)
+            commands.insert(command)
+            return Data(command.hasSuffix(".L") ? "D12.L1#0|0|0|28066".utf8 : "".utf8)
+        }
+    }
+
+    @Test
+    func primoLiveClockUsesPacketTimeAndResetsBetweenSessions() throws {
+        var feed = ApexLiveState()
+        let snapshot = feed.apply("init|r\ndyn2|countdown_text|17000_left", receivedAt: arrival)
+        let initial = try #require(snapshot)
+        #expect(initial.progress(at: arrival.addingTimeInterval(4)) == .remainingTime(seconds: 13))
+        #expect(initial.progress(at: arrival.addingTimeInterval(20)) == .remainingTime(seconds: 0))
+        let quiet = feed.apply("dyn2|text|Done", receivedAt: arrival.addingTimeInterval(21))
+        #expect(quiet?.progress == nil)
+        let restarted = feed.apply("init|r\ndyn1|count|8000", receivedAt: arrival)
+        #expect(restarted?.id != initial.id)
+        #expect(restarted?.progress(at: arrival.addingTimeInterval(4)) == .elapsed(seconds: 12))
+    }
+
+    @Test
+    func primoDebugShapeContainsSchemaAndNoMessageValues() {
+        let shape = ApexLiveState.diagnosticShape("""
+        init|r
+        title2||Private race title
+        grid||<tr><td data-type="dr">Name</td><td data-type="lap">Laps</td></tr><tr data-id="r123"><td>Private driver name</td></tr>
+        r123|*|28066
+        """)
+        #expect(shape.contains("columns=[dr,lap]"))
+        #expect(shape.contains("passing=1"))
+        #expect(!shape.contains("Private"))
+        #expect(!shape.contains("r123"))
+        #expect(!shape.contains("<tr"))
+    }
+
+    @Test
     func timingSnapshotKeepsTheOriginalPassingTimeInsteadOfPacketTime() throws {
         let earlier = arrival.addingTimeInterval(-3600)
         let oldTime = Int(earlier.timeIntervalSince1970 * 1000)

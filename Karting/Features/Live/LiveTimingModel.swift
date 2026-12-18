@@ -22,6 +22,7 @@ final class LiveTimingModel {
     private(set) var initialLapStarts: [String: Date] = [:]
     private(set) var typicalLapDuration: TimeInterval?
     private var archiveStart: (heatID: String, date: Date)?
+    private var diagnostics: [(date: Date, message: String)] = []
 
     var startedAt: Date? {
         race?.startedAt ?? (archiveStart?.heatID == race?.id ? archiveStart?.date : nil)
@@ -32,6 +33,7 @@ final class LiveTimingModel {
         if self.scope != scope {
             self.scope = scope
             origin = nil
+            diagnostics = []
             resetRace()
         }
         connection = .connecting
@@ -77,6 +79,8 @@ final class LiveTimingModel {
     private func apply(_ event: LiveTimingEvent, scope: Scope) {
         guard !Task.isCancelled, self.scope == scope else { return }
         switch event {
+        case .diagnostic(let message):
+            recordDiagnostic(message)
         case .connected(let origin):
             if self.origin != origin { resetRace() }
             initialLapStarts = [:]
@@ -90,6 +94,30 @@ final class LiveTimingModel {
                 race = snapshot
             }
         }
+    }
+
+    func recordDiagnostic(_ message: String, at date: Date = .now) {
+        diagnostics.append((date, message))
+        if diagnostics.count > 40 { diagnostics.removeFirst() }
+    }
+
+    func debugReport(for scope: Scope, at date: Date = .now) -> String {
+        let current = self.scope == scope
+        let board = current ? race : nil
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
+        let phase = board.map { String(describing: $0.phase(at: date)) } ?? "none"
+        let lapCounts = board?.drivers.prefix(20).map { $0.laps.map(String.init) ?? "-" }.joined(separator: ",") ?? "-"
+        let lastPacket = (current ? lastPacketAt : nil)?.formatted(.iso8601) ?? "none"
+        let header = [
+            "Live Timing · \(version) (\(build)) · \(date.formatted(.iso8601))",
+            "Track: \(scope.track.rawValue) · API: \(scope.api.rawValue)",
+            "Connection: \(current ? String(describing: connection) : "connecting") · source: \(current ? String(describing: origin) : "none")",
+            "Phase: \(phase) · drivers: \(board?.drivers.count ?? 0) · lap counts in board order: \(lapCounts)",
+            "Last timing packet: \(lastPacket)"
+        ]
+        let events = current ? diagnostics.map { "\($0.date.formatted(.iso8601)) \($0.message)" } : []
+        return (header + events).joined(separator: "\n")
     }
 
     private func resetRace() {

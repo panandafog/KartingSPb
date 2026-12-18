@@ -45,6 +45,7 @@ struct PrimoBestTimesClient {
             let name: String
             let time: String
             let kart: String?
+            let linkedMemberID: String?
         }
 
         let rows: [Row]
@@ -168,28 +169,62 @@ struct PrimoBestTimesClient {
 
     func request(_ url: URL, cookies: PrimoCookies, form: [String: String]? = nil,
                          referer: URL? = nil) async throws -> (text: String, cookies: PrimoCookies) {
+        guard let host = url.host, Self.isCabinetURL(url) || Self.isMobileURL(url) else { throw PrimoAccountError.format }
+        let mobile = Self.isMobileURL(url)
+        let loginPath = mobile ? "/gokarts/app/login.php" : Self.loginURL.path
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: form == nil ? 15 : 30)
         request.setValue(cookies.header(for: url), forHTTPHeaderField: "Cookie")
         request.setValue("en", forHTTPHeaderField: "Accept-Language")
+        if mobile && url.path.hasPrefix("/gokarts/functions/") {
+            request.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")
+        }
         if let form {
             request.httpMethod = "POST"
             request.httpBody = Self.formBody(form)
             request.setValue("application/x-www-form-urlencoded; charset=UTF-8", forHTTPHeaderField: "Content-Type")
             request.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")
-            request.setValue(Self.origin, forHTTPHeaderField: "Origin")
+            request.setValue("https://" + host, forHTTPHeaderField: "Origin")
             request.setValue(referer?.absoluteString, forHTTPHeaderField: "Referer")
         }
+        let (data, response) = try await http.response(for: request)
+        let redirect = response.value(forHTTPHeaderField: "Location").flatMap { URL(string: $0, relativeTo: url) }
+        if response.statusCode == 401 || ((300..<400).contains(response.statusCode) && redirect?.path == loginPath) {
+            throw PrimoAccountError.expired
+        }
+        guard (200..<300).contains(response.statusCode) else { throw HTTPResponseError(status: response.statusCode) }
+        guard let text = String(data: data, encoding: .utf8) else { throw PrimoAccountError.format }
+        if url.path != loginPath, text.contains("class=\"login_form ax-form\"") { throw PrimoAccountError.expired }
+        var updated = cookies
+        updated.accept(response: response, from: url)
+        return (text, updated)
+    }
+
+    func portrait(at url: URL, cookies: PrimoCookies) async throws -> (Data, PrimoCookies) {
+        guard Self.isCabinetURL(url) else { throw PrimoAccountError.format }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+        request.setValue(cookies.header(for: url), forHTTPHeaderField: "Cookie")
+        request.setValue("image/*", forHTTPHeaderField: "Accept")
         let (data, response) = try await http.response(for: request)
         let redirect = response.value(forHTTPHeaderField: "Location").flatMap { URL(string: $0, relativeTo: url) }
         if response.statusCode == 401 || ((300..<400).contains(response.statusCode) && redirect?.path == Self.loginURL.path) {
             throw PrimoAccountError.expired
         }
-        guard (200..<300).contains(response.statusCode) else { throw HTTPResponseError(status: response.statusCode) }
-        guard let text = String(data: data, encoding: .utf8) else { throw PrimoAccountError.format }
-        if url != Self.loginURL, text.contains("class=\"login_form ax-form\"") { throw PrimoAccountError.expired }
+        guard response.statusCode == 200, response.mimeType?.hasPrefix("image/") == true, (1...5_000_000).contains(data.count) else {
+            throw PrimoAccountError.format
+        }
         var updated = cookies
         updated.accept(response: response, from: url)
-        return (text, updated)
+        return (data, updated)
+    }
+
+    static func isCabinetURL(_ url: URL) -> Bool {
+        url.scheme == "https" && url.host == cabinet.host && (url.port == nil || url.port == 443)
+            && url.user == nil && url.password == nil && url.path.hasPrefix("/gokarts/")
+    }
+
+    static func isMobileURL(_ url: URL) -> Bool {
+        url.scheme == "https" && url.host == "app.primokarting.ru" && (url.port == nil || url.port == 443)
+            && url.user == nil && url.password == nil && url.path.hasPrefix("/gokarts/")
     }
 
     static func formBody(_ fields: [String: String]) -> Data {
@@ -265,13 +300,14 @@ extension PrimoBestTimesClient {
         guard let response = try? JSONDecoder().decode(Response.self, from: data),
               let table = ArchiveHTML.firstCapture(#"(?is)<table\b([^>]*\bclass="ranking_table"[^>]*)>"#, in: response.html),
               let total = attribute("data-result_number", in: table).flatMap(Int.init), total >= 0 else { throw PrimoAccountError.format }
-        let rows = ArchiveHTML.matches(#"(?is)<tr\b[^>]*>(.*?)</tr>"#, in: response.html).compactMap { match -> Page.Row? in
-            guard let html = ArchiveHTML.group(1, of: match, in: response.html),
+        let rows = ArchiveHTML.matches(#"(?is)<tr\b([^>]*)>(.*?)</tr>"#, in: response.html).compactMap { match -> Page.Row? in
+            guard let tag = ArchiveHTML.group(1, of: match, in: response.html),
+                  let html = ArchiveHTML.group(2, of: match, in: response.html),
                   let rank = cell("rank", in: html).map(ArchiveHTML.plainText).flatMap(Int.init), rank > 0,
                   let name = cell("pseudo", in: html).map(ArchiveHTML.plainText), !name.isEmpty,
                   let time = cell("value", in: html).map(ArchiveHTML.plainText), !time.isEmpty else { return nil }
             let kart = cell("kart", in: html).map(ArchiveHTML.plainText).flatMap { $0.isEmpty ? nil : $0 }
-            return Page.Row(rank: rank, name: name, time: time, kart: kart)
+            return Page.Row(rank: rank, name: name, time: time, kart: kart, linkedMemberID: linkedMemberID(in: tag))
         }
         guard total == 0 || !rows.isEmpty else { throw PrimoAccountError.format }
         let last = attribute("data-last_rank", in: table).flatMap(Int.init) ?? rows.last?.rank ?? 0
@@ -308,7 +344,7 @@ struct PrimoCookies: Codable, Equatable {
     var isEmpty: Bool { !entries.contains(where: \.isValid) }
 
     var webCookies: [HTTPCookie] {
-        entries.filter(\.isValid).compactMap { entry in
+        entries.filter { $0.isValid && ($0.domain == "apex-timing.com" || $0.domain == "www.apex-timing.com") }.compactMap { entry in
             var properties: [HTTPCookiePropertyKey: Any] = [
                 .name: entry.name, .value: entry.value, .path: entry.path, .secure: "TRUE",
                 .domain: entry.domain == "apex-timing.com" ? ".apex-timing.com" : entry.domain
@@ -320,22 +356,22 @@ struct PrimoCookies: Codable, Equatable {
     }
 
     func header(for url: URL) -> String? {
-        guard Self.isApex(url) else { return nil }
-        let value = entries.filter { $0.isValid && $0.matchesPath(url.path) }
+        guard let domains = Self.allowedDomains(for: url) else { return nil }
+        let value = entries.filter { domains.contains($0.domain) && $0.isValid && $0.matchesPath(url.path) }
             .sorted { $0.path.count > $1.path.count }
             .map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
         return value.isEmpty ? nil : value
     }
 
     mutating func accept(response: HTTPURLResponse, from url: URL) {
-        guard Self.isApex(url) else { return }
+        guard let domains = Self.allowedDomains(for: url) else { return }
         let fields = response.allHeaderFields.reduce(into: [String: String]()) { fields, header in
             if let key = header.key as? String, let value = header.value as? String { fields[key] = value }
         }
         entries.removeAll { !$0.isValid }
         for cookie in HTTPCookie.cookies(withResponseHeaderFields: fields, for: url) {
             let domain = cookie.domain.trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased()
-            guard domain == "apex-timing.com" || domain == "www.apex-timing.com" else { continue }
+            guard domains.contains(domain) else { continue }
             let entry = Entry(name: cookie.name, value: cookie.value, domain: domain, path: cookie.path,
                               expires: cookie.expiresDate, httpOnly: cookie.isHTTPOnly)
             entries.removeAll { $0.sameKey(as: entry) }
@@ -343,7 +379,9 @@ struct PrimoCookies: Codable, Equatable {
         }
     }
 
-    private static func isApex(_ url: URL) -> Bool {
-        url.scheme == "https" && url.host == "www.apex-timing.com" && (url.port == nil || url.port == 443)
+    private static func allowedDomains(for url: URL) -> Set<String>? {
+        if PrimoBestTimesClient.isCabinetURL(url) { return ["apex-timing.com", "www.apex-timing.com"] }
+        if PrimoBestTimesClient.isMobileURL(url) { return ["primokarting.ru", "app.primokarting.ru"] }
+        return nil
     }
 }

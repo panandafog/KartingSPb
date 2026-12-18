@@ -130,7 +130,7 @@ struct DriverResultsView: View {
     }
 }
 
-private struct LapResultRow: View {
+struct LapResultRow: View {
     let lap: LapResult
     let best: Bool
 

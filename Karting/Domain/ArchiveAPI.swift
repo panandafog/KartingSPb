@@ -20,7 +20,7 @@ enum ArchiveAPI: String, CaseIterable, Identifiable, Sendable {
 
 enum DataSource: Hashable, Sendable {
     case kartChronoArchive, kartChronoLive, publicArchive, publicLive
-    case apexLive, apexRecords, apexMemberProfile, kartCenterArchive
+    case apexLive, apexRecords, apexMemberProfile, primoMobile, kartCenterArchive
     case activityBoxProfile, activityBoxPhoto, activityBoxHistory, activityBoxProtocol, activityBoxRanking
     case activityBoxLive, activityBoxSaved, activityBoxCatalogue, onDevice
 
@@ -46,6 +46,7 @@ enum DataSource: Hashable, Sendable {
         case .apexLive: String(localized: "Табло Apex Timing")
         case .apexRecords: String(localized: "Рекорды Apex Timing")
         case .apexMemberProfile: String(localized: "Apex Timing · профиль и личные заезды")
+        case .primoMobile: "app.primokarting.ru"
         case .kartCenterArchive: String(localized: "Архив Kart-Center")
         case .onDevice: String(localized: "На этом устройстве")
         }

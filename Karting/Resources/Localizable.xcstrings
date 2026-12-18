@@ -1,6 +1,182 @@
 {
   "sourceLanguage" : "ru",
   "strings" : {
+    "Этот заезд больше не отображается на табло." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This session is no longer on the live board."
+          }
+        }
+      }
+    },
+    "Кругов пока нет" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No laps yet"
+          }
+        }
+      }
+    },
+    "Пит-стопы" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pit stops"
+          }
+        }
+      }
+    },
+    "Загрузка данных пилота…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading driver data…"
+          }
+        }
+      }
+    },
+    "Не удалось загрузить данные пилота." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't load driver data."
+          }
+        }
+      }
+    },
+    "Мой прогресс" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "My progress"
+          }
+        }
+      }
+    },
+    "Категория картов" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kart category"
+          }
+        }
+      }
+    },
+    "Нет данных о прогрессе" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No progress data"
+          }
+        }
+      }
+    },
+    "Загрузка прогресса…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading progress…"
+          }
+        }
+      }
+    },
+    "Последние 30 заездов" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last 30 sessions"
+          }
+        }
+      }
+    },
+    "Категория %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Category %@"
+          }
+        }
+      }
+    },
+    "Трасса %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Track %@"
+          }
+        }
+      }
+    },
+    "Карта участника" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Membership card"
+          }
+        }
+      }
+    },
+    "Фото профиля" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profile photo"
+          }
+        }
+      }
+    },
+    "Повторить загрузку карты" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reload membership card"
+          }
+        }
+      }
+    },
+    "QR-код карты участника" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Membership card QR code"
+          }
+        }
+      }
+    },
     "Apex Timing · профиль и личные заезды" : {
       "extractionState" : "manual",
       "localizations" : {

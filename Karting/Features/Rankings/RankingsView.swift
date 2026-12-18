@@ -260,16 +260,14 @@ private struct PrimoBestTimesResults: View {
                 Text("Пилот с таким ником не найден").foregroundStyle(.secondary)
             }
             ForEach(rows) { row in
-                LabeledContent {
-                    Text(verbatim: row.time)
-                        .monospacedDigit()
-                } label: {
-                    VStack(alignment: .leading) {
-                        Text(verbatim: "\(row.rank). \(row.name)")
-                        if let kart = row.kart {
-                            Text(verbatim: kart).font(.caption).foregroundStyle(.secondary)
-                        }
+                if let memberID = row.linkedMemberID {
+                    NavigationLink {
+                        PrimoPublishedPilotView(memberID: memberID, name: row.name)
+                    } label: {
+                        rankingRow(row)
                     }
+                } else {
+                    rankingRow(row)
                 }
             }
             if let error {
@@ -285,6 +283,19 @@ private struct PrimoBestTimesResults: View {
             }
         } header: {
             Text("Лучшие круги")
+        }
+    }
+
+    private func rankingRow(_ row: PrimoBestTimesClient.Page.Row) -> some View {
+        LabeledContent {
+            Text(verbatim: row.time).monospacedDigit()
+        } label: {
+            VStack(alignment: .leading) {
+                Text(verbatim: "\(row.rank). \(row.name)")
+                if let kart = row.kart {
+                    Text(verbatim: kart).font(.caption).foregroundStyle(.secondary)
+                }
+            }
         }
     }
 
