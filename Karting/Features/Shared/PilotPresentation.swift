@@ -16,9 +16,18 @@ struct PilotPresentation {
         let explicit = personID.map { ActivityBoxFavoritePilot(track: track, id: $0, name: name) }
         let account = matchingPersonalResult ? library.account(on: track) : nil
         let raceMatches = [name, nickname].compactMap { $0 }.compactMap { racePortraits?.pilot(name: $0, kart: kart, bestLap: bestLap) }
-        let ranked = Set(raceMatches.map(\.id)).count == 1 ? raceMatches.first : nil
+        let linked = archive.flatMap { library.activityBoxPilot(for: $0.reference) }
+        let ranked = raceMatches.first.flatMap { candidate -> ActivityBoxFavoritePilot? in
+            guard racePortraits?.track == track, raceMatches.allSatisfy({ $0.id == candidate.id }),
+                  linked == nil || linked?.id == candidate.id else { return nil }
+            if let archive {
+                guard library.allowsAutoLink(candidate) else { return nil }
+                if let existing = library.archivePilot(for: candidate), existing.reference != archive.reference { return nil }
+            }
+            return candidate
+        }
         let matched = explicit ?? confirmed ?? account ?? ranked
-        let activityBox = matched ?? archive.flatMap { library.activityBoxPilot(for: $0.reference) }
+        let activityBox = matched ?? linked
         let isMe = matched.map(library.isMe) ?? (archive.map { library.isMe($0.reference) } ?? matchingPersonalResult)
         return Self(name: name, track: track, identity: PilotIdentity(archive: archive, activityBox: activityBox),
                     preferredSource: matched == nil ? nil : .activityBox, isMe: isMe)
@@ -129,6 +138,7 @@ struct PilotCardDetails {
 }
 
 struct PersonalPilotPresentation {
+    let editableProfile: ActivityBoxProfile?
     let name: String
     let alias: String?
     let memberSince: Date?
@@ -140,6 +150,7 @@ struct PersonalPilotPresentation {
 
     init(account: ActivityBoxAccount, on track: RaceTrack) {
         let profile = account.profile
+        editableProfile = profile.allowEdit == true ? profile : nil
         name = profile.displayName
         alias = profile.alias.flatMap { $0.isEmpty || $0 == profile.displayName ? nil : $0 }
         memberSince = profile.memberSinceDate

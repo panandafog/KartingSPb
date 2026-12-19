@@ -478,6 +478,44 @@ struct ActivityBoxLiveTimingTests {
     }
 
     @Test
+    func memberComparisonUsesIndependentRecordsAndRedactsIDs() throws {
+        let start = try #require(ActivityBoxDate.parse("2026-12-02T18:17:00+03:00"))
+        let frame = """
+        {"S":4,"T":\(Int(start.timeIntervalSince1970)),"D":[
+          {"D":1,"P":1,"N":"Alex","K":"17","B":32100,"M":"112233"},
+          {"D":2,"P":2,"N":"Ben","K":"18","B":32200,"M":445566},
+          {"D":3,"P":3,"N":"Cal","K":"19","B":32300,"M":778899},
+          {"D":4,"P":4,"N":"Dan","K":"20","B":32400,"M":778899}]}
+        """
+        let race = try #require(ActivityBoxLiveSnapshot.decode(Data(frame.utf8))).race(at: start.addingTimeInterval(600))
+        let rows = try JSONDecoder().decode([ActivityBoxPilotRanking].self, from: Data("""
+        [
+          {"position":1,"participant":"Alex","personId":"112233","kart":"17","date":"2026-12-02T18:17:00+03:00","score":"32.100"},
+          {"position":2,"participant":"Ben","personId":"999999","kart":"18","date":"2026-12-02T18:17:00+03:00","score":"32.200"},
+          {"position":3,"participant":"Cal","personId":"778899","kart":"19","date":"2026-12-02T18:17:00+03:00","score":"32.300"}
+        ]
+        """.utf8))
+        let window = ActivityBoxRacePortraits.window(around: start)
+        let report = race.memberComparison(track: .revo, records: rows, windows: [window])
+        #expect(report == "M values=4 duplicate groups=1 ranking rows=3 comparable=2 equal=1 different=1")
+        #expect(race.drivers.allSatisfy { $0.activityBoxPersonID == nil })
+        #expect(race.memberComparison(track: .revo, records: [], windows: [window]).contains("comparable=0"))
+    }
+
+    @Test
+    func webMemberIDsAreDiagnosticOnly() throws {
+        let frame = """
+        {"S":1,"D":[{"D":1,"P":1,"M":12345678901234567},{"D":2,"P":2,"M":"112233","personId":112233},{"D":3,"P":3,"M":0}]}
+        """
+        let snapshot = try #require(ActivityBoxLiveSnapshot.decode(Data(frame.utf8)))
+        let report = try #require(snapshot.identityDiagnostic(owner: "12345678901234567"))
+        #expect(report.contains("M=2 distinct=2"))
+        #expect(report.contains("matches=1 ownerMatches=1"))
+        #expect(!report.contains("112233") && !report.contains("12345678901234567"))
+        #expect(snapshot.race(at: .now).drivers.compactMap(\.activityBoxPersonID) == ["112233"])
+    }
+
+    @Test
     func directSnapshotDecodesRaceAndTimingAndWaitsForANewLap() throws {
         let first = Data("""
         {"S":1,"N":"[HEAT] 42","T":1796400000,"CS":1,"C":336754,"L":50,"E":2,
@@ -717,5 +755,45 @@ struct ActivityBoxLiveArchiveTests {
 
     private func snapshot(_ json: String, at now: Date) throws -> LiveRace {
         try #require(ActivityBoxLiveSnapshot.decode(Data(json.utf8))).race(at: now)
+    }
+}
+
+struct DriverDisplayTests {
+    @Test func consecutiveLapsAndMissingPackets() {
+        let now = Date.now
+        var state = DriverDisplayLaps()
+        var row = LiveDriver(id: "1", laps: 3, lastLap: 32_500, bestLap: 32_400)
+        state.update(row, at: now)
+        #expect(state.delta == nil)
+        row.laps = 4
+        row.lastLap = 32_200
+        row.bestLap = 32_200
+        state.update(row, at: now)
+        #expect(state.delta == -300)
+        #expect(state.record)
+        state.update(row, at: now.addingTimeInterval(2))
+        #expect(state.passing == now)
+        row.laps = 5
+        state.update(row, at: now)
+        #expect(state.delta == 0)
+        #expect(!state.record)
+        row.laps = 7
+        row.lastLap = 34_000
+        state.update(row, at: now)
+        #expect(state.delta == nil)
+        #expect(state.passing == nil)
+        state.update(nil, at: now)
+        #expect(state.last == nil)
+    }
+
+    @Test func bindsToOneDriverAndRace() {
+        let driver = LiveDriver(id: "kart:9:1", kart: "9")
+        let race = LiveRace(id: "first", name: "Heat", drivers: [driver])
+        let target = DriverDisplayTarget(driver: driver, race: race, origin: .activityBox)
+        let moved = LiveDriver(id: "kart:9:2", kart: "9")
+        #expect(target.resolve(LiveRace(id: "first", name: "Heat", drivers: [moved]), origin: .activityBox) == moved)
+        #expect(target.resolve(LiveRace(id: "first", name: "Heat", drivers: [moved, driver]), origin: .activityBox) == nil)
+        #expect(target.resolve(LiveRace(id: "next", name: "Heat", drivers: [driver]), origin: .activityBox) == nil)
+        #expect(target.resolve(race, origin: .standard) == nil)
     }
 }

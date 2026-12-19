@@ -147,3 +147,17 @@ enum ActivityBoxAccountError: LocalizedError {
         }
     }
 }
+
+extension ActivityBoxSession {
+    func profileRequest(_ change: ActivityBoxProfileChange) throws -> URLRequest {
+        switch change {
+        case .fields(let fields):
+            return try request("person.setProfile", method: "POST", body: JSONEncoder().encode(fields.trimmed))
+        case .photo(let jpeg):
+            guard jpeg.starts(with: [0xff, 0xd8, 0xff]) else { throw ActivityBoxAccountError.unavailable }
+            var upload = try request("person.setPicture", method: "POST", body: jpeg, accept: "*/*", timeout: 45)
+            upload.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+            return upload
+        }
+    }
+}

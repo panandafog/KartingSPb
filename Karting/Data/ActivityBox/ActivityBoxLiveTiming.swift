@@ -70,6 +70,8 @@ struct ActivityBoxLiveTimingSource: LiveTimingSource {
         _ socket: any WebSocketConnection, first: ActivityBoxLiveSnapshot, on track: RaceTrack,
         onEvent: @Sendable (LiveTimingEvent) async throws -> Void
     ) async throws {
+        let owner = try? await accounts.cachedAccount(on: track)?.profile.personId
+        var lastDiagnostic: String?
         var next = first
         var previousSnapshot: ActivityBoxLiveSnapshot?
         var previous: LiveRace?
@@ -84,6 +86,9 @@ struct ActivityBoxLiveTimingSource: LiveTimingSource {
                 race.startReceivedAt = previous?.startReceivedAt
             }
             try await onEvent(.update(receivedAt: receivedAt, race: race == previous ? nil : race))
+            let diagnostic = next.identityDiagnostic(owner: owner)
+            if let diagnostic, diagnostic != lastDiagnostic { try await onEvent(.diagnostic(diagnostic)) }
+            lastDiagnostic = diagnostic
             previousSnapshot = next
             previous = race
             next = try await receive(from: socket)
@@ -286,7 +291,18 @@ struct ActivityBoxLiveSnapshot: Decodable, Sendable {
         case remainingLaps = "L", endCondition = "E", drivers = "D"
     }
 
+    // M is webMemberId in the Android client. Its relationship to personId is unverified.
+    func identityDiagnostic(owner: String?) -> String? {
+        guard let drivers, !drivers.isEmpty else { return nil }
+        let members = drivers.compactMap { $0.webMemberID?.value }
+        let same = drivers.filter { $0.personId?.value != nil && $0.personId?.value == $0.webMemberID?.value }
+        let ownerMatches = owner.map { id in String(members.filter { $0 == id }.count) } ?? "?"
+        return "Activity Box rows=\(drivers.count) M=\(members.count) distinct=\(Set(members).count) "
+            + "personId=\(drivers.compactMap { $0.personId?.value }.count) M=personId matches=\(same.count) ownerMatches=\(ownerMatches)"
+    }
+
     private struct Driver: Decodable {
+        let webMemberID: ActivityBoxPilotIdentity.PersonID?
         let id: Int?
         let personId: ActivityBoxPilotIdentity.PersonID?
         let name: String?
@@ -302,7 +318,8 @@ struct ActivityBoxLiveSnapshot: Decodable, Sendable {
             let key = positive(id).map(String.init) ?? "kart:\(kart ?? ""):\(index)"
             return LiveDriver(id: key, position: positive(position), name: name, kart: kart,
                        laps: laps.flatMap { $0 >= 0 ? $0 : nil }, lastLap: positive(lastLap), bestLap: positive(bestLap),
-                       leaderGap: leaderGap, averageLap: positive(averageLap), activityBoxPersonID: personId?.value)
+                       leaderGap: leaderGap, averageLap: positive(averageLap), activityBoxPersonID: personId?.value,
+                       diagnosticWebMemberID: webMemberID?.value)
         }
 
         private var leaderGap: LiveGap? {
@@ -320,7 +337,7 @@ struct ActivityBoxLiveSnapshot: Decodable, Sendable {
 
         private enum CodingKeys: String, CodingKey {
             case id = "D", name = "N", kart = "K", position = "P", laps = "L"
-            case lastLap = "T", bestLap = "B", averageLap = "A", gap = "G", personId
+            case lastLap = "T", bestLap = "B", averageLap = "A", gap = "G", personId, webMemberID = "M"
         }
     }
 }

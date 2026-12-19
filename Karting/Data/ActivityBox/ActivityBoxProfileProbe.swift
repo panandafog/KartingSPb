@@ -245,14 +245,15 @@ extension ActivityBoxProfileProbe {
 
     private static func rankingSweep(resource: String, groups: [String?], window: ClosedRange<Date>,
                                      read: @escaping Read) async -> [Response] {
-        let base = [URLQueryItem(name: "rscId", value: resource), URLQueryItem(name: "sorting", value: "0")]
+        let base = [URLQueryItem(name: "rscId", value: resource)]
             + ActivityBoxAccountClient.rankingDateParameters(window)
         return await withTaskGroup(of: (Int, Response).self) { tasks in
-            let targets = Array(groups.enumerated())
+            let targets = Array((groups + groups).enumerated())
             var pending = targets.dropFirst(4).makeIterator()
             let request: @Sendable ((offset: Int, element: String?)) async -> (Int, Response) = { entry in
                 let (index, group) = entry
-                let query = base + (group.map { [URLQueryItem(name: "scgId", value: $0)] } ?? [])
+                let order = URLQueryItem(name: "sorting", value: index < groups.count ? "0" : "1")
+                let query = base + [order] + (group.map { [URLQueryItem(name: "scgId", value: $0)] } ?? [])
                 return (index, await response("ranking.recordsV2", query: query, read: read))
             }
             for entry in targets.prefix(4) {

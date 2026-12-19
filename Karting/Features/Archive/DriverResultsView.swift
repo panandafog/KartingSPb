@@ -4,7 +4,9 @@ struct DriverResultsView: View {
     let result: DriverResult
     let pits: [PitVisitResult]
     let source: DataSource
-    let pilot: PilotPresentation
+    let resolvePilot: @MainActor () -> PilotPresentation
+    let completeLookup: @MainActor () async -> Void
+    private var pilot: PilotPresentation { resolvePilot() }
     let allowsSearch: Bool
     let raceStart: Date?
     let activityBoxRace: ActivityBoxRaceSummary?
@@ -15,19 +17,24 @@ struct DriverResultsView: View {
     @Environment(PilotLibrary.self) private var library
     @State private var archiveMatch: (lookup: ArchiveRacePilotLookup, pilot: Pilot)?
 
-    private var archiveLookup: ArchiveRacePilotLookup? {
+    private var raceLookup: ArchiveRacePilotLookup? {
         guard allowsSearch || api == .activityBox || source == .kartChronoArchive, let raceStart,
               let finish = PilotRaceMatch.Finish(result) else { return nil }
+        return ArchiveRacePilotLookup(track: pilot.track, startedAt: raceStart, finish: finish)
+    }
+
+    private var archiveLookup: ArchiveRacePilotLookup? {
+        guard let raceLookup else { return nil }
         if let archive = pilot.identity.archive {
             guard library.hasActivityBoxSession(on: pilot.track), library.activityBoxPilot(for: archive.reference) == nil else { return nil }
         } else if let activityBox = pilot.identity.activityBox, library.archivePilot(for: activityBox) != nil {
             return nil
         }
-        return ArchiveRacePilotLookup(track: pilot.track, startedAt: raceStart, finish: finish)
+        return raceLookup
     }
 
     private var matchedArchivePilot: Pilot? {
-        guard let archiveMatch, archiveMatch.lookup == archiveLookup else { return nil }
+        guard let archiveMatch, archiveMatch.lookup == raceLookup else { return nil }
         return archiveMatch.pilot
     }
 
@@ -116,6 +123,10 @@ struct DriverResultsView: View {
         .modifier(DebugOptionsToolbar(report: debugReport))
         .task(id: archiveLookup) { [lookup = archiveLookup] in
             guard let lookup else { return }
+            if pilot.identity.activityBox == nil {
+                await completeLookup()
+                guard !Task.isCancelled, archiveLookup == lookup else { return }
+            }
             let archived = if let known = pilot.identity.archive { known } else { try? await lookup.pilot(in: services.archive) }
             guard let match = archived, !Task.isCancelled else { return }
             archiveMatch = (lookup, match)

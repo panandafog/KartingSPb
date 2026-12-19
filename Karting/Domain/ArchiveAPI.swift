@@ -22,7 +22,7 @@ enum DataSource: Hashable, Sendable {
     case kartChronoArchive, kartChronoLive, publicArchive, publicLive
     case apexLive, apexRecords, apexMemberProfile, primoMobile, kartCenterArchive
     case activityBoxProfile, activityBoxPhoto, activityBoxHistory, activityBoxProtocol, activityBoxRanking
-    case activityBoxLive, activityBoxSaved, activityBoxCatalogue, onDevice
+    case activityBoxClub, activityBoxLive, activityBoxSaved, activityBoxCatalogue, onDevice
 
     private static let publicSite = URL(string: "https://timing.batyrshin.name")!
     private static let kartChronoSite = URL(string: "https://rodeodrive.kartchrono.com")!
@@ -35,6 +35,7 @@ enum DataSource: Hashable, Sendable {
         case .kartChronoLive: String(localized: "Табло Kart Chrono · \(Self.kartChronoSocket.host ?? "")")
         case .publicArchive: String(localized: "Публичный архив · \(Self.publicSite.host ?? "")")
         case .publicLive: String(localized: "Публичное табло · \(Self.publicSite.host ?? "")")
+        case .activityBoxClub: String(localized: "Activity Box API · клуб")
         case .activityBoxProfile: String(localized: "Activity Box API · профиль")
         case .activityBoxPhoto: String(localized: "Activity Box API · фото")
         case .activityBoxHistory: String(localized: "Activity Box API · личная история")

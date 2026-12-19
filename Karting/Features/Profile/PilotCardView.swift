@@ -144,11 +144,14 @@ struct ActivityBoxPortrait: View {
     private struct Request: Equatable {
         let track: RaceTrack
         let personID: String
+        let version: UUID?
     }
 
     var body: some View {
         let request = pilot.flatMap { pilot in
-            library.hasActivityBoxSession(on: pilot.track) ? Request(track: pilot.track, personID: pilot.id) : nil
+            guard library.hasActivityBoxSession(on: pilot.track) else { return nil as Request? }
+            let version = library.isMe(pilot) ? library.portraitVersions[pilot.track] : nil
+            return Request(track: pilot.track, personID: pilot.id, version: version)
         }
         VStack(alignment: .leading, spacing: 4) {
             if let (loaded, image) = portrait, loaded == request {

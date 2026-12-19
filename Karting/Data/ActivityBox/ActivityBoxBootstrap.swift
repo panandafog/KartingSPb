@@ -75,7 +75,10 @@ struct ActivityBoxBootstrap: Sendable {
 
     private static let usedRoutes: Set<String> = {
         var routes: Set<String> = ["device.token", "login.basicLogin", "person.profileV2", "person.profile", "person.hasPerson",
-                                   "person.picture", "activity-history.list", "activity-history.details", "racestatistics.session",
+                                   "person.picture", "person.setProfile", "person.setPicture",
+                                   "orders.listV2", "orders.downloadReceipt", "person.hasValidMembershipsV2",
+                                   "activity-history.activity-results", "dashboard.dataV7", "inbox.messages",
+                                   "activity-history.list", "activity-history.details", "racestatistics.session",
                                    "racestatistics.laps", "livetiming.settings", "ranking.settingsV2", "ranking.recordsV2"]
         routes.formUnion(ActivityBoxProfileProbe.experimentalRoutes)
         return routes

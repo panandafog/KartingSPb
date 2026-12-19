@@ -151,13 +151,18 @@ struct ActivityBoxProfileView: View {
               !Task.isCancelled, email.isEmpty, !emailWasEdited, !codeRequested else { return }
         email = suggestion
     }
+}
 
+extension ActivityBoxProfileView {
     private func profile(_ pilot: PersonalPilotPresentation) -> some View {
         List {
             Section {
                 DataSourceNotice(showingSavedProfile ? .onDevice : .activityBoxProfile)
                 PilotHeading(name: pilot.name, subtitle: pilot.alias, portrait: library.account(on: track),
                              portraitSize: 56, allowsPortraitPreview: true)
+                if let profile = pilot.editableProfile, !showingSavedProfile {
+                    ActivityBoxEditButton(track: track, profile: profile, onSaved: loadAccount).disabled(loading)
+                }
                 if raceLicenseQR != nil {
                     Button { showingRaceLicense = true } label: {
                         Label("Гоночная лицензия", systemImage: "qrcode")
@@ -184,43 +189,10 @@ struct ActivityBoxProfileView: View {
                     LabeledContent(fact.localizedLabel, value: fact.localizedValue).monospacedDigit()
                 }
             }
+            ActivityBoxClubLinks(track: track, pilot: pilot)
             memberships(pilot.memberships)
-            if let pilot = library.account(on: track) {
-                Section("Связанный профиль") {
-                    if let archive = library.archivePilot(for: pilot) {
-                        NavigationLink(archive.displayName) {
-                            AnyView(PilotCardView(identity: PilotIdentity(archive: archive, activityBox: pilot),
-                                                   isPersonalProfile: true, initialSource: .standard))
-                        }
-                    } else {
-                        Button("Связать с публичным профилем") { linking = pilot }
-                    }
-                }
-            }
-            if !pilot.races.isEmpty {
-                Section("Мои лучшие круги") {
-                    DataSourceNotice(.activityBoxHistory)
-                    if pilot.trend.points.isEmpty {
-                        Text("В загруженных заездах пока нет результатов с датой и временем круга.")
-                            .foregroundStyle(.secondary)
-                    } else {
-                        LapTrendChart(trend: pilot.trend)
-                    }
-                }
-            }
-            Section("Мои заезды") {
-                if !pilot.historyUnavailable { DataSourceNotice(.activityBoxHistory) }
-                if pilot.historyUnavailable {
-                    if !showingSavedProfile || !loading {
-                        Button("Повторить загрузку заездов") { action = .reload }
-                    }
-                } else if pilot.races.isEmpty {
-                    Text("В Activity Box пока нет заездов.").foregroundStyle(.secondary)
-                }
-                ForEach(pilot.races) { race in
-                    RaceLink(item: race)
-                }
-            }
+            linkedProfile
+            personalHistory(pilot)
             Section {
                 if let error { Text(error).font(.footnote).foregroundStyle(.secondary) }
                 Button("Выйти из Activity Box", role: .destructive) { action = .signOut }
@@ -228,6 +200,48 @@ struct ActivityBoxProfileView: View {
             }
         }
         .refreshable { await loadAccount() }
+    }
+
+    @ViewBuilder private var linkedProfile: some View {
+        if let pilot = library.account(on: track) {
+            Section("Связанный профиль") {
+                if let archive = library.archivePilot(for: pilot) {
+                    NavigationLink(archive.displayName) {
+                        AnyView(PilotCardView(identity: PilotIdentity(archive: archive, activityBox: pilot),
+                                               isPersonalProfile: true, initialSource: .standard))
+                    }
+                } else {
+                    Button("Связать с публичным профилем") { linking = pilot }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func personalHistory(_ pilot: PersonalPilotPresentation) -> some View {
+        if !pilot.races.isEmpty {
+            Section("Мои лучшие круги") {
+                DataSourceNotice(.activityBoxHistory)
+                if pilot.trend.points.isEmpty {
+                    Text("В загруженных заездах пока нет результатов с датой и временем круга.")
+                        .foregroundStyle(.secondary)
+                } else {
+                    LapTrendChart(trend: pilot.trend)
+                }
+            }
+        }
+        Section("Мои заезды") {
+            if !pilot.historyUnavailable { DataSourceNotice(.activityBoxHistory) }
+            if pilot.historyUnavailable {
+                if !showingSavedProfile || !loading {
+                    Button("Повторить загрузку заездов") { action = .reload }
+                }
+            } else if pilot.races.isEmpty {
+                Text("В Activity Box пока нет заездов.").foregroundStyle(.secondary)
+            }
+            ForEach(pilot.races) { race in
+                RaceLink(item: race)
+            }
+        }
     }
 
     @ViewBuilder
@@ -251,7 +265,9 @@ struct ActivityBoxProfileView: View {
     private var canConfirm: Bool {
         !loading && !trimmedCode.isEmpty && (codeRequested || (!savedCodeRejected && trimmedCode.lowercased() == savedCode))
     }
+}
 
+extension ActivityBoxProfileView {
     private func loadAccount() async {
         guard !loading, !Task.isCancelled else { return }
         loading = true

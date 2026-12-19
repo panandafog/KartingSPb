@@ -22,6 +22,7 @@ final class LiveTimingModel {
     private(set) var initialLapStarts: [String: Date] = [:]
     private(set) var typicalLapDuration: TimeInterval?
     private var archiveStart: (heatID: String, date: Date)?
+    @ObservationIgnored private var lastBoard: (race: LiveRace, received: Date)?
     private var diagnostics: [(date: Date, message: String)] = []
 
     var startedAt: Date? {
@@ -91,6 +92,9 @@ final class LiveTimingModel {
             lastPacketAt = receivedAt
             if let snapshot {
                 seedLapStarts(for: snapshot, at: receivedAt)
+                if origin == .activityBox, !snapshot.drivers.isEmpty {
+                    lastBoard = (snapshot, receivedAt)
+                }
                 race = snapshot
             }
         }
@@ -120,7 +124,27 @@ final class LiveTimingModel {
         return (header + events).joined(separator: "\n")
     }
 
+    // Only explicit debug exports request rankings. Keep the final board available across an idle frame.
+    func exportReport(for scope: Scope, accounts: any ActivityBoxAccounts, at date: Date = .now) async -> String {
+        let base = debugReport(for: scope, at: date)
+        guard scope == self.scope, scope.signedIntoActivityBox, origin == .activityBox,
+              let board = lastBoard, (0...1800).contains(date.timeIntervalSince(board.received)) else { return base }
+        let race = board.race
+        let header = base + "\nActivity Box M check · board received " + board.received.formatted(.iso8601)
+        guard race.drivers.contains(where: { $0.diagnosticWebMemberID != nil }) else { return header + " · no M values" }
+        guard let start = race.startedAt else { return header + " · start unavailable" }
+        guard race.drivers.contains(where: { $0.diagnosticWebMemberID != nil && $0.bestLap != nil && $0.kart != nil }) else {
+            return header + " · waiting for timed laps"
+        }
+        let windows = ActivityBoxRankingTime.raceWindows(start: start, end: min(board.received, start.addingTimeInterval(1800)))
+        let day = ArchiveTime.day(containing: start).map { [$0] } ?? []
+        guard let records = try? await accounts.publishedPilotRecords(on: scope.track, during: windows + day, raceID: nil),
+              scope == self.scope, !Task.isCancelled else { return header + " · ranking unavailable" }
+        return header + "\n" + race.memberComparison(track: scope.track, records: records, windows: windows)
+    }
+
     private func resetRace() {
+        lastBoard = nil
         race = nil
         lastPacketAt = nil
         archiveStart = nil

@@ -21,6 +21,8 @@ struct LiveDriver: Identifiable, Hashable, Sendable {
     var pitTime: Int?
     var lapStartedAt: Date?
     var activityBoxPersonID: String?
+    // Unverified live field M. Never used for navigation or saved in observed races.
+    var diagnosticWebMemberID: String?
 
     var estimatedLapDuration: TimeInterval? {
         let recent = [lastLap, previousLap, lapBeforePrevious].compactMap { $0 }.filter { $0 > 0 }

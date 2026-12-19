@@ -9,6 +9,7 @@ struct LiveTimingView: View {
     @Environment(PilotLibrary.self) private var library
     @State private var liveFavorites: [LiveFavoriteKey: ActivityBoxFavoritePilot] = [:]
     @State private var racePortraits: ActivityBoxRacePortraits?
+    @State private var display: DriverDisplay.Request?
     @State private var choosingFavorite: ActivityBoxLivePilot?
 
     private var track: RaceTrack { scope.track }
@@ -113,7 +114,17 @@ struct LiveTimingView: View {
         }
         .navigationTitle("Сейчас")
         .navigationBarTitleDisplayMode(.large)
-        .modifier(DebugOptionsToolbar(report: { model.debugReport(for: scope) }))
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Экран пилота", systemImage: "speedometer") {
+                    display = DriverDisplay.Request(target: nil)
+                }
+            }
+        }
+        .fullScreenCover(item: $display) { DriverDisplay(model: model, scope: scope, initial: $0.target) }
+        .modifier(DebugOptionsToolbar(report: {
+            await model.exportReport(for: scope, accounts: services.activityBoxAccounts)
+        }))
         .navigationDestination(for: LivePilotDestination.self) { destination in
             switch destination {
             case .timingProfile(let reference, let name):
@@ -156,19 +167,22 @@ struct LiveTimingView: View {
         let row = LiveDriverRow(driver: driver, pilot: pilot, showsLapProgress: showsLapProgress,
                                 lapStartedAt: driver.lapStartedAt ?? model.initialLapStarts[driver.id],
                                 lapDuration: driver.estimatedLapDuration ?? model.typicalLapDuration)
-        if track == .primo, let reference = PrimoLiveDriverReference(raceID: race.id, driverID: driver.id) {
-            NavigationLink {
-                PrimoLiveDriverView(reference: reference, driver: driver, model: model)
-            } label: {
+        Group {
+            if track == .primo, let reference = PrimoLiveDriverReference(raceID: race.id, driverID: driver.id) {
+                NavigationLink {
+                    PrimoLiveDriverView(reference: reference, driver: driver, model: model)
+                } label: { row }
+            } else if let destination {
+                NavigationLink(value: destination) { row }
+            } else {
                 row
             }
-        } else if let destination {
-            NavigationLink(value: destination) {
-                row
+        }
+        .contextMenu {
+            Button("Экран пилота", systemImage: "speedometer") {
+                display = DriverDisplay.Request(target: DriverDisplayTarget(driver: driver, race: race, origin: model.origin))
             }
-            .contextMenu { favoriteMenu(for: destination) }
-        } else {
-            row
+            if let destination { favoriteMenu(for: destination) }
         }
     }
 

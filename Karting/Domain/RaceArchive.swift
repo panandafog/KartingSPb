@@ -106,10 +106,17 @@ extension RaceArchive {
     }
 
     func pilots(on track: RaceTrack, startedAt start: Date, matching finishes: [Int: PilotRaceMatch.Finish]) async throws -> [Int: Pilot] {
+        try await matchedDrivers(on: track, startedAt: start, matching: finishes).compactMapValues { result in
+            result.profile.map { Pilot(reference: $0, name: result.name, nickname: result.nickname) }
+        }
+    }
+
+    func matchedDrivers(on track: RaceTrack, startedAt start: Date,
+                        matching finishes: [Int: PilotRaceMatch.Finish]) async throws -> [Int: DriverResult] {
         guard !finishes.isEmpty else { return [:] }
         let heats = try await heats(on: track, near: start)
         guard heats.count <= 4 else { return [:] }
-        var found: [Int: Pilot] = [:]
+        var found: [Int: DriverResult] = [:]
         var ambiguous: Set<Int> = []
         for heat in heats {
             try Task.checkCancellation()
@@ -124,7 +131,7 @@ extension RaceArchive {
                     ambiguous.insert(id)
                     continue
                 }
-                found[id] = Pilot(reference: reference, name: result.name, nickname: result.nickname)
+                found[id] = result
             }
         }
         return found
