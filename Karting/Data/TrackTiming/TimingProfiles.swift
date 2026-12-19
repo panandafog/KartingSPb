@@ -16,6 +16,7 @@ struct TimingProfiles: PilotCatalog {
     let http: any HTTPTransport
 
     func recentPilots(for track: RaceTrack) async throws -> [Pilot] {
+        if track == .primo { return [] }
         let url = TimingArchive.archiveURL(for: track)
         var racesURL = url
         racesURL.append(queryItems: [URLQueryItem(name: "m", value: "races")])
@@ -46,6 +47,7 @@ struct TimingProfiles: PilotCatalog {
     }
 
     func pilotRankings(for scope: TimingRankingScope) async throws -> [PilotRanking] {
+        if scope.track == .primo { return [] }
         let url = Self.rankingURL(for: scope, kind: .driver)
         return try Self.parsePilotRankings(await http.html(at: url), url: url)
     }
@@ -67,6 +69,7 @@ struct TimingProfiles: PilotCatalog {
     }
 
     func kartRankings(for scope: TimingRankingScope) async throws -> [KartRanking] {
+        if scope.track == .primo { return try await PrimoArchive(http: http).kartRankings(for: scope) }
         let url = Self.rankingURL(for: scope, kind: .kart)
         let index = try Self.parseKartRankings(await http.html(at: url), url: url)
         let ranked = await withTaskGroup(of: (Int, KartLapSample?).self) { group in
@@ -124,6 +127,12 @@ struct TimingProfiles: PilotCatalog {
     }
 
     func profile(_ reference: TimingProfileReference, period: TimingPeriod) async throws -> TimingProfile {
+        if reference.track == .primo {
+            let rankings = try await kartRankings(for: TimingRankingScope(track: .primo, period: period))
+            let sample = rankings.first { $0.id == reference }?.sample
+            return TimingProfile(name: String(localized: "Карт №\(reference.id)"), lapCount: nil,
+                                 heatCount: sample?.heatCount, results: sample?.results ?? [])
+        }
         let url = profileURL(reference, period: period)
         return try Self.parse(await http.html(at: url), reference: reference)
     }
@@ -152,7 +161,8 @@ struct TimingProfiles: PilotCatalog {
     }
 
     func profileURL(_ reference: TimingProfileReference, period: TimingPeriod) -> URL {
-        Self.url(for: reference, period: period)
+        if reference.track == .primo { return PrimoArchive.url }
+        return Self.url(for: reference, period: period)
     }
 
     static func url(for reference: TimingProfileReference, period: TimingPeriod) -> URL {

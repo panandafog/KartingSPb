@@ -21,6 +21,7 @@ struct KartsView: View {
                 Picker("Сортировка", selection: $sort) {
                     Text("По лучшему").tag(SortOrder.best)
                     Text("По среднему").tag(SortOrder.average)
+                    Text("С поправкой").tag(SortOrder.adjusted)
                 }
                 .pickerStyle(.segmented)
             }
@@ -36,17 +37,11 @@ struct KartsView: View {
         Section {
             if let snapshot = results[scope] {
                 if !snapshot.entries.isEmpty {
-                    DataSourceNotice(sources: snapshot.sources)
-                    ForEach(Array(ordered(snapshot.entries).enumerated()), id: \.element.id) { index, entry in
-                        NavigationLink {
-                            if !usesActivityBox, let archive = entry.archive {
-                                KartDestination.archive(archive, period: scope.period).screen
-                            } else {
-                                CombinedKartView(track: scope.track, period: scope.period, entry: entry)
-                            }
-                        } label: {
-                            kartRow(entry, rank: index + 1)
-                        }
+                    if sort == .adjusted {
+                        adjustedRows(snapshot.entries, scope: scope)
+                    } else {
+                        DataSourceNotice(sources: snapshot.sources)
+                        rows(ordered(snapshot.entries), scope: scope)
                     }
                     if snapshot.canRetry {
                         Button("Повторить загрузку") { Task { await load(scope, refresh: true) } }
@@ -64,25 +59,68 @@ struct KartsView: View {
         } header: {
             Text("Рейтинг картов")
         } footer: {
-            Text("Среднее рассчитано из лучших кругов карта в каждом заезде. Рекорды без привязки к заезду учитываются в лучшем времени.")
+            if sort == .adjusted {
+                Text("Сравнение по одному пилоту и дню с учётом известной конфигурации. Минус означает, что карт быстрее середины своей группы.")
+            } else {
+                Text("Среднее рассчитано из лучших кругов карта в каждом заезде. Рекорды без привязки к заезду учитываются в лучшем времени.")
+            }
+        }
+    }
+
+    @ViewBuilder private func adjustedRows(_ entries: [CombinedKartRanking], scope: TimingRankingScope) -> some View {
+        let groups = Dictionary(grouping: entries.filter { $0.adjusted != nil }, by: { $0.adjusted?.group ?? 0 })
+        let unranked = entries.count - groups.values.reduce(0) { $0 + $1.count }
+        if groups.isEmpty {
+            Text("Нет сопоставимых заездов с подтверждёнными пилотами.").foregroundStyle(.secondary)
+        }
+        ForEach(groups.keys.sorted(), id: \.self) { group in
+            let entries = groups[group, default: []].sorted {
+                ($0.adjusted?.percent ?? 0, Int($0.id) ?? Int.max, $0.id) < ($1.adjusted?.percent ?? 0, Int($1.id) ?? Int.max, $1.id)
+            }
+            if groups.count > 1 { Text("Группа сравнения \(group)").font(.headline) }
+            DataSourceNotice(sources: entries.first?.adjusted?.sources ?? [])
+            rows(entries, scope: scope)
+        }
+        if !groups.isEmpty, unranked > 0 {
+            Text("Без оценки: \(unranked)").font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+
+    private func rows(_ entries: [CombinedKartRanking], scope: TimingRankingScope) -> some View {
+        ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+            NavigationLink {
+                if sort != .adjusted, !usesActivityBox, let archive = entry.archive {
+                    KartDestination.archive(archive, period: scope.period).screen
+                } else {
+                    CombinedKartView(track: scope.track, period: scope.period, entry: entry)
+                }
+            } label: {
+                kartRow(entry, rank: index + 1)
+            }
         }
     }
 
     private func kartRow(_ entry: CombinedKartRanking, rank: Int) -> some View {
-        let ranked = sort == .best || entry.averageLap != nil
+        let ranked = sort != .average || entry.averageLap != nil
         let name = String(localized: "Карт №\(entry.id)")
         return VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
                 Text(ranked ? "\(rank). \(name)" : name).fontWeight(ranked && rank == 1 ? .semibold : .regular)
                 Spacer()
-                if let count = entry.heatCount {
+                if sort == .adjusted, let adjusted = entry.adjusted {
+                    Text(adjusted.formatted).monospacedDigit()
+                } else if let count = entry.heatCount {
                     Text("Заездов: \(count)").font(.caption).foregroundStyle(.secondary)
                 }
             }
             HStack {
-                Text("Лучший \(ArchiveTime.formatted(entry.bestLap))")
-                Spacer()
-                Text(String(localized: "Среднее \(entry.averageLap.map(ArchiveTime.formatted) ?? "—")"))
+                if sort == .adjusted, let adjusted = entry.adjusted {
+                    Text("Сопоставлений: \(adjusted.comparisons)")
+                } else {
+                    Text("Лучший \(ArchiveTime.formatted(entry.bestLap))")
+                    Spacer()
+                    Text(String(localized: "Среднее \(entry.averageLap.map(ArchiveTime.formatted) ?? "—")"))
+                }
             }
             .font(.subheadline)
             .monospacedDigit()
@@ -167,7 +205,7 @@ struct KartsView: View {
     }
 
     private enum SortOrder: String {
-        case best, average
+        case best, average, adjusted
     }
 }
 
@@ -186,6 +224,13 @@ private struct CombinedKartView: View {
                 }
                 if let count = entry.heatCount { LabeledContent("Заездов", value: String(count)) }
             }
+            if let adjusted = entry.adjusted {
+                Section("С поправкой на пилота") {
+                    DataSourceNotice(sources: adjusted.sources)
+                    LabeledContent("Разница с группой", value: adjusted.formatted).monospacedDigit()
+                    LabeledContent("Сопоставлений", value: adjusted.comparisons.formatted())
+                }
+            }
             Section("Заезды") {
                 if entry.heats.isEmpty { Text("Нет заездов с подтверждённым временем круга.").foregroundStyle(.secondary) }
                 ForEach(entry.heats) { result in
@@ -200,6 +245,12 @@ private struct CombinedKartView: View {
         }
         .navigationTitle("Карт №\(entry.id) · \(track.name)")
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private extension KartPaceAdjustment.Score {
+    var formatted: String {
+        (percent / 100).formatted(.percent.precision(.fractionLength(1)).sign(strategy: .always(includingZero: false)))
     }
 }
 

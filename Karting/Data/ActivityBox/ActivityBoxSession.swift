@@ -60,6 +60,18 @@ struct ActivityBoxSession: Codable, Equatable, Sendable {
     var authorizationID: UUID?
     var signInAddress: SignInAddress?
     var raceLicenseTag: String?
+    var deviceKind: ActivityBoxDeviceKind?
+    var tokenGeneration: UUID?
+
+    func matchesAuthorization(_ other: ActivityBoxSession) -> Bool {
+        guard venue == other.venue, let deviceToken, let otherDeviceToken = other.deviceToken else { return false }
+        if let authorizationID { return authorizationID == other.authorizationID }
+        return other.authorizationID == nil && deviceToken == otherDeviceToken
+    }
+
+    func matchesTokens(_ other: ActivityBoxSession) -> Bool {
+        deviceToken == other.deviceToken && accessToken == other.accessToken && tokenGeneration == other.tokenGeneration
+    }
 
     var raceLicenseQR: String? {
         guard deviceToken != nil, let raceLicenseTag, Self.validRaceLicenseTag(raceLicenseTag),
@@ -132,6 +144,20 @@ enum ActivityBoxAccountError: LocalizedError {
         case .signInRequired: String(localized: "Войдите в Activity Box заново.")
         case .busy: String(localized: "Дождитесь завершения предыдущего запроса.")
         case .storage: String(localized: "Не удалось получить доступ к защищённому хранилищу входа.")
+        }
+    }
+}
+
+extension ActivityBoxSession {
+    func profileRequest(_ change: ActivityBoxProfileChange) throws -> URLRequest {
+        switch change {
+        case .fields(let fields):
+            return try request("person.setProfile", method: "POST", body: JSONEncoder().encode(fields.trimmed))
+        case .photo(let jpeg):
+            guard jpeg.starts(with: [0xff, 0xd8, 0xff]) else { throw ActivityBoxAccountError.unavailable }
+            var upload = try request("person.setPicture", method: "POST", body: jpeg, accept: "*/*", timeout: 45)
+            upload.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+            return upload
         }
     }
 }

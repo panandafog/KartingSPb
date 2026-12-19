@@ -16,6 +16,7 @@ final class PilotLibrary {
     private static let storageKey = "pilotLibrary"
     private let defaults: UserDefaults
     private var saved: SavedPilots
+    var portraitVersions: [RaceTrack: UUID] = [:]
     private var signedInTracks: Set<RaceTrack> = []
 
     init(defaults: UserDefaults = .standard) {

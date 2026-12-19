@@ -6,11 +6,16 @@ struct KartingApp: App {
     @AppStorage("archiveAPI") private var archiveAPI = ArchiveAPI.activityBox
     @AppStorage("showsDataSources") private var showsDataSources = false
     @State private var pilots = PilotLibrary()
+    @State private var primoSession = PrimoSession()
 
     var body: some Scene {
         WindowGroup {
             MainTabs(track: $track, archiveAPI: $archiveAPI, showsDataSources: $showsDataSources)
                 .environment(pilots)
+                .environment(primoSession)
+                .task(id: track) {
+                    if track == .primo { await primoSession.restore() }
+                }
                 .environment(\.archiveAPI, archiveAPI.effective(on: track))
                 .environment(\.showsDataSources, showsDataSources)
                 .tint(Color.accentColor)
@@ -30,6 +35,7 @@ private struct MainTabs: View {
     @State private var pilotRankings: [TimingRankingScope: [PilotRanking]] = [:]
     @State private var liveTiming = LiveTimingModel()
     @State private var profileNavigationRevision = 0
+    @State private var primoSignInDraft: PrimoSignInDraft?
 
     private var liveScope: LiveTimingModel.Scope {
         .init(track: track, api: effectiveAPI, signedIntoActivityBox: effectiveAPI == .activityBox && library.hasActivityBoxSession(on: track))
@@ -42,6 +48,14 @@ private struct MainTabs: View {
                 profileNavigationRevision += 1
                 tab = .profile
             })
+            .environment(\.openPrimoSignIn, {
+                if primoSignInDraft == nil { primoSignInDraft = PrimoSignInDraft() }
+            })
+            .sheet(item: $primoSignInDraft) { draft in
+                NavigationStack {
+                    PrimoSignInView(draft: draft)
+                }
+            }
             .task(id: scenePhase == .active ? liveScope : nil) { [scope = liveScope] in
                 guard scenePhase == .active else { return }
                 let source = scope.api == .activityBox ? services.activityBoxLiveTiming : services.liveTiming
@@ -95,7 +109,16 @@ private struct OpenPersonalProfileKey: EnvironmentKey {
     static let defaultValue: (@MainActor @Sendable (RaceTrack) -> Void)? = nil
 }
 
+private struct OpenPrimoSignInKey: EnvironmentKey {
+    static let defaultValue: @MainActor @Sendable () -> Void = {}
+}
+
 extension EnvironmentValues {
+    var openPrimoSignIn: @MainActor @Sendable () -> Void {
+        get { self[OpenPrimoSignInKey.self] }
+        set { self[OpenPrimoSignInKey.self] = newValue }
+    }
+
     var openPersonalProfile: (@MainActor @Sendable (RaceTrack) -> Void)? {
         get { self[OpenPersonalProfileKey.self] }
         set { self[OpenPersonalProfileKey.self] = newValue }

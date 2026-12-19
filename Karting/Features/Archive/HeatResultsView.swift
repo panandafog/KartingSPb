@@ -6,6 +6,9 @@ struct HeatResultsView: View {
     @Environment(\.archiveAPI) private var api
     @Environment(PilotLibrary.self) private var library
     @State private var details: RaceResultPresentation?
+    @State private var resultsRevision = 0
+    @State private var loadedLookup: PortraitLookup?
+    @State private var archiveKarts: [Int: String] = [:]
     @State private var racePortraits: ActivityBoxRacePortraits?
     @State private var archivePilots: [Int: Pilot] = [:]
     @State private var error: String?
@@ -21,6 +24,8 @@ struct HeatResultsView: View {
         let start: Date
         let end: Date
         let raceID: String?
+        let revision: Int
+        let accountID: String?
         let finishes: [Int: PilotRaceMatch.Finish]
     }
 
@@ -47,6 +52,7 @@ struct HeatResultsView: View {
             result.profile == nil ? PilotRaceMatch.Finish(result).map { (result.id, $0) } : nil
         }
         return PortraitLookup(track: details.summary.track, start: start, end: end, raceID: activityBoxRace?.id,
+                              revision: resultsRevision, accountID: library.account(on: details.summary.track)?.id,
                               finishes: Dictionary(finishes, uniquingKeysWith: { first, _ in first }))
     }
 
@@ -66,11 +72,25 @@ struct HeatResultsView: View {
         }
         .navigationTitle(details?.summary.title ?? destination.summary.title)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if let race = activityBoxRace {
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink {
+                        ActivityBoxRaceCardsView(track: destination.summary.track, race: race)
+                    } label: {
+                        Label("Поделиться результатами", systemImage: "square.and.arrow.up")
+                    }
+                }
+            }
+        }
         .task(id: retry) {
             if details == nil { await loadResults() }
         }
         .task(id: portraitLookup) { [lookup = portraitLookup] in
+            if let lookup, loadedLookup == lookup { return }
+            loadedLookup = nil
             racePortraits = nil
+            archiveKarts = [:]
             guard let lookup, let details else { return }
             archivePilots = [:]
             await loadRacePilots(lookup, race: details)
@@ -92,23 +112,36 @@ struct HeatResultsView: View {
         return details.summary.startedAt
     }
 
-    private func loadRacePilots(_ lookup: PortraitLookup, race: RaceResultPresentation) async {
+    private func loadRacePilots(_ lookup: PortraitLookup, race: RaceResultPresentation, fromDriver: Bool = false) async {
+        guard loadedLookup != lookup, !Task.isCancelled else { return }
         let windows = ActivityBoxRankingTime.raceWindows(start: lookup.start, end: lookup.end)
         let day = ArchiveTime.day(containing: lookup.start).map { [$0] } ?? []
         async let published = try? services.activityBoxAccounts.publishedPilotRecords(on: lookup.track, during: windows + day,
                                                                                       raceID: lookup.raceID)
-        async let archived = try? services.archive.pilots(on: lookup.track, startedAt: lookup.start, matching: lookup.finishes)
+        async let archived = try? services.archive.matchedDrivers(on: lookup.track, startedAt: lookup.start, matching: lookup.finishes)
         let matches = await archived
-        guard !Task.isCancelled else { return }
-        archivePilots.merge(matches ?? [:]) { known, _ in known }
+        guard !Task.isCancelled, lookup == portraitLookup else { return }
+        for (id, driver) in matches ?? [:] {
+            guard let reference = driver.profile else { continue }
+            archivePilots[id] = Pilot(reference: reference, name: driver.name, nickname: driver.nickname)
+            archiveKarts[id] = driver.kartForBestLap
+        }
         let records = await published ?? []
-        guard !Task.isCancelled else { return }
-        racePortraits = ActivityBoxRacePortraits(track: lookup.track, startedAt: lookup.start, records: records, windows: windows)
-        await linkRacePilots(lookup, race: race, records: records)
+        guard !Task.isCancelled, lookup == portraitLookup else { return }
+        let finishes = race.drivers.compactMap { driver -> PilotRaceMatch.Finish? in
+            guard var finish = PilotRaceMatch.Finish(driver) else { return nil }
+            finish.kart = bestKart(driver)
+            return finish
+        }
+        racePortraits = ActivityBoxRacePortraits(track: lookup.track, startedAt: lookup.start, records: records,
+                                                 windows: windows, finishes: finishes)
+        if !records.isEmpty { loadedLookup = lookup }
+        await linkRacePilots(lookup, race: race, records: records, archiveChecks: fromDriver ? 0 : 4)
     }
 
-    private func linkRacePilots(_ lookup: PortraitLookup, race: RaceResultPresentation, records: [ActivityBoxPilotRanking]) async {
-        var archiveChecks = 4
+    private func linkRacePilots(_ lookup: PortraitLookup, race: RaceResultPresentation, records: [ActivityBoxPilotRanking],
+                                archiveChecks limit: Int) async {
+        var archiveChecks = limit
         for result in race.drivers {
             guard !Task.isCancelled, library.hasActivityBoxSession(on: lookup.track) else { return }
             let identity = pilot(for: result, in: race).identity
@@ -133,13 +166,15 @@ struct HeatResultsView: View {
         return List {
             raceHeader(details.summary)
             if let personal = details.personal { personalResult(personal) }
+            if activityBoxRace != nil { RacePodium(drivers: details.drivers) }
             if let error {
                 Section {
                     Text(error).font(.footnote).foregroundStyle(.secondary)
                 }
             } else if details.lapDataUnavailable {
                 Section {
-                    Text("Activity Box не загрузил времена кругов. Потяните вниз, чтобы повторить.")
+                    Text(details.source == .kartCenterArchive ? String(localized: "Покруговка этого заезда недоступна.") :
+                         String(localized: "Activity Box не загрузил времена кругов. Потяните вниз, чтобы повторить."))
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -154,12 +189,14 @@ struct HeatResultsView: View {
                     }
                 }
             }
-            if details.drivers.contains(where: HeatChartData.canChart) {
+            if activityBoxRace != nil { RacePaceComparison(details: details) }
+            if details.drivers.contains(where: HeatChartData.canChart) ||
+                (details.source == .kartCenterArchive && !HeatChartData.publishedSectorComparison(details.drivers).isEmpty) {
                 Section {
                     NavigationLink {
                         HeatChartsView(title: details.summary.title, drivers: details.drivers, source: details.source)
                     } label: {
-                        Label("Графики заезда", systemImage: "chart.xyaxis.line")
+                        Label("Графики и сравнение", systemImage: "chart.xyaxis.line")
                     }
                 }
             }
@@ -172,7 +209,11 @@ struct HeatResultsView: View {
                     let result = row.result
                     NavigationLink {
                         DriverResultsView(result: result, pits: details.pits.filter { $0.driverID == result.id },
-                                          source: details.source, pilot: row.pilot, allowsSearch: details.allowsPilotSearch,
+                                          source: details.source, resolvePilot: { pilot(for: result, in: details) },
+                                          completeLookup: {
+                                              guard let lookup = portraitLookup else { return }
+                                              await loadRacePilots(lookup, race: details, fromDriver: true)
+                                          }, allowsSearch: details.allowsPilotSearch,
                                           raceStart: details.summary.startedAt, activityBoxRace: activityBoxRace,
                                           kartDestination: .forResult(result, race: details.summary, source: details.source),
                                           onArchiveMatch: { archivePilots[result.id] = $0 })
@@ -201,12 +242,16 @@ struct HeatResultsView: View {
         }
     }
 
+    private func bestKart(_ result: DriverResult) -> String? {
+        ActivityBoxKartRecord.kartNumber(result.kartForBestLap) ?? archiveKarts[result.id]
+    }
+
     private func pilot(for result: DriverResult, in race: RaceResultPresentation) -> PilotPresentation {
         let archive = result.profile.map { Pilot(reference: $0, name: result.name, nickname: result.nickname) } ?? archivePilots[result.id]
         let portraits = racePortraits?.startedAt == race.summary.startedAt ? racePortraits : nil
         return .resolve(name: result.name, on: race.summary.track, library: library, archive: archive,
                         personID: result.activityBoxPersonID, matchingPersonalResult: result.id == race.personalDriverID,
-                        racePortraits: portraits, kart: result.kartForBestLap, bestLap: ArchiveTime.milliseconds(result.bestLap),
+                        racePortraits: portraits, kart: bestKart(result), bestLap: ArchiveTime.milliseconds(result.bestLap),
                         nickname: result.nickname)
     }
 
@@ -255,6 +300,15 @@ struct HeatResultsView: View {
             DataSourceNotice(.activityBoxHistory)
             if let position = result.position { LabeledContent("Место", value: String(position)) }
             if let lap = result.bestLap { LabeledContent("Лучший круг", value: lap).monospacedDigit() }
+            if let details, let id = details.personalDriverID,
+               let driver = details.drivers.first(where: { $0.id == id }), let pace = RacePace(driver.lapResults) {
+                DataSourceNotice(.activityBoxProtocol)
+                LabeledContent("Медиана круга", value: ArchiveTime.formatted(pace.median))
+                if let time = pace.bestThree {
+                    LabeledContent("Среднее трёх лучших", value: ArchiveTime.formatted(time))
+                }
+                LabeledContent("В пределах 0,5 с от лучшего", value: "\(pace.nearBest) / \(pace.count)")
+            }
         }
     }
 
@@ -263,6 +317,7 @@ struct HeatResultsView: View {
         do {
             let loaded = try await destination.results(using: services)
             try Task.checkCancellation()
+            resultsRevision += 1
             details = loaded
         } catch {
             if !Task.isCancelled { self.error = error.localizedDescription }

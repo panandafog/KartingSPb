@@ -26,6 +26,7 @@ enum RaceTrack: String, CaseIterable, Codable, Sendable {
     case premium
     case pulkovo
     case revo
+    case primo
 
     var name: String {
         switch self {
@@ -34,6 +35,7 @@ enum RaceTrack: String, CaseIterable, Codable, Sendable {
         case .premium: String(localized: "Премиум")
         case .pulkovo: String(localized: "Пулково")
         case .revo: String(localized: "Рево")
+        case .primo: String(localized: "Примо")
         }
     }
 
@@ -44,13 +46,14 @@ enum RaceTrack: String, CaseIterable, Codable, Sendable {
         case .premium: String(localized: "Пит-Стоп Премиум")
         case .pulkovo: String(localized: "Пит-Стоп Пулково")
         case .revo: String(localized: "Пит-Стоп Рево")
+        case .primo: "Primo Karting"
         }
     }
 
     var usesActivityBox: Bool {
         switch self {
         case .narvskaya, .premium, .pulkovo, .revo: true
-        case .drive: false
+        case .drive, .primo: false
         }
     }
 }
@@ -103,10 +106,17 @@ extension RaceArchive {
     }
 
     func pilots(on track: RaceTrack, startedAt start: Date, matching finishes: [Int: PilotRaceMatch.Finish]) async throws -> [Int: Pilot] {
+        try await matchedDrivers(on: track, startedAt: start, matching: finishes).compactMapValues { result in
+            result.profile.map { Pilot(reference: $0, name: result.name, nickname: result.nickname) }
+        }
+    }
+
+    func matchedDrivers(on track: RaceTrack, startedAt start: Date,
+                        matching finishes: [Int: PilotRaceMatch.Finish]) async throws -> [Int: DriverResult] {
         guard !finishes.isEmpty else { return [:] }
         let heats = try await heats(on: track, near: start)
         guard heats.count <= 4 else { return [:] }
-        var found: [Int: Pilot] = [:]
+        var found: [Int: DriverResult] = [:]
         var ambiguous: Set<Int> = []
         for heat in heats {
             try Task.checkCancellation()
@@ -121,7 +131,7 @@ extension RaceArchive {
                     ambiguous.insert(id)
                     continue
                 }
-                found[id] = Pilot(reference: reference, name: result.name, nickname: result.nickname)
+                found[id] = result
             }
         }
         return found

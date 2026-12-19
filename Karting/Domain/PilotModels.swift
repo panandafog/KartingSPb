@@ -70,10 +70,12 @@ struct KartRanking: Identifiable, Sendable {
 
 struct KartLapSample: Sendable {
     let results: [TimingProfileResult]
+    let driverResults: [TimingProfileResult]
     let heatCount: Int
     let averageLap: Int?
 
     init(results: [TimingProfileResult]) {
+        driverResults = results.filter { $0.counterpart?.kind == .driver && $0.lapTime > 0 }
         let bestByHeat = Dictionary(results.map { ($0.heat.id, $0) }, uniquingKeysWith: { $0.lapTime <= $1.lapTime ? $0 : $1 })
         self.results = bestByHeat.values.sorted { $0.heat.id < $1.heat.id }
         heatCount = bestByHeat.count
@@ -169,4 +171,30 @@ protocol PilotCatalog: Sendable {
     func profile(_ reference: TimingProfileReference, period: TimingPeriod) async throws -> TimingProfile
     func listedHeats(for reference: TimingProfileReference, on day: Date) async throws -> [HeatSummary]
     func profileURL(_ reference: TimingProfileReference, period: TimingPeriod) -> URL
+}
+
+struct PublicRecordGroup: Identifiable, Sendable {
+    struct Record: Identifiable, Sendable {
+        let rank: Int
+        let name: String
+        let lapTime: Int
+        var id: Int { rank }
+    }
+
+    let id: String
+    let title: String
+    let subtitle: String?
+    let source: DataSource
+    let records: [Record]
+}
+
+struct PrimoPublicResults: Sendable {
+    struct Roster: Identifiable, Sendable {
+        let heat: HeatSummary
+        let names: [String]
+        var id: Int { heat.id }
+    }
+
+    let records: [PublicRecordGroup]
+    let recentRosters: [Roster]
 }

@@ -70,7 +70,7 @@ struct TimingProfileView: View {
 
     @ViewBuilder private func profileSections(_ profile: TimingProfile) -> some View {
         Section(reference.kind == .driver ? String(localized: "Статистика за 3 месяца") : reference.track.name) {
-            DataSourceNotice(.publicArchive)
+            DataSourceNotice(reference.track.publicCatalogSource)
             if let laps = profile.lapCount { LabeledContent("Кругов", value: String(laps)) }
             if let heats = profile.heatCount { LabeledContent("Заездов", value: String(heats)) }
             if let best = profile.bestLap {
@@ -211,7 +211,7 @@ struct PilotArchiveHistorySection: View {
 
     var body: some View {
         Section("Заезды из публичного архива") {
-            DataSourceNotice(.publicArchive)
+            DataSourceNotice(pilot.reference.track.publicCatalogSource)
             if let profile {
                 if let count = profile.heatCount { LabeledContent("Заездов за 3 месяца", value: String(count)) }
                 let protocolCount = Set(profile.results.map(\.heat.id)).count + moreResults.count

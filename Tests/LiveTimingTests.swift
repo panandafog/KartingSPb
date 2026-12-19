@@ -43,6 +43,144 @@ struct LiveTimingTests {
     }
 
     @Test
+    func apexUpdatesPositionsAndLapProgressFromTimingDeltas() throws {
+        var feed = ApexLiveState()
+        let keepalive = feed.apply("keepalive", receivedAt: arrival)
+        #expect(keepalive == nil)
+        let frame = """
+        init|r
+        title2||Final
+        grid||<table><tr><td data-type="dr">Driver</td><td data-type="lap">Laps</td><td data-type="llp">Last lap</td></tr><tr data-id="a" data-pos="1"><td>One</td><td data-id="a-laps">4</td><td data-id="a-time">28.104</td></tr><tr data-id="b" data-pos="2"><td>Two</td><td>4</td><td>28.310</td></tr></table>
+        """
+        let snapshot = feed.apply(frame, receivedAt: arrival)
+        let initial = try #require(snapshot)
+        #expect(initial.name == "Final")
+        #expect(initial.drivers.map(\.id) == ["a", "b"])
+        #expect(initial.drivers.first?.laps == 4)
+        #expect(initial.phase(at: arrival) == .snapshot)
+        #expect(initial.latestTiming == nil)
+
+        let passing = arrival.addingTimeInterval(30)
+        let delta = "a-laps||5\na-time||27.950\na|#|2\nb|#|1"
+        let update = feed.apply(delta, receivedAt: passing)
+        let updated = try #require(update)
+        let driver = try #require(updated.drivers.first(where: { $0.id == "a" }))
+        #expect(updated.drivers.map(\.id) == ["b", "a"])
+        #expect(driver.laps == 5)
+        #expect(driver.lastLap == 27_950)
+        #expect(driver.lapStartedAt == passing)
+        #expect(updated.lastNewLap == passing)
+        #expect(updated.phase(at: passing) == .running)
+
+        let next = passing.addingTimeInterval(1)
+        let repeatUpdate = feed.apply(delta, receivedAt: next)
+        let repeated = try #require(repeatUpdate)
+        #expect(repeated.lastNewLap == passing)
+        let reset = feed.apply("init|n", receivedAt: next)
+        let finished = try #require(reset)
+        #expect(finished.phase(at: next) == .waiting)
+        #expect(finished.drivers.isEmpty)
+        #expect(finished.lastNewLap == nil)
+    }
+
+    @Test
+    func apexPollingKeepsItsCursorAcrossAnEmptyResponse() throws {
+        var polling = ApexLivePolling()
+        let snapshot = try polling.payload(from: "12@34@init|r")
+        #expect(snapshot == "init|r")
+        let empty = try polling.payload(from: "")
+        #expect(empty == nil)
+        let query = URLComponents(url: polling.nextURL(at: arrival), resolvingAgainstBaseURL: false)?.queryItems
+        #expect(query?.first { $0.name == "init" }?.value == "12")
+        #expect(query?.first { $0.name == "index" }?.value == "34")
+    }
+
+    @Test
+    func primoDriverDetailsKeepLapsSectorsAndPitsScopedToTheSelectedDriver() throws {
+        let reference = try #require(PrimoLiveDriverReference(raceID: "race", driverID: "r12"))
+        #expect(reference.driverID == "12")
+        #expect(PrimoLiveDriverReference(raceID: "race", driverID: "r12#") == nil)
+        #expect(PrimoLiveDriverReference(raceID: nil, driverID: "r12") == nil)
+        let laps = """
+        D121.L9#1|2|3|4
+        D12.L3#9072G|0|9581|28066P
+        D12.L2#0|0|0|30000
+        D12.L1#0|0|0|0
+        """
+        let info = """
+        D12.P1#1|2|0|0|9530|0|0|0|0
+        D12.INF#<info id="12" center="51" member="9801"><driver member="700"></driver></info>
+        """
+        let details = PrimoLiveDetailsClient.parse(laps: laps, info: info, driverID: reference.driverID)
+        #expect(details.laps.map(\.id) == [2, 3])
+        #expect(details.laps.last?.time == 28_066)
+        #expect(details.laps.last?.sectors == [9_072, nil, 9_581])
+        #expect(details.pits.first?.lap == 2)
+        #expect(details.pits.first?.duration == 9_530)
+        #expect(details.memberID == "9801")
+        let differentCenter = info.replacingOccurrences(of: #"center="51""#, with: #"center="52""#)
+        #expect(PrimoLiveDetailsClient.parse(laps: laps, info: differentCenter, driverID: reference.driverID).memberID == nil)
+        let missingInfo = PrimoLiveDetailsClient.parse(laps: laps, info: nil, driverID: reference.driverID)
+        #expect(missingInfo.laps.count == 2)
+        #expect(!missingInfo.infoAvailable)
+    }
+
+    @Test
+    func primoDriverDetailsRequestAnExpandedLapWindowForOneDriver() async throws {
+        let transport = PrimoDetailTransport()
+        let reference = try #require(PrimoLiveDriverReference(raceID: "race", driverID: "r12"))
+        let details = try await PrimoLiveDetailsClient(http: transport).details(for: reference, lapLimit: 60)
+        let commands = await transport.commands
+        #expect(commands == ["D#-60#D12.L", "D#-999#D12.P#1#D12.INF"])
+        #expect(details.laps.first?.time == 28_066)
+    }
+
+    private actor PrimoDetailTransport: HTTPTransport {
+        var commands: Set<String> = []
+
+        func data(for request: URLRequest, retry: Bool) async throws -> Data {
+            #expect(request.url?.path == "/live-timing/commonv2/functions/request.php")
+            #expect(request.httpMethod == "POST")
+            let body = try #require(request.httpBody)
+            let form = String(decoding: body, as: UTF8.self)
+            let fields = URLComponents(string: "https://example.invalid/?\(form)")?.queryItems
+            #expect(fields?.first { $0.name == "port" }?.value == "8300")
+            let command = try #require(fields?.first { $0.name == "request" }?.value)
+            commands.insert(command)
+            return Data(command.hasSuffix(".L") ? "D12.L1#0|0|0|28066".utf8 : "".utf8)
+        }
+    }
+
+    @Test
+    func primoLiveClockUsesPacketTimeAndResetsBetweenSessions() throws {
+        var feed = ApexLiveState()
+        let snapshot = feed.apply("init|r\ndyn2|countdown_text|17000_left", receivedAt: arrival)
+        let initial = try #require(snapshot)
+        #expect(initial.progress(at: arrival.addingTimeInterval(4)) == .remainingTime(seconds: 13))
+        #expect(initial.progress(at: arrival.addingTimeInterval(20)) == .remainingTime(seconds: 0))
+        let quiet = feed.apply("dyn2|text|Done", receivedAt: arrival.addingTimeInterval(21))
+        #expect(quiet?.progress == nil)
+        let restarted = feed.apply("init|r\ndyn1|count|8000", receivedAt: arrival)
+        #expect(restarted?.id != initial.id)
+        #expect(restarted?.progress(at: arrival.addingTimeInterval(4)) == .elapsed(seconds: 12))
+    }
+
+    @Test
+    func primoDebugShapeContainsSchemaAndNoMessageValues() {
+        let shape = ApexLiveState.diagnosticShape("""
+        init|r
+        title2||Private race title
+        grid||<tr><td data-type="dr">Name</td><td data-type="lap">Laps</td></tr><tr data-id="r123"><td>Private driver name</td></tr>
+        r123|*|28066
+        """)
+        #expect(shape.contains("columns=[dr,lap]"))
+        #expect(shape.contains("passing=1"))
+        #expect(!shape.contains("Private"))
+        #expect(!shape.contains("r123"))
+        #expect(!shape.contains("<tr"))
+    }
+
+    @Test
     func timingSnapshotKeepsTheOriginalPassingTimeInsteadOfPacketTime() throws {
         let earlier = arrival.addingTimeInterval(-3600)
         let oldTime = Int(earlier.timeIntervalSince1970 * 1000)
@@ -340,6 +478,44 @@ struct ActivityBoxLiveTimingTests {
     }
 
     @Test
+    func memberComparisonUsesIndependentRecordsAndRedactsIDs() throws {
+        let start = try #require(ActivityBoxDate.parse("2026-12-02T18:17:00+03:00"))
+        let frame = """
+        {"S":4,"T":\(Int(start.timeIntervalSince1970)),"D":[
+          {"D":1,"P":1,"N":"Alex","K":"17","B":32100,"M":"112233"},
+          {"D":2,"P":2,"N":"Ben","K":"18","B":32200,"M":445566},
+          {"D":3,"P":3,"N":"Cal","K":"19","B":32300,"M":778899},
+          {"D":4,"P":4,"N":"Dan","K":"20","B":32400,"M":778899}]}
+        """
+        let race = try #require(ActivityBoxLiveSnapshot.decode(Data(frame.utf8))).race(at: start.addingTimeInterval(600))
+        let rows = try JSONDecoder().decode([ActivityBoxPilotRanking].self, from: Data("""
+        [
+          {"position":1,"participant":"Alex","personId":"112233","kart":"17","date":"2026-12-02T18:17:00+03:00","score":"32.100"},
+          {"position":2,"participant":"Ben","personId":"999999","kart":"18","date":"2026-12-02T18:17:00+03:00","score":"32.200"},
+          {"position":3,"participant":"Cal","personId":"778899","kart":"19","date":"2026-12-02T18:17:00+03:00","score":"32.300"}
+        ]
+        """.utf8))
+        let window = ActivityBoxRacePortraits.window(around: start)
+        let report = race.memberComparison(track: .revo, records: rows, windows: [window])
+        #expect(report == "M values=4 duplicate groups=1 ranking rows=3 comparable=2 equal=1 different=1")
+        #expect(race.drivers.allSatisfy { $0.activityBoxPersonID == nil })
+        #expect(race.memberComparison(track: .revo, records: [], windows: [window]).contains("comparable=0"))
+    }
+
+    @Test
+    func webMemberIDsAreDiagnosticOnly() throws {
+        let frame = """
+        {"S":1,"D":[{"D":1,"P":1,"M":12345678901234567},{"D":2,"P":2,"M":"112233","personId":112233},{"D":3,"P":3,"M":0}]}
+        """
+        let snapshot = try #require(ActivityBoxLiveSnapshot.decode(Data(frame.utf8)))
+        let report = try #require(snapshot.identityDiagnostic(owner: "12345678901234567"))
+        #expect(report.contains("M=2 distinct=2"))
+        #expect(report.contains("matches=1 ownerMatches=1"))
+        #expect(!report.contains("112233") && !report.contains("12345678901234567"))
+        #expect(snapshot.race(at: .now).drivers.compactMap(\.activityBoxPersonID) == ["112233"])
+    }
+
+    @Test
     func directSnapshotDecodesRaceAndTimingAndWaitsForANewLap() throws {
         let first = Data("""
         {"S":1,"N":"[HEAT] 42","T":1796400000,"CS":1,"C":336754,"L":50,"E":2,
@@ -579,5 +755,107 @@ struct ActivityBoxLiveArchiveTests {
 
     private func snapshot(_ json: String, at now: Date) throws -> LiveRace {
         try #require(ActivityBoxLiveSnapshot.decode(Data(json.utf8))).race(at: now)
+    }
+}
+
+struct DriverDisplayTests {
+    @Test func consecutiveLapsAndMissingPackets() {
+        let now = Date.now
+        var state = DriverDisplayLaps()
+        var row = LiveDriver(id: "1", laps: 3, lastLap: 32_500, bestLap: 32_400)
+        state.update(row, at: now)
+        #expect(state.delta == nil)
+        row.laps = 4
+        row.lastLap = 32_200
+        row.bestLap = 32_200
+        state.update(row, at: now)
+        #expect(state.delta == -300)
+        #expect(state.record)
+        state.update(row, at: now.addingTimeInterval(2))
+        #expect(state.passing == now)
+        row.laps = 5
+        state.update(row, at: now)
+        #expect(state.delta == 0)
+        #expect(!state.record)
+        row.laps = 7
+        row.lastLap = 34_000
+        state.update(row, at: now)
+        #expect(state.delta == nil)
+        #expect(state.passing == nil)
+        state.update(nil, at: now)
+        #expect(state.last == nil)
+    }
+
+    @Test func bindsToOneDriverAndRace() {
+        let driver = LiveDriver(id: "kart:9:1", kart: "9")
+        let race = LiveRace(id: "first", name: "Heat", drivers: [driver])
+        let target = DriverDisplayTarget(driver: driver, race: race, origin: .activityBox)
+        let moved = LiveDriver(id: "kart:9:2", kart: "9")
+        #expect(target.resolve(LiveRace(id: "first", name: "Heat", drivers: [moved]), origin: .activityBox) == moved)
+        #expect(target.resolve(LiveRace(id: "first", name: "Heat", drivers: [moved, driver]), origin: .activityBox) == nil)
+        #expect(target.resolve(LiveRace(id: "next", name: "Heat", drivers: [driver]), origin: .activityBox) == nil)
+        #expect(target.resolve(race, origin: .standard) == nil)
+    }
+}
+
+struct LiveBoardLinkTests {
+    private let first = LiveDriver(id: "ab1", name: "Alex", kart: "5", bestLap: 32001)
+    private let second = LiveDriver(id: "ab2", name: "Alex", kart: "7", bestLap: 32101)
+    private let archive = LiveRace(id: "100", name: "Heat", drivers: [
+        LiveDriver(id: "13", name: "Alex", kart: "7", bestLap: 32101),
+        LiveDriver(id: "17", name: " ALEX ", kart: "5", bestLap: 32001)
+    ])
+
+    @Test func staleBoardAndDifferentRaceAreRejected() {
+        var links = LiveBoardLinks()
+        var other = second
+        other.bestLap = 32102
+        links.update(primary: LiveRace(id: "one", name: "", drivers: [first, other]), secondary: archive, track: .premium)
+        #expect(links.count == 0)
+        links.update(primary: LiveRace(id: "one", name: "", drivers: [first, second]), secondary: archive, track: .premium)
+        #expect(links.count == 2)
+        #expect(links.heatID == "100")
+        #expect(links.pilot(for: first, in: "one")?.reference.id == 17)
+        #expect(links.pilot(for: second, in: "one")?.reference.id == 13)
+        #expect(links.pilot(for: first, in: "two") == nil)
+        other.bestLap = 31999
+        links.update(primary: LiveRace(id: "one", name: "", drivers: [first, other]), secondary: archive, track: .premium)
+        #expect(links.pilot(for: other, in: "one")?.reference.id == 13)
+        other.kart = "8"
+        #expect(links.pilot(for: other, in: "one") == nil)
+        links.update(primary: LiveRace(id: "two", name: "", drivers: [first, other]), secondary: archive, track: .premium)
+        #expect(links.heatID == nil)
+        #expect(links.count == 0)
+    }
+
+    @Test func duplicateResultsCannotConfirmAProfile() {
+        var links = LiveBoardLinks()
+        let ambiguous = LiveRace(id: "100", name: "", drivers: archive.drivers + [LiveDriver(id: "19", name: "Alex", kart: "5", bestLap: 32001)])
+        links.update(primary: LiveRace(id: "one", name: "", drivers: [first, second]), secondary: ambiguous, track: .revo)
+        #expect(links.count == 0)
+        links.update(primary: LiveRace(id: "one", name: "", drivers: [first]), secondary: archive, track: .revo)
+        #expect(links.count == 0)
+    }
+
+    @Test func scheduledTimeIsOnlyUsedForRankings() throws {
+        let data = Data(#"{"S":1,"T":1797674400,"D":[{"D":1,"L":20}]}"#.utf8)
+        let race = try #require(ActivityBoxLiveSnapshot.decode(data)).race(at: Date(timeIntervalSince1970: 1797665800))
+        #expect(race.startedAt == nil)
+        #expect(race.rankingSlot == Date(timeIntervalSince1970: 1797663600))
+    }
+
+    @Test func finishDirectlyFollowedByStartIsObserved() async {
+        let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let store = ActivityBoxLiveArchiveStore(archiveURL: file)
+        let now = Date.now
+        let finished = LiveRace(id: "a", name: "", drivers: [first], flag: .finished)
+        let start = LiveRace(id: "b", name: "", drivers: [LiveDriver(id: "3", laps: 0)], flag: .running)
+        _ = await store.observe(finished, on: .pulkovo, at: now)
+        let signal = now.addingTimeInterval(5)
+        #expect(await store.observe(start, on: .pulkovo, at: signal) == signal)
+        _ = await store.observe(finished, on: .revo, at: now)
+        await store.beginConnection(on: .revo)
+        #expect(await store.observe(start, on: .revo, at: signal) == nil)
     }
 }
