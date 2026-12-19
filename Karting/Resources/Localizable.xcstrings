@@ -1,6 +1,52 @@
 {
   "sourceLanguage" : "ru",
   "strings" : {
+    "%@ · %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · %2$@"
+          }
+        }
+      }
+    },
+    "Без оценки: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unrated karts: %@"
+          }
+        }
+      }
+    },
+    "Группа сравнения %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comparison group %@"
+          }
+        }
+      }
+    },
+    "Сопоставлений: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Matched samples: %@"
+          }
+        }
+      }
+    },
     "Сохранить диагностику" : {
       "extractionState" : "manual",
       "localizations" : {
