@@ -236,6 +236,7 @@ extension PrimoBestTimesClient {
 struct PrimoProgressSeries: Identifiable {
     struct Point: Identifiable {
         let id: String
+        let startedAt: Date?
         let date: String?
         let race: String?
         let rank: String?
@@ -273,6 +274,17 @@ extension PrimoBestTimesClient {
         return (try Self.parseMobileProgress(payload), response.cookies)
     }
 
+    static func progressDate(_ text: String?) -> Date? {
+        guard let text else { return nil }
+        if let date = try? Date(text, strategy: .iso8601) { return date }
+        let value = text.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "T", with: " ")
+        let parts = value.split(separator: " ")
+        guard let day = parts.first else { return nil }
+        let format = day.prefix(4).allSatisfy(\.isNumber) ? "yyyy-MM-dd" : "dd.MM.yyyy"
+        let time = parts.count < 2 ? "" : (parts[1].count > 5 ? " HH:mm:ss" : " HH:mm")
+        return ArchiveTime.date(value.replacingOccurrences(of: "/", with: "."), format: format + time)
+    }
+
     static func parseMobileProgress(_ html: String) throws -> [PrimoProgressSeries] {
         let pattern = #"(?s)\bgraphic_data\s*=\s*(\{.*?\}|\[.*?\])\s*(?:;|</script\s*>)"#
         guard let raw = ArchiveHTML.firstCapture(pattern, in: html) else {
@@ -290,7 +302,8 @@ extension PrimoBestTimesClient {
                     guard let row = item as? [String: Any], let time = integer(row["time_millisecond"]), time > 0 else { return nil }
                     let id = string(row["session_id"]) ?? key
                     guard seen.insert(id).inserted else { return nil }
-                    return .init(id: id, date: string(row["date"]), race: string(row["race_name"]),
+                    let date = string(row["date"])
+                    return .init(id: id, startedAt: progressDate(date), date: date, race: string(row["race_name"]),
                                  rank: string(row["rank"]), milliseconds: time)
                 }
                 guard !points.isEmpty else { return nil }

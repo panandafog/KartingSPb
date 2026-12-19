@@ -307,6 +307,7 @@ private struct PrimoProgressView: View {
     @Environment(PrimoSession.self) private var session
     @State private var series: [PrimoProgressSeries]?
     @State private var selectedID = ""
+    @State private var filter = ProgressFilter()
     @State private var failure: String?
     @State private var attempt = 0
 
@@ -322,7 +323,13 @@ private struct PrimoProgressView: View {
                     }
                 }
                 if let selected = series.first(where: { $0.id == selectedID }) {
-                    progress(for: selected.points)
+                    let dates = selected.points.compactMap(\.startedAt)
+                    let intervals = filter.period.intervals(for: dates)
+                    let interval = filter.interval(in: intervals)
+                    if !dates.isEmpty {
+                        ProgressPeriodPicker(filter: $filter, intervals: intervals)
+                    }
+                    progress(for: selected.points.filter { dates.isEmpty || filter.includes($0.startedAt, in: interval) })
                 } else {
                     Text("Нет данных о прогрессе").foregroundStyle(.secondary)
                 }
@@ -355,8 +362,8 @@ private struct PrimoProgressView: View {
     @ViewBuilder
     private func progress(for points: [PrimoProgressSeries.Point]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Последние 30 заездов").font(.caption).foregroundStyle(.secondary)
-            let recent = Array(points.suffix(30))
+            let recent = points
+            ProgressSummary(times: points.map(\.milliseconds))
             let seconds = recent.map { Double($0.milliseconds) / 1000 }
             if let low = seconds.min(), let high = seconds.max() {
                 Chart {

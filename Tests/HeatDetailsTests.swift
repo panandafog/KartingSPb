@@ -4,6 +4,26 @@ import Testing
 @testable import Karting
 
 struct PresentationTests {
+    @Test func progressUsesMoscowCalendarAndSkipsEmptyPeriods() throws {
+        let sunday = try #require(ArchiveTime.date("04.01.2026 23:59", format: "dd.MM.yyyy HH:mm"))
+        let monday = sunday.addingTimeInterval(60)
+        let dates = [monday, sunday, monday]
+        let weeks = ProgressPeriod.week.intervals(for: dates)
+        #expect(weeks.count == 2)
+        #expect(ProgressPeriod.day.intervals(for: dates).count == 2)
+        #expect(ProgressPeriod.month.intervals(for: dates).count == 1)
+        #expect(ProgressPeriod.year.intervals(for: dates).count == 1)
+        var filter = ProgressFilter(period: .week)
+        #expect(filter.interval(in: weeks)?.start == monday)
+        filter.start = weeks.first?.start
+        #expect(!filter.includes(monday, in: filter.interval(in: weeks)))
+        #expect(filter.includes(sunday, in: filter.interval(in: weeks)))
+        #expect(ProgressFilter().includes(nil, in: nil))
+        #expect(PrimoBestTimesClient.progressDate("05/01/2026") == monday)
+        #expect(PrimoBestTimesClient.progressDate("2026-01-05 00:00:00") == monday)
+        #expect(PrimoBestTimesClient.progressDate("2026-01-04T21:00:00Z") == monday)
+    }
+
     @Test
     func raceRowsKeepSourceAndTrackIdentityAndPersonalResults() throws {
         let race = try JSONDecoder().decode(ActivityBoxRaceSummary.self, from: Data("""

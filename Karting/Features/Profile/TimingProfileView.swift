@@ -9,6 +9,7 @@ struct TimingProfileView: View {
     private let onUnavailable: (() -> Void)?
     @Environment(\.appServices) private var services
     @Environment(PilotLibrary.self) private var library
+    @State private var progressFilter = ProgressFilter()
     @State private var period: TimingPeriod
     @State private var profile: TimingProfile?
     @State private var error: String?
@@ -83,7 +84,10 @@ struct TimingProfileView: View {
             if !points.isEmpty {
                 Section("Лучшие круги по заездам") {
                     DataSourceNotice(reference.track.publicCatalogSource)
-                    LapTrendChart(trend: LapTrend(points: points))
+                    let intervals = progressFilter.period.intervals(for: points.map(\.date))
+                    let interval = progressFilter.interval(in: intervals)
+                    ProgressPeriodPicker(filter: $progressFilter, intervals: intervals)
+                    LapTrendChart(trend: LapTrend(points: points.filter { progressFilter.includes($0.date, in: interval) }))
                 }
             }
         }

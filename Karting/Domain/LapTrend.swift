@@ -25,3 +25,46 @@ struct LapTrend {
         }
     }
 }
+
+enum ProgressPeriod: CaseIterable {
+    case day, week, month, year, all
+
+    var title: String {
+        switch self {
+        case .day: String(localized: "День")
+        case .week: String(localized: "Неделя")
+        case .month: String(localized: "Месяц")
+        case .year: String(localized: "Год")
+        case .all: String(localized: "Все")
+        }
+    }
+
+    func intervals(for dates: [Date]) -> [DateInterval] {
+        let component: Calendar.Component
+        switch self {
+        case .day: component = .day
+        case .week: component = .weekOfYear
+        case .month: component = .month
+        case .year: component = .year
+        case .all: return []
+        }
+        var calendar = Calendar(identifier: .iso8601)
+        calendar.timeZone = ArchiveTime.moscow
+        return Set(dates.compactMap { calendar.dateInterval(of: component, for: $0) }).sorted { $0.start < $1.start }
+    }
+}
+
+struct ProgressFilter {
+    var period: ProgressPeriod = .all
+    var start: Date?
+
+    func interval(in intervals: [DateInterval]) -> DateInterval? {
+        intervals.first { $0.start == start } ?? intervals.last
+    }
+
+    func includes(_ date: Date?, in interval: DateInterval?) -> Bool {
+        guard period != .all else { return true }
+        guard let date, let interval else { return false }
+        return date >= interval.start && date < interval.end
+    }
+}

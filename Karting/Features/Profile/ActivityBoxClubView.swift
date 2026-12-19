@@ -101,32 +101,21 @@ struct ActivityBoxProfileHistory: View {
     let track: RaceTrack
     let pilot: PersonalPilotPresentation
     let saved: Bool
-    @State private var month: Date?
+    @State private var filter = ProgressFilter()
     @State private var expanded = false
 
-    private func monthStart(_ race: ActivityBoxRaceSummary) -> Date? {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = ArchiveTime.moscow
-        return race.startedAt.flatMap { calendar.dateInterval(of: .month, for: $0)?.start }
-    }
-
     var body: some View {
-        let months = Set(pilot.races.compactMap(monthStart)).sorted(by: >)
-        let selected = pilot.races.filter { month == nil || monthStart($0) == month }
+        let dates = pilot.races.compactMap(\.startedAt)
+        let intervals = filter.period.intervals(for: dates)
+        let interval = filter.interval(in: intervals)
+        let selected = pilot.races.filter { filter.includes($0.startedAt, in: interval) }
         let trend = LapTrend(points: selected.compactMap(\.personalLapTrendPoint))
         if !pilot.races.isEmpty {
             Section("Мои лучшие круги") {
                 DataSourceNotice(saved ? .onDevice : .activityBoxHistory)
-                if !months.isEmpty {
-                    Picker("Период", selection: $month) {
-                        Text("Всё время").tag(nil as Date?)
-                        ForEach(months, id: \.self) { date in
-                            Text(date.formatted(Date.FormatStyle(timeZone: ArchiveTime.moscow).month(.wide).year()))
-                                .tag(Optional(date))
-                        }
-                    }
-                    .onChange(of: month) { expanded = false }
-                    .onChange(of: months) { if let month, !months.contains(month) { self.month = nil } }
+                if !dates.isEmpty {
+                    ProgressPeriodPicker(filter: $filter, intervals: intervals)
+                        .onChange(of: interval) { expanded = false }
                 }
                 if trend.points.isEmpty {
                     Text("В загруженных заездах пока нет результатов с датой и временем круга.").foregroundStyle(.secondary)
@@ -158,7 +147,7 @@ struct ActivityBoxProfileHistory: View {
     private func statistics(_ selected: [ActivityBoxRaceSummary]) -> some View {
         let stats = PersonalRaceStats(selected)
         return Section("Статистика") {
-            if month == nil {
+            if filter.period == .all {
                 DataSourceNotice(saved ? .onDevice : .activityBoxProfile)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 126), alignment: .topLeading)], spacing: 16) {
                     ForEach(pilot.statistics) { fact in
@@ -173,17 +162,17 @@ struct ActivityBoxProfileHistory: View {
             }
             if !selected.isEmpty {
                 DataSourceNotice(saved ? .onDevice : .activityBoxHistory)
-                if month != nil || !pilot.hasRaceCount {
+                if filter.period != .all || !pilot.hasRaceCount {
                     LabeledContent("Заездов", value: String(selected.count))
                 }
-                if let best = stats.best, month != nil || !pilot.hasBestLap {
+                if let best = stats.best, filter.period != .all || !pilot.hasBestLap {
                     LabeledContent("Лучший круг", value: ArchiveTime.formatted(best))
                 }
                 if !stats.dates.isEmpty { LabeledContent("Дней на трассе", value: String(stats.dates.count)) }
                 if let average = stats.average {
                     LabeledContent("Среднее место", value: average.formatted(.number.precision(.fractionLength(1))))
                     LabeledContent("Подиумы", value: String(stats.podiums))
-                    if month != nil || !pilot.hasWinCount { LabeledContent("Победы", value: String(stats.wins)) }
+                    if filter.period != .all || !pilot.hasWinCount { LabeledContent("Победы", value: String(stats.wins)) }
                 }
             }
         }
@@ -213,7 +202,7 @@ private struct RaceWinnersSection: View {
                             .navigationTitle(winner.name)
                         } label: {
                             let pilot = ActivityBoxFavoritePilot(track: track, id: winner.id, name: winner.name)
-                            HStack {
+                            HStack(spacing: 14) {
                                 ActivityBoxPortrait(pilot: pilot, size: 32)
                                 LabeledContent(winner.name, value: String(winner.victories.count))
                             }
