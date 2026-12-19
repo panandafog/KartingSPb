@@ -169,6 +169,12 @@ struct TimingProfileView: View {
             if reference.kind == .driver {
                 let pilot = presentedPilot
                 library.updateName(pilot.displayName, for: reference, nickname: pilot.nickname)
+                let results = loaded.results.compactMap { row -> PilotResultIndex.Result? in
+                    guard row.counterpart?.kind == .kart else { return nil }
+                    return PilotResultIndex.Result(name: loaded.name, date: row.date, kart: row.counterpartName,
+                                                   lap: row.lapTime, reference: reference)
+                }
+                library.indexResults(on: reference.track, archive: results)
             }
         } catch {
             if !Task.isCancelled {

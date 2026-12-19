@@ -4,6 +4,25 @@ import Testing
 @testable import Karting
 
 struct PresentationTests {
+    @Test func lapEvidenceRequiresDistinctConsecutiveTimesAndCompatibleKart() throws {
+        func result(_ name: String, _ times: [Int], kart: String? = nil) -> DriverResult {
+            var driver = DriverResult(id: 1, position: name == "A" ? "1" : "2", name: name,
+                                      kart: kart, laps: times.count, bestLap: "31.100")
+            driver.lapResults = times.enumerated().map { LapResult(id: $0.offset, number: $0.offset + 1, time: $0.element) }
+            return driver
+        }
+        let laps = [32110, 31450, 31100, 32888]
+        let finish = try #require(PilotRaceMatch.Finish(result("A", laps, kart: "5")))
+        let shifted = result("B", [45110] + laps)
+        #expect(!finish.matches(shifted))
+        #expect(finish.matchesLaps(shifted))
+        #expect(!finish.matchesLaps(result("B", laps, kart: "6")))
+        #expect(!finish.matchesLaps(result("B", [32110, 31450, 31100, 32889])))
+        #expect(!finish.matchesLaps(result("B", [32110, 31450, 0, 31100, 32888])))
+        let repeated = result("A", Array(repeating: 31100, count: 6))
+        #expect(PilotRaceMatch.Finish(repeated)?.matchesLaps(repeated) == false)
+    }
+
     @Test func progressUsesMoscowCalendarAndSkipsEmptyPeriods() throws {
         let sunday = try #require(ArchiveTime.date("04.01.2026 23:59", format: "dd.MM.yyyy HH:mm"))
         let monday = sunday.addingTimeInterval(60)
@@ -1675,5 +1694,161 @@ extension ActivityBoxVenueRoutingTests {
         let result = try #require(UIImage(data: jpeg))
         #expect(result.size == CGSize(width: 640, height: 640))
         #expect(await ActivityBoxProfileEditor.squarePhoto(Data()) == nil)
+    }
+}
+
+@MainActor
+struct PilotResultIndexTests {
+    private func ranking(_ id: String) throws -> ActivityBoxPilotRanking {
+        let json = """
+        {"position":1,"participant":"Racer","personId":"\(id)","kart":"7","date":"2026-12-02T18:17:00+03:00","score":"32.100"}
+        """
+        return try JSONDecoder().decode(ActivityBoxPilotRanking.self, from: Data(json.utf8))
+    }
+
+    @Test(arguments: [true, false])
+    func learnsAcrossLaunchesAndRespectsUnlink(rankingFirst: Bool) throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let row = try ranking("123")
+        let ref = try #require(TimingProfileReference(track: .premium, kind: .driver, id: 8))
+        let result = try #require(PilotResultIndex.Result(name: "racer", date: row.recordedAt, kart: "7", lap: 32100, reference: ref))
+        let first = PilotLibrary(defaults: defaults)
+        first.setActivityBoxSession(true, on: .premium)
+        first.indexResults(on: .premium, archive: rankingFirst ? [] : [result], rankings: rankingFirst ? [row] : [])
+        #expect(first.activityBoxPilot(for: ref) == nil)
+        let second = PilotLibrary(defaults: defaults)
+        second.setActivityBoxSession(true, on: .premium)
+        second.indexResults(on: .premium, archive: rankingFirst ? [result] : [], rankings: rankingFirst ? [] : [row])
+        let linked = try #require(PilotLibrary(defaults: defaults).activityBoxPilot(for: ref))
+        #expect(linked.id == "123")
+        #expect(second.linkedArchivePilots(on: .premium, matching: "123").map(\.reference) == [ref])
+        second.unlink(linked)
+        let third = PilotLibrary(defaults: defaults)
+        third.setActivityBoxSession(true, on: .premium)
+        let another = try #require(PilotResultIndex.Result(name: "Other", date: row.recordedAt, kart: "9", lap: 32500, reference: ref))
+        third.indexResults(on: .premium, archive: [another])
+        #expect(third.activityBoxPilot(for: ref) == nil)
+    }
+
+    @Test func rejectsConflictingEvidenceAndUnrelatedResults() throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let library = PilotLibrary(defaults: defaults)
+        library.setActivityBoxSession(true, on: .premium)
+        library.setActivityBoxSession(true, on: .narvskaya)
+        let row = try ranking("123")
+        let date = try #require(row.recordedAt)
+        let ref = try #require(TimingProfileReference(track: .premium, kind: .driver, id: 8))
+        let other = try #require(TimingProfileReference(track: .premium, kind: .driver, id: 9))
+        let result = try #require(PilotResultIndex.Result(name: "Racer", date: date, kart: "7", lap: 32100, reference: ref))
+        library.indexResults(on: .narvskaya, rankings: [row])
+        library.indexResults(on: .premium, archive: [result])
+        #expect(library.activityBoxPilot(for: ref) == nil)
+        library.indexResults(on: .premium, rankings: [row, try ranking("456")])
+        #expect(library.activityBoxPilot(for: ref) == nil)
+        let box = ActivityBoxFavoritePilot(track: .premium, id: "123", name: "Racer")
+        library.rememberConfirmed([ref, other].map { PilotLink(archive: Pilot(reference: $0, name: "Racer"), activityBox: box) }, on: .premium)
+        #expect(library.archivePilot(for: box) == nil)
+        var index = PilotResultIndex()
+        let mismatches = [
+            PilotResultIndex.Result(name: "Racer", date: date, kart: "8", lap: 32100, reference: ref),
+            PilotResultIndex.Result(name: "Racer", date: date, kart: "7", lap: 32101, reference: ref),
+            PilotResultIndex.Result(name: "Racer", date: date.addingTimeInterval(600), kart: "7", lap: 32100, reference: ref)
+        ].compactMap { $0 }
+        let added = index.add(mismatches, records: [row], on: .premium)
+        #expect(added)
+        #expect(index.candidates(on: .premium).isEmpty)
+        let changed = index.add(mismatches, records: [row], on: .premium)
+        #expect(!changed)
+    }
+}
+
+struct RelatedPilotHistoryTests {
+    @Test func prioritizesWinsWithoutRepeatingTheCurrentRaceOrUnrelatedDays() throws {
+        let races = try JSONDecoder().decode([ActivityBoxRaceSummary].self, from: Data("""
+        [
+          {"id":"current","date":"2026-12-01T10:00:00+03:00","winner":"Racer","winnerPersonId":"1"},
+          {"id":"other","date":"2026-11-01T10:00:00+03:00","winner":"Someone","winnerPersonId":"2"},
+          {"id":"near","date":"2026-12-01T10:30:00+03:00"},
+          {"id":"near","date":"2026-12-01T10:30:00+03:00"},
+          {"id":"win","date":"2026-11-01T10:30:00+03:00","winner":"RACER","winnerPersonId":"1"},
+          {"id":"old","date":"2026-11-01T10:40:00+03:00","winner":"Racer"}
+        ]
+        """.utf8))
+        let ref = try #require(TimingProfileReference(track: .premium, kind: .driver, id: 8))
+        let target = Pilot(reference: ref, name: "Driver", nickname: "Racer")
+        let start = try #require(races.first?.startedAt)
+        let selected = RacePilotEvidence.relatedRaces(races, targets: [target], start: start, excluding: "current")
+        #expect(selected.map(\.id) == ["win", "near"])
+    }
+
+    @Test func requiresSamePublicDriverAndRejectsConflictingRankings() throws {
+        let ref = try #require(TimingProfileReference(track: .premium, kind: .driver, id: 8))
+        let other = try #require(TimingProfileReference(track: .premium, kind: .driver, id: 9))
+        let pilot = Pilot(reference: ref, name: "Racer")
+        let row = try JSONDecoder().decode(ActivityBoxPilotRanking.self, from: Data("""
+        {"position":1,"participant":"Racer","personId":"123","kart":"7","date":"2026-12-02T18:17:00+03:00","score":"32.100"}
+        """.utf8))
+        let date = try #require(row.recordedAt)
+        func evidence(_ rows: [ActivityBoxPilotRanking]) -> RacePilotEvidence {
+            let portraits = ActivityBoxRacePortraits(track: .premium, startedAt: date, records: rows)
+            return RacePilotEvidence(pilots: [1: pilot], karts: [1: "7"], records: rows, portraits: portraits,
+                                     archiveFailed: false, rankingFailed: false, lapMatches: 0)
+        }
+        var driver = DriverResult(id: 1, position: "1", name: "Racer", kart: nil, laps: 10, bestLap: "32.100")
+        driver.activityBoxPersonID = "456"
+        #expect(evidence([]).verifiedLinks(in: [driver], for: [other]).isEmpty)
+        #expect(evidence([]).verifiedLinks(in: [driver], for: [ref]).first?.activityBox.id == "456")
+        #expect(evidence([row]).verifiedLinks(in: [driver], for: [ref]).isEmpty)
+        driver.activityBoxPersonID = nil
+        #expect(evidence([row]).verifiedLinks(in: [driver], for: [ref]).first?.activityBox.id == "123")
+        #expect(evidence([]).verifiedLinks(in: [driver], for: [ref]).isEmpty)
+    }
+}
+
+struct PilotCalendarTests {
+    private func record(id: String) throws -> ActivityBoxPilotRanking {
+        try JSONDecoder().decode(ActivityBoxPilotRanking.self, from: Data("""
+        {"position":1,"participant":"Racer","personId":"\(id)","kart":"7","date":"2026-12-02T18:17:00+03:00","score":"32.100"}
+        """.utf8))
+    }
+
+    @Test func scheduledResultMustAlsoMatchThePublishedProtocol() throws {
+        let row = try record(id: "123")
+        let start = try #require(row.recordedAt).addingTimeInterval(1200)
+        let ref = try #require(TimingProfileReference(track: .premium, kind: .driver, id: 8))
+        let pilot = Pilot(reference: ref, name: "Racer")
+        var driver = DriverResult(id: 1, position: "2", name: "Racer", kart: "7", laps: 10, bestLap: "32.100")
+        driver.profile = ref
+        var heat = HeatDetails(startedAt: start, drivers: [driver])
+        #expect(heat.confirms(row, for: pilot))
+        heat.startedAt = start.addingTimeInterval(3600)
+        #expect(!heat.confirms(row, for: pilot))
+        heat.startedAt = start
+        driver.profile = TimingProfileReference(track: .narvskaya, kind: .driver, id: 8)
+        heat.drivers.append(driver)
+        #expect(!heat.confirms(row, for: pilot))
+        heat.drivers = [driver]
+        #expect(!heat.confirms(row, for: pilot))
+    }
+
+    @Test func rejectsMultipleHeatsAndInconsistentIDs() throws {
+        let row = try record(id: "123")
+        let start = try #require(row.recordedAt).addingTimeInterval(600)
+        let kart = try #require(TimingProfileReference(track: .premium, kind: .kart, id: 7))
+        func result(_ id: Int) -> TimingProfileResult {
+            let heat = HeatSummary(id: id, name: "Heat", date: "", time: "", driverCount: nil)
+            return TimingProfileResult(id: id, heat: heat, lapTime: 32100, date: start, when: "", counterpart: kart, counterpartName: "7")
+        }
+        let other = try record(id: "456")
+        let missing = try record(id: "0")
+        #expect(PilotArchiveLinkResolver.calendarMatches([row, row], results: [result(1)])[1]?.pilotID == "123")
+        #expect(PilotArchiveLinkResolver.calendarMatches([row], results: [result(1), result(2)]).isEmpty)
+        #expect(PilotArchiveLinkResolver.calendarMatches([row, other], results: [result(1)]).isEmpty)
+        #expect(PilotArchiveLinkResolver.calendarMatches([row, missing], results: [result(1)]).isEmpty)
+        #expect(PilotArchiveLinkResolver.calendarMatches([missing], results: [result(1)]).isEmpty)
     }
 }

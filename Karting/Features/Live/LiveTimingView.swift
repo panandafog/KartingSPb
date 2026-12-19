@@ -160,6 +160,9 @@ struct LiveTimingView: View {
         .task(id: archiveHeatID) { [heatID = archiveHeatID] in
             if let heatID { await model.loadArchiveStart(heatID: heatID, track: track, archive: services.archive) }
         }
+        .onChange(of: confirmedLinks, initial: true) { _, links in
+            library.rememberConfirmed(links, on: track)
+        }
         .task(id: portraitRequest) { [request = portraitRequest] in
             guard let request else { return }
             if let portraits = await services.activityBoxAccounts.racePortraits(on: request.track, startedAt: request.startedAt),
@@ -224,6 +227,18 @@ struct LiveTimingView: View {
                 Label(favorite ? String(localized: "Убрать из избранного") : String(localized: "В избранное"),
                       systemImage: favorite ? "star.slash" : "star")
             }
+        }
+    }
+
+    private var confirmedLinks: [PilotLink] {
+        guard supplementalTrack != nil, scope.signedIntoActivityBox, let race else { return [] }
+        let portraits = racePortraits?.track == track && racePortraits?.startedAt == rankingDate ? racePortraits : nil
+        return race.drivers.compactMap { driver in
+            guard let archive = model.links.pilot(for: driver, in: race.id), let name = driver.name else { return nil }
+            let direct = ActivityBoxPilotIdentity.id(driver.activityBoxPersonID)
+            let ranked = portraits?.pilot(name: name, kart: driver.kart, bestLap: driver.bestLap)
+            guard let id = direct ?? ranked?.id, ranked == nil || ranked?.id == id else { return nil }
+            return PilotLink(archive: archive, activityBox: ActivityBoxFavoritePilot(track: track, id: id, name: name))
         }
     }
 

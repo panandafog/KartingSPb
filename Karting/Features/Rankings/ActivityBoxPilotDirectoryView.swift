@@ -19,6 +19,7 @@ struct ActivityBoxPilotDirectoryView: View {
     private let selectionTitle: String
     private let onSelectPilot: ((ActivityBoxFavoritePilot) -> Void)?
     @Environment(\.appServices) private var services
+    @Environment(PilotLibrary.self) private var library
     @State private var state: ActivityBoxDirectoryState = .loading
     @State private var search: String
     @State private var loading = false
@@ -98,6 +99,7 @@ struct ActivityBoxPilotDirectoryView: View {
         do {
             let directory = try await services.activityBoxAccounts.pilotDirectory(on: track)
             try Task.checkCancellation()
+            if let directory { library.indexResults(on: track, rankings: directory.rankingRecords) }
             state = directory.map(ActivityBoxDirectoryState.results) ?? .signInRequired
         } catch {
             if !Task.isCancelled, state.directory == nil { state = .failed }

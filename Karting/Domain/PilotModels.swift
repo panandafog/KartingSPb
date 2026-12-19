@@ -115,6 +115,7 @@ enum PilotRaceMatch {
         let position: Int
         let bestLap: Int
         var kart: String?
+        private var sequence: [Int] = []
 
         init?(name: String, position: Int?, bestLap: Int?, kart: String? = nil) {
             let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -129,12 +130,38 @@ enum PilotRaceMatch {
 
         init?(_ result: DriverResult) {
             self.init(name: result.name, position: result.position.flatMap(Int.init),
-                      bestLap: ArchiveTime.milliseconds(result.bestLap), kart: result.kart)
+                      bestLap: ArchiveTime.milliseconds(result.bestLap), kart: result.kartForBestLap)
+            sequence = Self.lapSequence(result)
+        }
+
+        private static func lapSequence(_ result: DriverResult) -> [Int] {
+            result.lapResults.map { lap in
+                guard lap.countsForRace, let time = lap.time, time > 0 else { return 0 }
+                return time
+            }
+        }
+
+        // Match consecutive timed laps even when the feeds disagree about the out lap.
+        func matchesLaps(_ result: DriverResult) -> Bool {
+            guard sequence.count >= 4, result.lapResults.count >= 4,
+                  ArchiveTime.milliseconds(result.bestLap) == bestLap else { return false }
+            if let kart = ActivityBoxKartRecord.kartNumber(kart),
+               let other = ActivityBoxKartRecord.kartNumber(result.kartForBestLap), kart != other { return false }
+            let other = Self.lapSequence(result)
+            let starts = Dictionary(grouping: other.indices, by: { other[$0] })
+            for index in 0...(sequence.count - 4) {
+                let laps = sequence[index..<(index + 4)]
+                guard !laps.contains(0), Set(laps).count == 4 else { continue }
+                for start in starts[sequence[index]] ?? [] where start + 4 <= other.count {
+                    if laps.elementsEqual(other[start..<(start + 4)]) { return true }
+                }
+            }
+            return false
         }
 
         func matches(_ result: DriverResult) -> Bool {
             guard result.position.flatMap(Int.init) == position, ArchiveTime.milliseconds(result.bestLap) == bestLap else { return false }
-            if let kart = kart.flatMap(Int.init), let otherKart = result.kart.flatMap(Int.init), kart != otherKart { return false }
+            if let kart = kart.flatMap(Int.init), let otherKart = result.kartForBestLap.flatMap(Int.init), kart != otherKart { return false }
             return [result.name, result.nickname].compactMap { $0 }.contains {
                 $0.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare(name) == .orderedSame
             }

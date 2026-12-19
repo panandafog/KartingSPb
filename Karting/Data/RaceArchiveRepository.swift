@@ -53,7 +53,7 @@ struct PilotArchiveLinkResolver {
     let catalog: any PilotCatalog
 
     func resolve(_ pilot: Pilot, matchedBy lookup: ArchiveRacePilotLookup, raceID: String?,
-                 published: [ActivityBoxPilotRanking]? = nil) async throws -> ActivityBoxFavoritePilot? {
+                 published: [ActivityBoxPilotRanking]? = nil, searchOtherRaces: Bool = true) async throws -> ActivityBoxFavoritePilot? {
         guard pilot.reference.track == lookup.track, let day = ArchiveTime.day(containing: lookup.startedAt) else { return nil }
         let names = Set([lookup.finish.name, pilot.name, pilot.nickname].compactMap { $0 }.map(Self.normalizedName))
         let windows = ActivityBoxRankingTime.raceWindows(start: lookup.startedAt, end: lookup.startedAt.addingTimeInterval(12 * 60))
@@ -61,7 +61,7 @@ struct PilotArchiveLinkResolver {
             try await accounts.publishedPilotRecords(on: lookup.track, during: windows + [day], raceID: raceID)
         }
         var ids = try await verifiedIDs(in: records, for: pilot, names: names)
-        if ids.isEmpty, published == nil {
+        if ids.isEmpty, searchOtherRaces {
             let other = try await otherRaceRecords(for: pilot, near: lookup.startedAt, raceID: raceID)
             ids = try await verifiedIDs(in: other, for: pilot, names: names)
         }
@@ -92,10 +92,14 @@ struct PilotArchiveLinkResolver {
         let profile = try await catalog.profile(pilot.reference, period: .fortnight)
         let track = pilot.reference.track
         var seen: Set<Int> = []
-        let anchors = profile.results.filter { result in
+        let eligible = profile.results.filter { result in
             guard let date = result.date, abs(date.timeIntervalSince(start)) >= 120 else { return false }
-            return result.counterpart?.kind == .kart && seen.insert(result.heat.id).inserted
-        }.prefix(2)
+            return result.counterpart?.kind == .kart && result.counterpart?.track == track && result.lapTime > 0
+        }
+        let fastest = eligible.sorted { $0.lapTime < $1.lapTime }
+        let newest = eligible.sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }
+        let anchors = (fastest.prefix(2) + newest).filter { seen.insert($0.heat.id).inserted }.prefix(4)
+        guard !anchors.isEmpty else { return [] }
         let windows = anchors.flatMap { entry in
             entry.date.map { ActivityBoxRankingTime.raceWindows(start: $0, end: $0.addingTimeInterval(6 * 60)) } ?? []
         }
@@ -137,5 +141,76 @@ struct PilotArchiveLinkResolver {
               ArchiveTime.milliseconds(winner.bestLap) == lap,
               let reference = winner.profile, reference.track == track, reference.kind == .driver else { return nil }
         return (heat.id, Pilot(reference: reference, name: winner.name, nickname: winner.nickname))
+    }
+}
+
+extension PilotArchiveLinkResolver {
+    // A broad leaderboard can omit a pilot whose result appears in a shorter time slot.
+    static func precedingSlots(_ start: Date) -> [ClosedRange<Date>] {
+        (1...6).map { slot in
+            let from = start.addingTimeInterval(-Double(slot * 900))
+            return from...from.addingTimeInterval(900)
+        }
+    }
+
+    func additionalLinks(for pilots: [Pilot], on track: RaceTrack, start: Date, raceID: String?) async -> [PilotLink] {
+        let targets = pilots.filter { $0.reference.track == track && $0.reference.kind == .driver }
+        guard !targets.isEmpty, !Task.isCancelled else { return [] }
+        let records = (try? await accounts.publishedPilotRecords(on: track, during: Self.precedingSlots(start), raceID: raceID)) ?? []
+        var links: [PilotLink] = []
+        for pilot in targets {
+            guard !Task.isCancelled else { return [] }
+            let names = Set([pilot.name, pilot.nickname].compactMap { $0 }.map(Self.normalizedName))
+            guard !names.isEmpty else { continue }
+            do {
+                var ids = try await verifiedIDs(in: records, for: pilot, names: names)
+                if ids.isEmpty {
+                    let candidates = records.filter { names.contains(Self.normalizedName($0.displayName)) }
+                    guard candidates.contains(where: { $0.pilotID != nil }) else { continue }
+                    ids = try await calendarIDs(for: pilot, candidates: candidates)
+                }
+                guard ids.count == 1, let id = ids.first else { continue }
+                let box = ActivityBoxFavoritePilot(track: track, id: id, name: pilot.nickname ?? pilot.displayName)
+                links.append(PilotLink(archive: pilot, activityBox: box))
+            } catch is CancellationError {
+                return []
+            } catch {
+                continue
+            }
+        }
+        return links
+    }
+
+    private func calendarIDs(for pilot: Pilot, candidates: [ActivityBoxPilotRanking]) async throws -> Set<String> {
+        let profile = try await catalog.profile(pilot.reference, period: .fortnight)
+        let track = pilot.reference.track
+        let results = profile.results.filter { $0.counterpart?.kind == .kart && $0.counterpart?.track == track }
+        // A scheduled slot can precede the actual start. Check the exact heat listed on the public profile.
+        let matched = Self.calendarMatches(candidates, results: results)
+        var ids = Set<String>()
+        for (heatID, record) in matched.sorted(by: { $0.key > $1.key }).prefix(4) {
+            try Task.checkCancellation()
+            guard let heat = results.first(where: { $0.heat.id == heatID })?.heat, let id = record.pilotID else { continue }
+            let details = try await archive.results(track: track, heat: heat)
+            if details.confirms(record, for: pilot) { ids.insert(id) }
+        }
+        return ids
+    }
+
+    static func calendarMatches(_ candidates: [ActivityBoxPilotRanking], results: [TimingProfileResult]) -> [Int: ActivityBoxPilotRanking] {
+        var groups: [Int: [ActivityBoxPilotRanking]] = [:]
+        for record in candidates {
+            guard let time = record.lapTime, let kart = ActivityBoxKartRecord.kartNumber(record.kart),
+                  let stamp = record.recordedAt else { continue }
+            let heats = Set(results.compactMap { row -> Int? in
+                guard let date = row.date, (-3600...1800).contains(stamp.timeIntervalSince(date)),
+                      row.lapTime == time, row.counterpartName == kart || row.counterpart?.id.description == kart else { return nil }
+                return row.heat.id
+            })
+            if heats.count == 1, let id = heats.first { groups[id, default: []].append(record) }
+        }
+        let all = groups.values.flatMap { $0 }
+        guard Set(all.map(\.pilotID)).count == 1, all.first?.pilotID != nil else { return [:] }
+        return groups.compactMapValues(\.first)
     }
 }

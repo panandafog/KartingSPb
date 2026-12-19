@@ -272,6 +272,7 @@ private extension PilotsView {
             do {
                 if let entries = try await services.activityBoxAccounts.pilotRankings(on: scope.track, period: scope.period) {
                     try Task.checkCancellation()
+                    library.indexResults(on: scope.track, rankings: entries)
                     activityBoxRankings[scope] = entries
                     activityBoxIssues[scope] = nil
                     return
@@ -302,6 +303,7 @@ private extension PilotsView {
         do {
             let directory = try await services.activityBoxAccounts.pilotDirectory(on: track)
             try Task.checkCancellation()
+            if let directory { library.indexResults(on: track, rankings: directory.rankingRecords) }
             activityBoxSearchState = directory.map(ActivityBoxDirectoryState.results) ?? .signInRequired
         } catch {
             if !Task.isCancelled { activityBoxSearchState = .failed }

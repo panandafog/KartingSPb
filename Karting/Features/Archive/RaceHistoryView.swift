@@ -123,8 +123,14 @@ private struct MyRacesView: View {
             }
         }
         .navigationTitle("Мои заезды")
+        .modifier(DebugOptionsToolbar(report: coverageReport))
         .task { if !loaded { await load() } }
         .refreshable { await load() }
+    }
+
+    private var coverageReport: (@MainActor () async throws -> String)? {
+        guard let races, !races.isEmpty else { return nil }
+        return { try await PilotCoverage.report(races, on: track, services: services, library: library) }
     }
 
     private func load() async {

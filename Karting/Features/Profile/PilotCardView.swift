@@ -14,8 +14,11 @@ struct PilotCardView: View {
 
     private var archive: Pilot? { identity.archive ?? identity.activityBox.flatMap(library.archivePilot(for:)) }
     private var activityBox: ActivityBoxFavoritePilot? {
-        if let archive = identity.archive { return library.activityBoxPilot(for: archive.reference) }
-        return identity.activityBox
+        guard let archive = identity.archive else { return identity.activityBox }
+        if let linked = library.activityBoxPilot(for: archive.reference) { return linked }
+        guard let candidate = identity.activityBox, candidate.track == archive.reference.track,
+              library.allowsAutoLink(candidate), library.archivePilot(for: candidate) == nil else { return nil }
+        return candidate
     }
 
     var body: some View {
@@ -24,9 +27,8 @@ struct PilotCardView: View {
                 if library.isMe(activityBox) {
                     AnyView(ActivityBoxProfileView(track: activityBox.track))
                 } else {
-                    ActivityBoxPilotDetailsView(pilot: activityBox, initialDetails: details, raceStart: raceStart, onUnavailable: {
-                        if displayedSource == nil, archive != nil { displayedSource = .standard }
-                    })
+                    ActivityBoxPilotDetailsView(pilot: activityBox, initialDetails: details, raceStart: raceStart,
+                                                knownArchive: archive)
                     .id(PilotIdentity(archive: nil, activityBox: activityBox).id)
                 }
             } else if let archive {
@@ -304,7 +306,7 @@ struct ActivityBoxPilotDetailsView: View {
     let pilot: ActivityBoxFavoritePilot
     var initialDetails: PilotCardDetails?
     var raceStart: Date?
-    var onUnavailable: (() -> Void)?
+    var knownArchive: Pilot?
     var selectionTitle = String(localized: "Связать этот профиль")
     var onSelect: (() -> Void)?
     @Environment(\.appServices) private var services
@@ -341,9 +343,6 @@ struct ActivityBoxPilotDetailsView: View {
                         factRows(details.periodResults)
                     }
                 }
-                if onSelect == nil, let archive = library.archivePilot(for: pilot) {
-                    PilotArchiveHistorySection(pilot: archive)
-                }
                 if !details.victories.isEmpty {
                     Section("Победы в ваших заездах") {
                         DataSourceNotice(.activityBoxHistory)
@@ -368,6 +367,9 @@ struct ActivityBoxPilotDetailsView: View {
                 Button("Обновить") { retry += 1 }
             } else {
                 LoadingIndicator("Загрузка карточки…")
+            }
+            if onSelect == nil, let archive = library.archivePilot(for: pilot) ?? knownArchive {
+                PilotArchiveHistorySection(pilot: archive)
             }
         }
         .navigationTitle(details?.pilot.name ?? pilot.name)
@@ -396,12 +398,10 @@ struct ActivityBoxPilotDetailsView: View {
                 loaded = details
             case .unavailable(let reason):
                 message = reason
-                onUnavailable?()
             }
         } catch {
             if !Task.isCancelled {
                 message = String(localized: "Не удалось загрузить каталог Activity Box.")
-                onUnavailable?()
             }
         }
     }

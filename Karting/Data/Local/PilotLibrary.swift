@@ -15,6 +15,7 @@ final class PilotLibrary {
 
     private static let storageKey = "pilotLibrary"
     private let defaults: UserDefaults
+    @ObservationIgnored private var indexes: [RaceTrack: PilotResultIndex] = [:]
     private var saved: SavedPilots
     var portraitVersions: [RaceTrack: UUID] = [:]
     private var signedInTracks: Set<RaceTrack> = []
@@ -203,5 +204,45 @@ final class PilotLibrary {
         if let data = try? JSONEncoder().encode(saved) {
             defaults.set(data, forKey: Self.storageKey)
         }
+    }
+}
+
+extension PilotLibrary {
+    func indexResults(on track: RaceTrack, archive: [PilotResultIndex.Result] = [], rankings: [ActivityBoxPilotRanking] = []) {
+        guard track.usesActivityBox, hasActivityBoxSession(on: track), !archive.isEmpty || !rankings.isEmpty else { return }
+        let key = "pilotResultIndex.v1.\(track.rawValue)"
+        var index = indexes[track] ?? defaults.data(forKey: key).flatMap {
+            try? JSONDecoder().decode(PilotResultIndex.self, from: $0)
+        } ?? PilotResultIndex()
+        let changed = index.add(archive, records: rankings, on: track)
+        indexes[track] = index
+        guard changed else { return }
+        if let data = try? JSONEncoder().encode(index) { defaults.set(data, forKey: key) }
+        rememberConfirmed(index.candidates(on: track), on: track)
+    }
+
+    func rememberConfirmed(_ pairs: [PilotLink], on track: RaceTrack) {
+        guard hasActivityBoxSession(on: track), !pairs.isEmpty else { return }
+        let candidates = pairs.filter {
+            $0.archive.reference.track == track && $0.archive.reference.kind == .driver && $0.activityBox.track == track
+                && ActivityBoxPilotIdentity.id($0.activityBox.id) == $0.activityBox.id
+        }
+        let byDriver = Dictionary(grouping: candidates, by: \.archive.reference).mapValues { Set($0.map(\.activityBox.id)) }
+        let byPerson = Dictionary(grouping: candidates, by: \.activityBox.id).mapValues { Set($0.map(\.archive.reference)) }
+        var links = saved.links ?? []
+        var drivers = Set(links.map(\.archive.reference))
+        var people = Set(links.filter { $0.activityBox.track == track }.map(\.activityBox.id))
+        for pair in candidates {
+            let driver = pair.archive.reference
+            let person = pair.activityBox.id
+            guard byDriver[driver]?.count == 1, byPerson[person]?.count == 1, allowsAutoLink(pair.activityBox),
+                  !drivers.contains(driver), !people.contains(person) else { continue }
+            drivers.insert(driver)
+            people.insert(person)
+            links.append(pair)
+        }
+        guard links.count > (saved.links?.count ?? 0) else { return }
+        saved.links = links
+        persist()
     }
 }

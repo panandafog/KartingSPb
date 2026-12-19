@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 struct PilotPresentation {
     let name: String
@@ -37,13 +38,24 @@ struct PilotPresentation {
 
     @MainActor
     static func linkVerifiedArchiveProfile(_ pilot: Pilot, matchedBy lookup: ArchiveRacePilotLookup, raceID: String?,
-                                           services: AppServices, library: PilotLibrary, published: [ActivityBoxPilotRanking]? = nil) async {
+                                           services: AppServices, library: PilotLibrary, published: [ActivityBoxPilotRanking]? = nil,
+                                           searchOtherRaces: Bool = true) async {
         guard !Task.isCancelled, library.hasActivityBoxSession(on: lookup.track),
               library.activityBoxPilot(for: pilot.reference) == nil else { return }
         let resolver = PilotArchiveLinkResolver(archive: services.archive, accounts: services.activityBoxAccounts, catalog: services.pilots)
-        guard let activityBox = try? await resolver.resolve(pilot, matchedBy: lookup, raceID: raceID, published: published), !Task.isCancelled,
-              library.hasActivityBoxSession(on: lookup.track), library.allowsAutoLink(activityBox) else { return }
-        library.link(pilot, with: activityBox)
+        let owner = library.account(on: lookup.track)?.id
+        let box = try? await resolver.resolve(pilot, matchedBy: lookup, raceID: raceID, published: published,
+                                              searchOtherRaces: searchOtherRaces)
+        guard !Task.isCancelled, library.hasActivityBoxSession(on: lookup.track), owner == library.account(on: lookup.track)?.id else { return }
+        if let box {
+            library.rememberConfirmed([PilotLink(archive: pilot, activityBox: box)], on: lookup.track)
+        } else if published == nil, searchOtherRaces {
+            // The results screen batches this lookup for the whole grid.
+            let links = await RacePilotEvidence.historyLinks(for: [pilot], on: lookup.track, start: lookup.startedAt,
+                                                             excluding: raceID, services: services)
+            guard !Task.isCancelled, owner == library.account(on: lookup.track)?.id else { return }
+            library.rememberConfirmed(links, on: lookup.track)
+        }
     }
 }
 
@@ -176,5 +188,177 @@ struct PersonalPilotPresentation {
         }
         races = account.races.sorted { ($0.startedAt ?? .distantPast) > ($1.startedAt ?? .distantPast) }
         historyUnavailable = account.historyUnavailable
+    }
+}
+
+extension RaceResultPresentation {
+    func lookupEnd(from start: Date) -> Date {
+        let limit = start.addingTimeInterval(30 * 60)
+        let laps = drivers.flatMap(\.lapResults)
+        let lastStamp = laps.compactMap(\.recordedAt).filter { $0 >= start && $0 <= limit }.max()
+        let durations = drivers.map { driver in
+            driver.lapResults.filter(\.countsForRace).compactMap(\.time).reduce(0.0) { $0 + Double($1) / 1000 }
+        }
+        let estimate = start.addingTimeInterval(max(60, durations.max() ?? 0))
+        return min(limit, max(lastStamp ?? start, estimate))
+    }
+}
+
+struct RacePilotEvidence {
+    let pilots: [Int: Pilot]
+    let karts: [Int: String]
+    let records: [ActivityBoxPilotRanking]
+    let portraits: ActivityBoxRacePortraits
+    let archiveFailed: Bool
+    let rankingFailed: Bool
+    let lapMatches: Int
+
+    static func load(_ race: RaceResultPresentation, start: Date, raceID: String?, services: AppServices) async -> Self {
+        let track = race.summary.track
+        let windows = ActivityBoxRankingTime.raceWindows(start: start, end: race.lookupEnd(from: start))
+        let day = ArchiveTime.day(containing: start).map { [$0] } ?? []
+        let entries = race.drivers.compactMap { result in
+            result.profile == nil ? PilotRaceMatch.Finish(result).map { (result.id, $0) } : nil
+        }
+        let targets = Dictionary(entries, uniquingKeysWith: { first, _ in first })
+        async let published = try? services.activityBoxAccounts.publishedPilotRecords(on: track, during: windows + day, raceID: raceID)
+        async let archived = try? services.archive.matchedDrivers(on: track, startedAt: start, matching: targets)
+        let (matches, ranking) = await (archived, published)
+        let drivers = matches ?? [:]
+        let pilots = drivers.compactMapValues { driver in
+            driver.profile.map { Pilot(reference: $0, name: driver.name, nickname: driver.nickname) }
+        }
+        let karts = drivers.compactMapValues(\.kartForBestLap)
+        let finishes = race.drivers.compactMap { driver -> PilotRaceMatch.Finish? in
+            guard var finish = PilotRaceMatch.Finish(driver) else { return nil }
+            finish.kart = ActivityBoxKartRecord.kartNumber(driver.kartForBestLap) ?? karts[driver.id]
+            return finish
+        }
+        let portraits = ActivityBoxRacePortraits(track: track, startedAt: start, records: ranking ?? [], windows: windows, finishes: finishes)
+        let byLaps = drivers.count { targets[$0.key]?.matches($0.value) == false }
+        return Self(pilots: pilots, karts: karts, records: ranking ?? [], portraits: portraits,
+                    archiveFailed: matches == nil, rankingFailed: ranking == nil, lapMatches: byLaps)
+    }
+}
+
+// Read-only diagnostics. Never export names, account IDs, photos or credentials.
+@MainActor
+enum PilotCoverage {
+    static func report(_ races: [ActivityBoxRaceSummary], on track: RaceTrack, services: AppServices,
+                       library: PilotLibrary) async throws -> String {
+        let accounts = services.activityBoxAccounts
+        let sample = races.sorted { ($0.startedAt ?? .distantPast) > ($1.startedAt ?? .distantPast) }.prefix(5)
+        var lines = ["Activity Box · \(track.rawValue) · first pass · \(sample.count) races"]
+        var ids = Set<String>()
+        var archives = Set<TimingProfileReference>()
+        for (index, race) in sample.enumerated() {
+            try Task.checkCancellation()
+            let prefix = "#\(index + 1)"
+            guard let start = race.startedAt,
+                  let details = try? await RaceDestination.activityBox(track, race).results(using: services) else {
+                lines.append("\(prefix) · protocol or start unavailable")
+                continue
+            }
+            let evidence = await RacePilotEvidence.load(details, start: start, raceID: race.id, services: services)
+            var found = 0
+            var publicCount = 0
+            var savedCount = 0
+            var unresolved = [String]()
+            for driver in details.drivers {
+                let archive = evidence.pilots[driver.id]
+                if let archive {
+                    archives.insert(archive.reference)
+                    publicCount += 1
+                    if library.activityBoxPilot(for: archive.reference) != nil { savedCount += 1 }
+                }
+                let pilot = PilotPresentation.resolve(name: driver.name, on: track, library: library, archive: archive,
+                    personID: driver.activityBoxPersonID, matchingPersonalResult: driver.id == details.personalDriverID,
+                    racePortraits: evidence.portraits, kart: ActivityBoxKartRecord.kartNumber(driver.kartForBestLap) ?? evidence.karts[driver.id],
+                    bestLap: ArchiveTime.milliseconds(driver.bestLap), nickname: driver.nickname)
+                if let box = pilot.identity.activityBox {
+                    ids.insert(box.id)
+                    found += 1
+                } else {
+                    let reason = archive != nil ? "archive only" : "no match"
+                    unresolved.append("\(driver.position ?? "?") \(reason)")
+                }
+            }
+            let archive = evidence.archiveFailed ? "error" : "\(publicCount) (+\(evidence.lapMatches) via laps)"
+            let ranking = evidence.rankingFailed ? "error" : String(evidence.records.count)
+            lines.append("\(prefix) · AB \(found)/\(details.drivers.count) · archive \(archive) · saved \(savedCount) · records \(ranking)")
+            if !unresolved.isEmpty { lines.append(unresolved.joined(separator: ", ")) }
+        }
+        try Task.checkCancellation()
+        lines.append("Distinct IDs · archive \(archives.count) · AB \(ids.count)")
+        guard !ids.isEmpty else { return lines.joined(separator: "\n") }
+        let directory = try? await accounts.pilotDirectory(on: track)
+        if let directory {
+            lines.append("In directory · \(ids.intersection(directory.pilots.map(\.id)).count)/\(ids.count)")
+        } else {
+            lines.append("Directory unavailable")
+        }
+        var photos = 0
+        for id in ids.sorted() {
+            try Task.checkCancellation()
+            if let data = await accounts.racingPortrait(personID: id, on: track), UIImage(data: data) != nil { photos += 1 }
+        }
+        lines.append("Photos loaded · \(photos)/\(ids.count)")
+        return lines.joined(separator: "\n")
+    }
+}
+
+extension RacePilotEvidence {
+    // Names only prioritize which protocols to read. A link requires the same archive driver in both races.
+    static func relatedRaces(_ history: [ActivityBoxRaceSummary], targets: [Pilot], start: Date,
+                             excluding raceID: String?) -> [ActivityBoxRaceSummary] {
+        let names = Set(targets.flatMap { [$0.name, $0.nickname] }.compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() })
+        var seen = Set<String>()
+        let nearby = history.filter { race in
+            guard let date = race.startedAt, race.id != raceID, abs(date.timeIntervalSince(start)) >= 60 else { return false }
+            return seen.insert(race.id).inserted
+        }.sorted { abs(($0.startedAt ?? .distantPast).timeIntervalSince(start)) < abs(($1.startedAt ?? .distantPast).timeIntervalSince(start)) }
+        let wins = nearby.filter { race in
+            guard let winner = race.winnerName, race.winnerPilotID != nil else { return false }
+            return names.contains(winner.lowercased())
+        }
+        let others = nearby.filter { race in
+            guard let date = race.startedAt, abs(date.timeIntervalSince(start)) <= 3 * 3600 else { return false }
+            return !wins.contains { $0.id == race.id }
+        }
+        return Array((wins + others).prefix(3))
+    }
+
+    static func historyLinks(for pilots: [Pilot], on track: RaceTrack, start: Date, excluding raceID: String?,
+                             services: AppServices) async -> [PilotLink] {
+        let targets = pilots.filter { $0.reference.track == track && $0.reference.kind == .driver }
+        guard !targets.isEmpty, !Task.isCancelled else { return [] }
+        let history = (try? await services.activityBoxAccounts.recentRaces(on: track)) ?? []
+        let references = Set(targets.map(\.reference))
+        var links: [PilotLink] = []
+        for race in relatedRaces(history, targets: targets, start: start, excluding: raceID) {
+            guard !Task.isCancelled else { return [] }
+            guard let date = race.startedAt,
+                  let details = try? await RaceDestination.activityBox(track, race).results(using: services) else { continue }
+            let evidence = await load(details, start: date, raceID: race.id, services: services)
+            links += evidence.verifiedLinks(in: details.drivers, for: references)
+        }
+        let found = Set(links.map(\.archive.reference))
+        let remaining = targets.filter { !found.contains($0.reference) }
+        let resolver = PilotArchiveLinkResolver(archive: services.archive, accounts: services.activityBoxAccounts, catalog: services.pilots)
+        links += await resolver.additionalLinks(for: remaining, on: track, start: start, raceID: raceID)
+        return links
+    }
+
+    func verifiedLinks(in drivers: [DriverResult], for targets: Set<TimingProfileReference>) -> [PilotLink] {
+        drivers.compactMap { driver in
+            guard let archive = pilots[driver.id], archive.reference.track == portraits.track,
+                  targets.contains(archive.reference) else { return nil }
+            let kart = ActivityBoxKartRecord.kartNumber(driver.kartForBestLap) ?? karts[driver.id]
+            let ranked = portraits.pilot(name: driver.name, kart: kart, bestLap: ArchiveTime.milliseconds(driver.bestLap))
+            let direct = ActivityBoxPilotIdentity.id(driver.activityBoxPersonID)
+            guard let id = direct ?? ranked?.id, ranked == nil || ranked?.id == id else { return nil }
+            let box = ActivityBoxFavoritePilot(track: portraits.track, id: id, name: driver.name)
+            return PilotLink(archive: archive, activityBox: box)
+        }
     }
 }
