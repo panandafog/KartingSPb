@@ -115,7 +115,11 @@ private struct PrimoPublicRecordsView: View {
                             LabeledContent {
                                 Text(ArchiveTime.formatted(record.lapTime))
                             } label: {
-                                Text(verbatim: "\(record.rank). \(record.name)")
+                                HStack(spacing: 10) {
+                                    Text(verbatim: "\(record.rank).")
+                                    PilotPlaceholder(name: record.name, size: 32)
+                                    Text(verbatim: record.name)
+                                }
                             }
                             .monospacedDigit()
                         }
@@ -290,10 +294,14 @@ private struct PrimoBestTimesResults: View {
         LabeledContent {
             Text(verbatim: row.time).monospacedDigit()
         } label: {
-            VStack(alignment: .leading) {
-                Text(verbatim: "\(row.rank). \(row.name)")
-                if let kart = row.kart {
-                    Text(verbatim: kart).font(.caption).foregroundStyle(.secondary)
+            HStack(spacing: 10) {
+                Text(verbatim: "\(row.rank).").monospacedDigit().foregroundStyle(.secondary)
+                PrimoRankingPortrait(name: row.name, memberID: row.linkedMemberID, isSelected: isSelected)
+                VStack(alignment: .leading) {
+                    Text(verbatim: row.name)
+                    if let kart = row.kart {
+                        Text(verbatim: kart).font(.caption).foregroundStyle(.secondary)
+                    }
                 }
             }
         }
@@ -313,6 +321,38 @@ private struct PrimoBestTimesResults: View {
             nextStart = page.nextStart.flatMap { $0 > start ? $0 : nil }
         } catch {
             if !Task.isCancelled { self.error = error.localizedDescription }
+        }
+    }
+}
+
+private struct PrimoRankingPortrait: View {
+    @Environment(PrimoSession.self) private var session
+    let name: String
+    let memberID: String?
+    let isSelected: Bool
+    @State private var portrait: (id: String, image: UIImage)?
+
+    var body: some View {
+        Group {
+            if let portrait, portrait.id == memberID {
+                Image(uiImage: portrait.image).resizable().scaledToFill()
+                    .frame(width: 32, height: 32).clipShape(Circle()).accessibilityHidden(true)
+            } else {
+                PilotPlaceholder(name: name, size: 32)
+            }
+        }
+        .task(id: isSelected ? memberID : nil) {
+            guard isSelected, let memberID, portrait?.id != memberID else { return }
+            // Skip profile requests for rows scrolled past quickly.
+            do {
+                try await Task.sleep(for: .milliseconds(300))
+                let profile = try await session.memberProfile(linkedMemberID: memberID)
+                guard !Task.isCancelled, let url = profile.portrait else { return }
+                let data = try await session.portrait(at: url)
+                if !Task.isCancelled, let image = UIImage(data: data) { portrait = (memberID, image) }
+            } catch {
+                // A missing photo must not interrupt ranking pagination.
+            }
         }
     }
 }

@@ -131,6 +131,28 @@ extension PilotCardView {
     }
 }
 
+struct PilotPlaceholder: View {
+    let name: String?
+    let size: CGFloat
+
+    var body: some View {
+        if let name, let initial = name.first(where: { $0.isLetter || $0.isNumber }) {
+            Text(verbatim: String(initial).uppercased())
+                .font(.system(size: size * 0.43, weight: .semibold, design: .rounded))
+                .foregroundStyle(Color.accentColor)
+                .frame(width: size, height: size)
+                .background(Color.accentColor.opacity(0.13), in: Circle())
+                .accessibilityHidden(true)
+        } else {
+            Image(systemName: "person.crop.circle.fill")
+                .font(.system(size: size))
+                .foregroundStyle(.tertiary)
+                .frame(width: size, height: size)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
 struct ActivityBoxPortrait: View {
     let pilot: ActivityBoxFavoritePilot?
     let size: CGFloat
@@ -161,19 +183,8 @@ struct ActivityBoxPortrait: View {
                     thumbnail(image)
                 }
                 if showsSource { DataSourceNotice(.activityBoxPhoto) }
-            } else if let fallbackName, let initial = fallbackName.first(where: { $0.isLetter || $0.isNumber }) {
-                Text(verbatim: String(initial).uppercased())
-                    .font(.system(size: size * 0.43, weight: .semibold, design: .rounded))
-                    .foregroundStyle(Color.accentColor)
-                    .frame(width: size, height: size)
-                    .background(Color.accentColor.opacity(0.13), in: Circle())
-                    .accessibilityHidden(true)
             } else {
-                Image(systemName: "person.crop.circle.fill")
-                    .font(.system(size: size))
-                    .foregroundStyle(.tertiary)
-                    .frame(width: size, height: size)
-                    .accessibilityHidden(true)
+                PilotPlaceholder(name: fallbackName, size: size)
             }
         }
         .task(id: request) {

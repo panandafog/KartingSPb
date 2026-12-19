@@ -201,8 +201,11 @@ private extension PilotsView {
     }
 
     private func activityBoxRow(_ entry: ActivityBoxPilotRanking) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
+        let pilot = entry.pilotID.map { ActivityBoxFavoritePilot(track: track, id: $0, name: entry.displayName) }
+        return HStack(spacing: 10) {
             Text("\(entry.position).").monospacedDigit().foregroundStyle(.secondary)
+                .frame(minWidth: 26, alignment: .trailing)
+            ActivityBoxPortrait(pilot: pilot, size: 32, fallbackName: entry.displayName)
             VStack(alignment: .leading, spacing: 4) {
                 Text(entry.displayName)
                 let info = [
@@ -226,7 +229,8 @@ private extension PilotsView {
         return NavigationLink {
             AnyView(PilotCardView(archive: pilot))
         } label: {
-            HStack {
+            HStack(spacing: 12) {
+                ActivityBoxPortrait(pilot: library.activityBoxPilot(for: pilot.reference), size: 32, fallbackName: pilot.displayName)
                 VStack(alignment: .leading, spacing: 3) {
                     HStack {
                         Text(pilot.displayName)

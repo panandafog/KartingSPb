@@ -325,8 +325,13 @@ struct ActivityBoxUnidentifiedRecordRow: View {
         LabeledContent {
             if let time = record.lapTime { Text(ArchiveTime.formatted(time)).monospacedDigit() }
         } label: {
-            Text(record.displayName)
-            if let date = record.recordedAt { Text(date.formatted(ArchiveTime.displayDate)) }
+            HStack(spacing: 12) {
+                PilotPlaceholder(name: record.displayName, size: 32)
+                VStack(alignment: .leading) {
+                    Text(record.displayName)
+                    if let date = record.recordedAt { Text(date.formatted(ArchiveTime.displayDate)).font(.caption) }
+                }
+            }
         }
     }
 }
@@ -390,13 +395,20 @@ struct PilotFavoritesSection: View {
                 if favorites.isEmpty { Text("Избранных пилотов пока нет").foregroundStyle(.secondary) }
                 ForEach(favorites) { favorite in
                     let name = api == .standard ? favorite.archive?.displayName ?? favorite.name : favorite.name
-                    NavigationLink(name) { AnyView(PilotCardView(identity: favorite)) }
-                        .task(id: favorite.id) {
-                            guard api == .standard, let archive = favorite.archive, archive.name == nil,
-                                  let profile = try? await services.pilots.profile(archive.reference, period: .day),
-                                  !Task.isCancelled else { return }
-                            library.updateName(profile.name, for: archive.reference, onlyIfMissing: true)
+                    NavigationLink {
+                        AnyView(PilotCardView(identity: favorite))
+                    } label: {
+                        HStack(spacing: 12) {
+                            ActivityBoxPortrait(pilot: favorite.activityBox, size: 32, fallbackName: name)
+                            Text(verbatim: name)
                         }
+                    }
+                    .task(id: favorite.id) {
+                        guard api == .standard, let archive = favorite.archive, archive.name == nil,
+                              let profile = try? await services.pilots.profile(archive.reference, period: .day),
+                              !Task.isCancelled else { return }
+                        library.updateName(profile.name, for: archive.reference, onlyIfMissing: true)
+                    }
                 }
             }
         }
