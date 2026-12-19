@@ -136,6 +136,7 @@ struct LiveRace: Equatable, Sendable {
     var progressObservedAt: Date?
     var startedAt: Date?
     var startReceivedAt: Date?
+    var rankingSlot: Date?
     var lastPassingAt: Date?
     var lastSessionAt: Date?
     var ranking: Ranking?
@@ -239,5 +240,73 @@ func sortLiveDrivers(_ drivers: [LiveDriver], mostLapsFirst: Bool = false) -> [L
         let secondPosition = second.position ?? Int.max
         if firstPosition != secondPosition { return firstPosition < secondPosition }
         return first.id < second.id
+    }
+}
+
+/// Correlate two independent feeds without treating either provider's row ID as the other's.
+struct LiveBoardLinks {
+    private struct Key: Hashable {
+        let name: String
+        let kart: String
+        let lap: Int
+
+        init?(_ row: LiveDriver) {
+            guard let name = row.name?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+                  !["", "-", "—", "без имени"].contains(name),
+                  let kart = ActivityBoxKartRecord.kartNumber(row.kart), let lap = row.bestLap, lap > 0 else { return nil }
+            self.name = name
+            self.kart = kart
+            self.lap = lap
+        }
+    }
+
+    private struct Match {
+        let key: Key
+        let pilot: Pilot
+    }
+
+    private var raceID: String?
+    private var matches: [String: Match] = [:]
+    private(set) var heatID: String?
+    var count: Int { matches.count }
+
+    func pilot(for row: LiveDriver, in race: String?) -> Pilot? {
+        guard raceID == race, let match = matches[row.id], let key = Key(row),
+              match.key.name == key.name, match.key.kart == key.kart else { return nil }
+        return match.pilot
+    }
+
+    mutating func update(primary: LiveRace, secondary: LiveRace, track: RaceTrack) {
+        guard let race = primary.id, let heat = secondary.id, (Int(heat) ?? 0) > 0, track.usesActivityBox,
+              !primary.drivers.isEmpty else { self = Self(); return }
+        if raceID != race || heatID != heat { self = Self() }
+        let board = Dictionary(grouping: secondary.drivers, by: Key.init)
+        let roster = Dictionary(grouping: primary.drivers, by: Key.init)
+        var verified: [String: Match] = [:]
+        for row in primary.drivers {
+            guard let key = Key(row), roster[key]?.count == 1, let candidates = board[key], candidates.count == 1,
+                  let driver = candidates.first, let reference = driver.profile(on: track) else { continue }
+            verified[row.id] = Match(key: key, pilot: Pilot(reference: reference, name: driver.name))
+        }
+        // The archive can still show the preceding heat when the club starts a new one.
+        if heatID == nil {
+            let required = min(2, primary.drivers.count)
+            guard Set(verified.values.map(\.pilot.reference)).count >= required,
+                  Set(verified.values.map(\.key.kart)).count >= required,
+                  primary.drivers.count > 1 || secondary.drivers.count == 1 else { return }
+            raceID = race
+            heatID = heat
+        }
+        // Keep a confirmed link while one feed is a lap ahead of the other.
+        for row in primary.drivers where verified[row.id] == nil {
+            guard let existing = matches[row.id], let key = Key(row), roster[key]?.count == 1, board[key] == nil,
+                  pilot(for: row, in: race) != nil,
+                  secondary.drivers.contains(where: {
+                      $0.profile(on: track) == existing.pilot.reference && Key($0)?.name == key.name && Key($0)?.kart == key.kart
+                  }) else { continue }
+            verified[row.id] = existing
+        }
+        matches = verified
+        if matches.isEmpty { self = Self() }
     }
 }

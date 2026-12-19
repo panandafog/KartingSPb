@@ -237,8 +237,15 @@ struct ActivityBoxLiveSnapshot: Decodable, Sendable {
             guard date <= now.addingTimeInterval(5) else { return nil }
             return date
         }
+        // The feed can encode the scheduled Moscow slot as UTC. It is not a measured start.
+        let slot = startTimestamp.flatMap { raw -> Date? in
+            let stamp = Date(timeIntervalSince1970: Double(raw))
+            let local = stamp.addingTimeInterval(-Double(ArchiveTime.moscow.secondsFromGMT(for: stamp)))
+            guard stamp > now, (-5400...300).contains(local.timeIntervalSince(now)) else { return nil }
+            return local
+        }
         return LiveRace(id: id, name: title, drivers: withIntervals(rows), flag: phase, lastNewLap: lastNewLap,
-                        progress: progress, startedAt: startedAt)
+                        progress: progress, startedAt: startedAt, rankingSlot: slot)
     }
 
     private func withIntervals(_ rows: [LiveDriver]) -> [LiveDriver] {

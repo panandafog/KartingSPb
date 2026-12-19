@@ -1,0 +1,114 @@
+import SwiftUI
+
+struct LiveDriverRow: View {
+    let driver: LiveDriver
+    let pilot: PilotPresentation
+    let showsLapProgress: Bool
+    let lapStartedAt: Date?
+    let lapDuration: TimeInterval?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 12) {
+                Text(driver.position.map { String($0) } ?? "—")
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                ActivityBoxPortrait(pilot: pilot.identity.activityBox, size: 28)
+                Text(pilot.name)
+                    .fontWeight(.medium)
+                if pilot.isMe { Text("Вы").font(.caption).foregroundStyle(.tint) }
+                Spacer()
+                if let kart = driver.kart {
+                    Text("Карт №\(kart)")
+                        .foregroundStyle(.secondary)
+                }
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) { stats }
+                VStack(alignment: .leading, spacing: 4) { stats }
+            }
+            .font(.subheadline)
+            .monospacedDigit()
+            .foregroundStyle(.secondary)
+            let previous = [driver.previousLap, driver.lapBeforePrevious].compactMap { $0 }
+            if !previous.isEmpty {
+                Text(String(localized: "До этого: \(previous.map(liveLapTime).joined(separator: " · "))"))
+                    .font(.caption)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
+            if driver.currentLapTime != nil || driver.sessionTime != nil {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) { timers }
+                    VStack(alignment: .leading, spacing: 4) { timers }
+                }
+                .font(.caption)
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+            }
+            let pits = [driver.pitCount.map { String(localized: "Пит-стопов: \($0)") },
+                        driver.pitTime.map { String(localized: "Время пит-стопа: \(ArchiveTime.formatted($0))") }].compactMap { $0 }
+            if !pits.isEmpty {
+                Text(pits.joined(separator: " · "))
+                    .font(.caption)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
+            if let gap = driver.leaderGap {
+                Text("\(gap.formatted) до лидера")
+                    .font(.subheadline)
+                    .monospacedDigit()
+            }
+            if let interval = driver.interval {
+                Text("\(interval.formatted) до предыдущего")
+                    .font(.subheadline)
+                    .monospacedDigit()
+            }
+            if let stint = driver.stint, let number = stint.number, number > 0 {
+                let info = [
+                    String(localized: "Стинт \(number)"),
+                    stint.laps.map { String(localized: "Кругов: \($0)") },
+                    stint.averageLap.map { String(localized: "Средний: \(liveLapTime($0))") },
+                    stint.bestLap.map { String(localized: "Лучший: \(liveLapTime($0))") }
+                ].compactMap { $0 }
+                Text(info.joined(separator: " · "))
+                    .font(.caption)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
+            if showsLapProgress {
+                LiveLapProgressBar(startedAt: lapStartedAt, duration: lapDuration)
+            }
+        }
+    }
+
+    @ViewBuilder private var stats: some View {
+        if let model = driver.kartModel { Text(model) }
+        if let laps = driver.laps { Text("Кругов: \(laps)") }
+        if let last = driver.lastLap { Text("Последний: \(liveLapTime(last))") }
+        if let best = driver.bestLap { Text("Лучший: \(liveLapTime(best))") }
+        if let average = driver.averageLap { Text("Средний: \(liveLapTime(average))") }
+    }
+
+    @ViewBuilder private var timers: some View {
+        if let current = driver.currentLapTime { Text("На круге: \(ArchiveTime.formatted(current))") }
+        if let session = driver.sessionTime { Text("В сессии: \(ArchiveTime.formatted(session))") }
+    }
+}
+
+private struct LiveLapProgressBar: View {
+    let startedAt: Date?
+    let duration: TimeInterval?
+
+    var body: some View {
+        if let startedAt, let duration {
+            TimelineView(.periodic(from: .now, by: 0.2)) { context in
+                let elapsed = context.date.timeIntervalSince(startedAt)
+                ProgressView(value: min(1, max(0, elapsed / duration)))
+                    .accessibilityLabel(String(localized: "Оценка прогресса круга"))
+            }
+        } else {
+            ProgressView(value: 0).accessibilityHidden(true)
+        }
+    }
+}

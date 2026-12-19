@@ -88,7 +88,7 @@ actor ActivityBoxLiveArchiveStore: ActivityBoxObservedRaces {
                 active?.recordLaps(in: race, at: now)
             } else if race.id != nil && !race.drivers.isEmpty {
                 // A zero-lap running snapshot after waiting can mark receipt of the start signal.
-                let sawStart = phase == .running && previousPhases[track] == .waiting
+                let sawStart = phase == .running && (previousPhases[track] == .waiting || previousPhases[track] == .finished)
                     && race.drivers.contains { $0.laps == 0 } && race.drivers.allSatisfy { ($0.laps ?? 0) == 0 }
                 active = ObservedHeat(firstObservedAt: now, startReceivedAt: sawStart ? now : nil,
                                       startedAt: race.startedAt, race: race)

@@ -21,12 +21,48 @@ final class LiveTimingModel {
     private(set) var scope: Scope?
     private(set) var initialLapStarts: [String: Date] = [:]
     private(set) var typicalLapDuration: TimeInterval?
+    private(set) var links = LiveBoardLinks()
+    @ObservationIgnored private var publicBoard: LiveRace?
     private var archiveStart: (heatID: String, date: Date)?
     @ObservationIgnored private var lastBoard: (race: LiveRace, received: Date)?
     private var diagnostics: [(date: Date, message: String)] = []
 
     var startedAt: Date? {
-        race?.startedAt ?? (archiveStart?.heatID == race?.id ? archiveStart?.date : nil)
+        if let archiveStart, archiveStart.heatID == archiveHeatID { return archiveStart.date }
+        return race?.startedAt
+    }
+
+    var archiveHeatID: String? {
+        origin == .activityBox ? links.heatID : race?.id
+    }
+
+    func watchPublicBoard(scope: Scope, source: any LiveTimingSource) async {
+        guard scope.track.usesActivityBox, scope.signedIntoActivityBox, scope.api == .activityBox else { return }
+        while !Task.isCancelled, self.scope == scope, origin == .activityBox {
+            do {
+                try await source.listen(to: scope.track) { event in
+                    if case .update(_, let board?) = event { await self.receivePublicBoard(board, scope: scope) }
+                }
+            } catch {
+                guard !Task.isCancelled else { return }
+            }
+            if !Task.isCancelled { try? await Task.sleep(for: .seconds(8)) }
+        }
+    }
+
+    private func receivePublicBoard(_ board: LiveRace, scope: Scope) {
+        guard self.scope == scope, origin == .activityBox, !Task.isCancelled else { return }
+        publicBoard = board
+        if let race { reconcile(race, track: scope.track) }
+    }
+
+    private func reconcile(_ snapshot: LiveRace, track: RaceTrack) {
+        guard let publicBoard else { return }
+        let previous = links.count
+        links.update(primary: snapshot, secondary: publicBoard, track: track)
+        if previous != links.count {
+            recordDiagnostic("Public profiles matched=\(links.count) board rows=\(snapshot.drivers.count)")
+        }
     }
 
     func watch(scope: Scope, source: any LiveTimingSource) async {
@@ -66,8 +102,8 @@ final class LiveTimingModel {
             do {
                 try await Task.sleep(for: .seconds(delay))
                 let start = try await archive.startTime(track: track, heatID: id)
-                guard !Task.isCancelled, race?.id == heatID else { return }
-                if let start {
+                guard !Task.isCancelled, self.scope?.track == track, archiveHeatID == heatID else { return }
+                if let start, start <= Date.now.addingTimeInterval(5) {
                     archiveStart = (heatID, start)
                     return
                 }
@@ -91,6 +127,7 @@ final class LiveTimingModel {
         case .update(let receivedAt, let snapshot):
             lastPacketAt = receivedAt
             if let snapshot {
+                if origin == .activityBox { reconcile(snapshot, track: scope.track) }
                 seedLapStarts(for: snapshot, at: receivedAt)
                 if origin == .activityBox, !snapshot.drivers.isEmpty {
                     lastBoard = (snapshot, receivedAt)
@@ -132,7 +169,8 @@ final class LiveTimingModel {
         let race = board.race
         let header = base + "\nActivity Box M check · board received " + board.received.formatted(.iso8601)
         guard race.drivers.contains(where: { $0.diagnosticWebMemberID != nil }) else { return header + " · no M values" }
-        guard let start = race.startedAt else { return header + " · start unavailable" }
+        let actualStart = race.id == self.race?.id ? startedAt : race.startedAt
+        guard let start = race.rankingSlot ?? actualStart ?? race.startReceivedAt else { return header + " · start unavailable" }
         guard race.drivers.contains(where: { $0.diagnosticWebMemberID != nil && $0.bestLap != nil && $0.kart != nil }) else {
             return header + " · waiting for timed laps"
         }
@@ -148,6 +186,8 @@ final class LiveTimingModel {
         race = nil
         lastPacketAt = nil
         archiveStart = nil
+        publicBoard = nil
+        links = LiveBoardLinks()
         initialLapStarts = [:]
         typicalLapDuration = nil
     }

@@ -51,6 +51,7 @@
 		5A8161D6234C4DBCAC60DA92 /* KartPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E2C42EF048346F2992BA4D1 /* KartPresentation.swift */; };
 		5C253AF817DE4BEC5BFFED93 /* APISettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6473CDB2E429301416CB143D /* APISettingsView.swift */; };
 		581CCE733D30E731BE70EB12 /* DriverDisplay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68EA750487B546D66BAB07CD /* DriverDisplay.swift */; };
+		9D79FAD6E444E92FDE3247D7 /* LiveDriverRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 966B1D647A7DA9187F3E88DB /* LiveDriverRow.swift */; };
 		6557897A8877E6D946275EF3 /* LiveTimingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A149C890E92887F41F596F4 /* LiveTimingView.swift */; };
 		4E3AA18486A15FEC4E848116 /* PrimoLiveDriverView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E65AC7854BFBC248B00A2B1 /* PrimoLiveDriverView.swift */; };
 		6D08921EE17E47C6AB67D9EC /* DriverResultRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 371E292AC26341CF8A26398F /* DriverResultRow.swift */; };
@@ -146,6 +147,7 @@
 		371E292AC26341CF8A26398F /* DriverResultRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriverResultRow.swift; sourceTree = "<group>"; };
 		389B7730602489355FFFAF27 /* TimingArchive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimingArchive.swift; sourceTree = "<group>"; };
 		68EA750487B546D66BAB07CD /* DriverDisplay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriverDisplay.swift; sourceTree = "<group>"; };
+		966B1D647A7DA9187F3E88DB /* LiveDriverRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveDriverRow.swift; sourceTree = "<group>"; };
 		3A149C890E92887F41F596F4 /* LiveTimingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveTimingView.swift; sourceTree = "<group>"; };
 		2E65AC7854BFBC248B00A2B1 /* PrimoLiveDriverView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrimoLiveDriverView.swift; sourceTree = "<group>"; };
 		481BD1F1E67F40D5BFAE847C /* RacePresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RacePresentation.swift; sourceTree = "<group>"; };
@@ -360,6 +362,7 @@
 			children = (
 				BC10CACA64B5C08ACC825CD0 /* LiveTimingModel.swift */,
 				68EA750487B546D66BAB07CD /* DriverDisplay.swift */,
+				966B1D647A7DA9187F3E88DB /* LiveDriverRow.swift */,
 				3A149C890E92887F41F596F4 /* LiveTimingView.swift */,
 				2E65AC7854BFBC248B00A2B1 /* PrimoLiveDriverView.swift */,
 			);
@@ -595,6 +598,7 @@
 				EE36591A2DCB5D9EB084A0C0 /* LiveTimingClient.swift in Sources */,
 				0341374B3131C8998EFE1DA8 /* LiveTimingModel.swift in Sources */,
 				581CCE733D30E731BE70EB12 /* DriverDisplay.swift in Sources */,
+				9D79FAD6E444E92FDE3247D7 /* LiveDriverRow.swift in Sources */,
 				6557897A8877E6D946275EF3 /* LiveTimingView.swift in Sources */,
 				4E3AA18486A15FEC4E848116 /* PrimoLiveDriverView.swift in Sources */,
 				B74C8895F9839211FA72C0F9 /* LoadErrorView.swift in Sources */,

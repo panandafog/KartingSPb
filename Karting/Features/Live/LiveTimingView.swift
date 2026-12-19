@@ -16,7 +16,15 @@ struct LiveTimingView: View {
     private var race: LiveRace? { model.scope == scope ? model.race : nil }
     private var isWatching: Bool { isSelected && scenePhase == .active }
     private var archiveHeatID: String? {
-        isWatching && track != .drive && track != .primo && model.origin == .standard ? race?.id : nil
+        isWatching && track != .drive && track != .primo && model.scope == scope ? model.archiveHeatID : nil
+    }
+
+    private var supplementalTrack: RaceTrack? {
+        isWatching && model.scope == scope && model.origin == .activityBox ? track : nil
+    }
+
+    private var rankingDate: Date? {
+        race?.rankingSlot ?? model.startedAt ?? race?.startReceivedAt
     }
 
     private struct PortraitRequest: Equatable {
@@ -26,7 +34,7 @@ struct LiveTimingView: View {
     }
 
     private var portraitRequest: PortraitRequest? {
-        guard isWatching, model.origin == .activityBox, scope.signedIntoActivityBox, let race, let start = race.startedAt,
+        guard isWatching, model.origin == .activityBox, scope.signedIntoActivityBox, let race, let start = rankingDate,
               race.drivers.contains(where: { $0.activityBoxPersonID == nil && $0.kart != nil && $0.bestLap != nil }) else { return nil }
         return PortraitRequest(track: track, startedAt: start, finished: race.flag == .finished)
     }
@@ -41,7 +49,7 @@ struct LiveTimingView: View {
                             .font(.headline)
                     }
                     RaceStartRows(race: raceHeading)
-                    if raceHeading.startedAt != nil, race.startedAt == nil {
+                    if raceHeading.startedAt != nil, raceHeading.startedAt != race.startedAt {
                         DataSourceNotice(.publicArchive)
                     }
                 }
@@ -58,6 +66,12 @@ struct LiveTimingView: View {
                 }
                 if model.scope == scope, let origin = model.origin {
                     DataSourceNotice(DataSource.live(on: track, origin: origin))
+                }
+            }
+
+            if track == .primo, race?.drivers.isEmpty != false {
+                Section {
+                    Link("Открыть на сайте", destination: URL(string: "https://www.apex-timing.com/live-timing/primo-karting/")!)
                 }
             }
 
@@ -139,6 +153,10 @@ struct LiveTimingView: View {
         .onChange(of: race?.id) { _, id in
             liveFavorites = liveFavorites.filter { $0.key.raceID == id }
         }
+        .task(id: supplementalTrack) { [supplementalTrack] in
+            guard supplementalTrack != nil else { return }
+            await model.watchPublicBoard(scope: scope, source: services.liveTiming)
+        }
         .task(id: archiveHeatID) { [heatID = archiveHeatID] in
             if let heatID { await model.loadArchiveStart(heatID: heatID, track: track, archive: services.archive) }
         }
@@ -198,10 +216,10 @@ struct LiveTimingView: View {
                       systemImage: favorite ? "star.slash" : "star")
             }
         case .activityBoxPilot(let pilot):
-            let reference = presentation(for: pilot).identity.activityBox
-            let favorite = reference.map(library.isFavorite) ?? false
+            let identity = presentation(for: pilot).identity
+            let favorite = library.isFavorite(identity)
             Button {
-                if let reference { library.toggleFavorite(reference) } else { choosingFavorite = pilot }
+                if !library.toggleLiveFavorite(identity) { choosingFavorite = pilot }
             } label: {
                 Label(favorite ? String(localized: "Убрать из избранного") : String(localized: "В избранное"),
                       systemImage: favorite ? "star.slash" : "star")
@@ -210,8 +228,11 @@ struct LiveTimingView: View {
     }
 
     private func presentation(for pilot: ActivityBoxLivePilot) -> PilotPresentation {
-        let matchingRace = racePortraits?.track == pilot.track && race?.id == pilot.raceID && race?.startedAt == racePortraits?.startedAt
-        return .resolve(name: pilot.name, on: pilot.track, library: library, personID: pilot.driver.activityBoxPersonID,
+        let current = pilot.track == track && race?.id == pilot.raceID && model.scope == scope
+        let matchingRace = current && racePortraits?.track == pilot.track && rankingDate == racePortraits?.startedAt
+        let archive = current ? model.links.pilot(for: pilot.driver, in: pilot.raceID) : nil
+        return .resolve(name: pilot.name, on: pilot.track, library: library, archive: archive,
+                        personID: pilot.driver.activityBoxPersonID,
                         confirmed: liveFavorites[LiveFavoriteKey(pilot)], racePortraits: matchingRace ? racePortraits : nil,
                         kart: pilot.driver.kart, bestLap: pilot.driver.bestLap)
     }
@@ -274,10 +295,10 @@ private struct ActivityBoxLivePilotView: View {
         let driver = pilot.driver
         let displayed = presentation.canOpenProfile ? presentation :
             .resolve(name: pilot.name, on: pilot.track, library: library, confirmed: favorite)
-        let profile = displayed.identity.activityBox
         List {
             Section {
                 PilotResultHeader(pilot: displayed, allowsSearch: true)
+                if displayed.identity.archive != nil { DataSourceNotice(.publicArchive) }
             }
             Section(pilot.raceName.isEmpty ? String(localized: "Заезд") : pilot.raceName) {
                 LabeledContent("Трасса", value: pilot.track.name)
@@ -302,9 +323,9 @@ private struct ActivityBoxLivePilotView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                let saved = profile.map(library.isFavorite) ?? false
+                let saved = library.isFavorite(displayed.identity)
                 Button {
-                    if let profile { library.toggleFavorite(profile) } else { choosingFavorite = true }
+                    if !library.toggleLiveFavorite(displayed.identity) { choosingFavorite = true }
                 } label: {
                     Label(saved ? String(localized: "Убрать из избранного") : String(localized: "В избранное"),
                           systemImage: saved ? "star.fill" : "star")
@@ -357,115 +378,19 @@ private struct LivePilotFavoritePicker: View {
     }
 }
 
-private struct LiveDriverRow: View {
-    let driver: LiveDriver
-    let pilot: PilotPresentation
-    let showsLapProgress: Bool
-    let lapStartedAt: Date?
-    let lapDuration: TimeInterval?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 12) {
-                Text(driver.position.map { String($0) } ?? "—")
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-                ActivityBoxPortrait(pilot: pilot.identity.activityBox, size: 28)
-                Text(pilot.name)
-                    .fontWeight(.medium)
-                if pilot.isMe { Text("Вы").font(.caption).foregroundStyle(.tint) }
-                Spacer()
-                if let kart = driver.kart {
-                    Text("Карт №\(kart)")
-                        .foregroundStyle(.secondary)
-                }
-            }
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) { stats }
-                VStack(alignment: .leading, spacing: 4) { stats }
-            }
-            .font(.subheadline)
-            .monospacedDigit()
-            .foregroundStyle(.secondary)
-            let previous = [driver.previousLap, driver.lapBeforePrevious].compactMap { $0 }
-            if !previous.isEmpty {
-                Text(String(localized: "До этого: \(previous.map(liveLapTime).joined(separator: " · "))"))
-                    .font(.caption)
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-            }
-            if driver.currentLapTime != nil || driver.sessionTime != nil {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 12) { timers }
-                    VStack(alignment: .leading, spacing: 4) { timers }
-                }
-                .font(.caption)
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
-            }
-            let pits = [driver.pitCount.map { String(localized: "Пит-стопов: \($0)") },
-                        driver.pitTime.map { String(localized: "Время пит-стопа: \(ArchiveTime.formatted($0))") }].compactMap { $0 }
-            if !pits.isEmpty {
-                Text(pits.joined(separator: " · "))
-                    .font(.caption)
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-            }
-            if let gap = driver.leaderGap {
-                Text("\(gap.formatted) до лидера")
-                    .font(.subheadline)
-                    .monospacedDigit()
-            }
-            if let interval = driver.interval {
-                Text("\(interval.formatted) до предыдущего")
-                    .font(.subheadline)
-                    .monospacedDigit()
-            }
-            if let stint = driver.stint, let number = stint.number, number > 0 {
-                let info = [
-                    String(localized: "Стинт \(number)"),
-                    stint.laps.map { String(localized: "Кругов: \($0)") },
-                    stint.averageLap.map { String(localized: "Средний: \(liveLapTime($0))") },
-                    stint.bestLap.map { String(localized: "Лучший: \(liveLapTime($0))") }
-                ].compactMap { $0 }
-                Text(info.joined(separator: " · "))
-                    .font(.caption)
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-            }
-            if showsLapProgress {
-                LiveLapProgressBar(startedAt: lapStartedAt, duration: lapDuration)
-            }
-        }
+private extension PilotLibrary {
+    func isFavorite(_ identity: PilotIdentity) -> Bool {
+        identity.activityBox.map(isFavorite) ?? identity.archive.map { isFavorite($0.reference) } ?? false
     }
 
-    @ViewBuilder private var stats: some View {
-        if let model = driver.kartModel { Text(model) }
-        if let laps = driver.laps { Text("Кругов: \(laps)") }
-        if let last = driver.lastLap { Text("Последний: \(liveLapTime(last))") }
-        if let best = driver.bestLap { Text("Лучший: \(liveLapTime(best))") }
-        if let average = driver.averageLap { Text("Средний: \(liveLapTime(average))") }
-    }
-
-    @ViewBuilder private var timers: some View {
-        if let current = driver.currentLapTime { Text("На круге: \(ArchiveTime.formatted(current))") }
-        if let session = driver.sessionTime { Text("В сессии: \(ArchiveTime.formatted(session))") }
-    }
-}
-
-private struct LiveLapProgressBar: View {
-    let startedAt: Date?
-    let duration: TimeInterval?
-
-    var body: some View {
-        if let startedAt, let duration {
-            TimelineView(.periodic(from: .now, by: 0.2)) { context in
-                let elapsed = context.date.timeIntervalSince(startedAt)
-                ProgressView(value: min(1, max(0, elapsed / duration)))
-                    .accessibilityLabel(String(localized: "Оценка прогресса круга"))
-            }
+    func toggleLiveFavorite(_ identity: PilotIdentity) -> Bool {
+        if let box = identity.activityBox {
+            toggleFavorite(box)
+        } else if let archive = identity.archive {
+            toggleFavorite(archive)
         } else {
-            ProgressView(value: 0).accessibilityHidden(true)
+            return false
         }
+        return true
     }
 }

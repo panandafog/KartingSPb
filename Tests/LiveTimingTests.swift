@@ -797,3 +797,65 @@ struct DriverDisplayTests {
         #expect(target.resolve(race, origin: .standard) == nil)
     }
 }
+
+struct LiveBoardLinkTests {
+    private let first = LiveDriver(id: "ab1", name: "Alex", kart: "5", bestLap: 32001)
+    private let second = LiveDriver(id: "ab2", name: "Alex", kart: "7", bestLap: 32101)
+    private let archive = LiveRace(id: "100", name: "Heat", drivers: [
+        LiveDriver(id: "13", name: "Alex", kart: "7", bestLap: 32101),
+        LiveDriver(id: "17", name: " ALEX ", kart: "5", bestLap: 32001)
+    ])
+
+    @Test func staleBoardAndDifferentRaceAreRejected() {
+        var links = LiveBoardLinks()
+        var other = second
+        other.bestLap = 32102
+        links.update(primary: LiveRace(id: "one", name: "", drivers: [first, other]), secondary: archive, track: .premium)
+        #expect(links.count == 0)
+        links.update(primary: LiveRace(id: "one", name: "", drivers: [first, second]), secondary: archive, track: .premium)
+        #expect(links.count == 2)
+        #expect(links.heatID == "100")
+        #expect(links.pilot(for: first, in: "one")?.reference.id == 17)
+        #expect(links.pilot(for: second, in: "one")?.reference.id == 13)
+        #expect(links.pilot(for: first, in: "two") == nil)
+        other.bestLap = 31999
+        links.update(primary: LiveRace(id: "one", name: "", drivers: [first, other]), secondary: archive, track: .premium)
+        #expect(links.pilot(for: other, in: "one")?.reference.id == 13)
+        other.kart = "8"
+        #expect(links.pilot(for: other, in: "one") == nil)
+        links.update(primary: LiveRace(id: "two", name: "", drivers: [first, other]), secondary: archive, track: .premium)
+        #expect(links.heatID == nil)
+        #expect(links.count == 0)
+    }
+
+    @Test func duplicateResultsCannotConfirmAProfile() {
+        var links = LiveBoardLinks()
+        let ambiguous = LiveRace(id: "100", name: "", drivers: archive.drivers + [LiveDriver(id: "19", name: "Alex", kart: "5", bestLap: 32001)])
+        links.update(primary: LiveRace(id: "one", name: "", drivers: [first, second]), secondary: ambiguous, track: .revo)
+        #expect(links.count == 0)
+        links.update(primary: LiveRace(id: "one", name: "", drivers: [first]), secondary: archive, track: .revo)
+        #expect(links.count == 0)
+    }
+
+    @Test func scheduledTimeIsOnlyUsedForRankings() throws {
+        let data = Data(#"{"S":1,"T":1797674400,"D":[{"D":1,"L":20}]}"#.utf8)
+        let race = try #require(ActivityBoxLiveSnapshot.decode(data)).race(at: Date(timeIntervalSince1970: 1797665800))
+        #expect(race.startedAt == nil)
+        #expect(race.rankingSlot == Date(timeIntervalSince1970: 1797663600))
+    }
+
+    @Test func finishDirectlyFollowedByStartIsObserved() async {
+        let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let store = ActivityBoxLiveArchiveStore(archiveURL: file)
+        let now = Date.now
+        let finished = LiveRace(id: "a", name: "", drivers: [first], flag: .finished)
+        let start = LiveRace(id: "b", name: "", drivers: [LiveDriver(id: "3", laps: 0)], flag: .running)
+        _ = await store.observe(finished, on: .pulkovo, at: now)
+        let signal = now.addingTimeInterval(5)
+        #expect(await store.observe(start, on: .pulkovo, at: signal) == signal)
+        _ = await store.observe(finished, on: .revo, at: now)
+        await store.beginConnection(on: .revo)
+        #expect(await store.observe(start, on: .revo, at: signal) == nil)
+    }
+}
