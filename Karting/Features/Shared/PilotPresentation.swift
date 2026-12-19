@@ -143,18 +143,23 @@ struct PersonalPilotPresentation {
     let alias: String?
     let memberSince: Date?
     let statistics: [ResultFact]
+    let hasRaceCount: Bool
+    let hasBestLap: Bool
+    let hasWinCount: Bool
     let memberships: [ResultFact]
-    let races: [RaceListItem]
-    let trend: LapTrend
+    let races: [ActivityBoxRaceSummary]
     let historyUnavailable: Bool
 
-    init(account: ActivityBoxAccount, on track: RaceTrack) {
+    init(account: ActivityBoxAccount) {
         let profile = account.profile
         editableProfile = profile.allowEdit == true ? profile : nil
         name = profile.displayName
         alias = profile.alias.flatMap { $0.isEmpty || $0 == profile.displayName ? nil : $0 }
         memberSince = profile.memberSinceDate
         let bestLap = ArchiveTime.milliseconds(profile.bestTime).map(ArchiveTime.formatted)
+        hasRaceCount = profile.finishedRaces != nil
+        hasBestLap = bestLap != nil
+        hasWinCount = profile.firstPlaces != nil
         let facts: [(String, String?)] = [
             (String(localized: "Заездов"), profile.finishedRaces.map(String.init)),
             (String(localized: "Лучший круг"), bestLap),
@@ -169,8 +174,7 @@ struct PersonalPilotPresentation {
             let expiration = membership.expiration.map { String(localized: "до \($0.formatted(ArchiveTime.displayDate))") }
             return ResultFact(label: name, value: expiration ?? "")
         }
-        races = account.races.map { .personal($0, on: track) }
-        trend = LapTrend(points: account.races.compactMap(\.personalLapTrendPoint))
+        races = account.races.sorted { ($0.startedAt ?? .distantPast) > ($1.startedAt ?? .distantPast) }
         historyUnavailable = account.historyUnavailable
     }
 }

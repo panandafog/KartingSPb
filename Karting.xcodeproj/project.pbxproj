@@ -27,6 +27,7 @@
 		186EA35608062A93B7AC7D78 /* ActivityBoxAccountClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25BBBE0B7A6AB6D18406CE7C /* ActivityBoxAccountClient.swift */; };
 		1ABA6DD407BF3FC601B4242A /* HeatChartsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 597A1574C784B62E739E96FC /* HeatChartsView.swift */; };
 		21B56FF3E2B8BF0C2406FC90 /* LapTrendChart.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D62E9DDD648FCB850308777 /* LapTrendChart.swift */; };
+		474913E9FC1ECE0C8436A5B4 /* ProfileHeader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 933AB5F2889E3E314A728B15 /* ProfileHeader.swift */; };
 		93FEAC54F6F2B04E26446E4C /* ActivityBoxExtras.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54995D776ECACFC1D64451C8 /* ActivityBoxExtras.swift */; };
 		24018391115BF85DBCC13409 /* ActivityBoxAccount.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC5D2612BE4B4E71B3AB6288 /* ActivityBoxAccount.swift */; };
 		24FE16EEB2750C03C3061E45 /* HeatChartData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70DF3CEC2AC073CF352230AD /* HeatChartData.swift */; };
@@ -167,6 +168,7 @@
 		8999901B1D543485641A6FF8 /* LiveTimingClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveTimingClient.swift; sourceTree = "<group>"; };
 		8BD896B8E6BBF6BE109C78EB /* ArchiveSourceNotice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArchiveSourceNotice.swift; sourceTree = "<group>"; };
 		8D62E9DDD648FCB850308777 /* LapTrendChart.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LapTrendChart.swift; sourceTree = "<group>"; };
+		933AB5F2889E3E314A728B15 /* ProfileHeader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileHeader.swift; sourceTree = "<group>"; };
 		8E1D16AD045384D446512680 /* LapTrend.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LapTrend.swift; sourceTree = "<group>"; };
 		951F1594D09E4CAE27AF8FBB /* ArchiveTime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArchiveTime.swift; sourceTree = "<group>"; };
 		960154373A35EF694514EC46 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIcon.icon; sourceTree = "<group>"; };
@@ -220,6 +222,7 @@
 				34D4B867746B4B53925EAA64 /* DebugOptionsToolbar.swift */,
 				1E2C42EF048346F2992BA4D1 /* KartPresentation.swift */,
 				8D62E9DDD648FCB850308777 /* LapTrendChart.swift */,
+				933AB5F2889E3E314A728B15 /* ProfileHeader.swift */,
 				B71AE8E32CDB9480E632C93A /* LoadErrorView.swift */,
 				2CB34EFBF06E480CB1E7336C /* PilotPresentation.swift */,
 				481BD1F1E67F40D5BFAE847C /* RacePresentation.swift */,
@@ -593,6 +596,7 @@
 				352558B71AD4633E398E3DA5 /* KartsView.swift in Sources */,
 				537F13FCD2A85D103B896A27 /* LapTrend.swift in Sources */,
 				21B56FF3E2B8BF0C2406FC90 /* LapTrendChart.swift in Sources */,
+				474913E9FC1ECE0C8436A5B4 /* ProfileHeader.swift in Sources */,
 				BF7548BFC90EA4711A02D0C5 /* KartingApp.swift in Sources */,
 				496B186E25C627A2E046C38B /* LiveTiming.swift in Sources */,
 				EE36591A2DCB5D9EB084A0C0 /* LiveTimingClient.swift in Sources */,

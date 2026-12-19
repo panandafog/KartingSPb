@@ -25,7 +25,7 @@ struct ActivityBoxProfileEditor: View {
     @State private var fields: ActivityBoxProfileFields
     @State private var saved: ActivityBoxProfileFields
     @State private var selection: PhotosPickerItem?
-    @State private var photo: Data?
+    @State private var photo: ProfileCrop?
     @State private var preparing = false
     @State private var saving = false
     @State private var error: String?
@@ -44,9 +44,18 @@ struct ActivityBoxProfileEditor: View {
             Form {
                 Section {
                     VStack(spacing: 12) {
-                        if let photo, let image = UIImage(data: photo) {
-                            Image(uiImage: image).resizable().scaledToFill()
-                                .frame(width: 112, height: 112).clipShape(Circle())
+                        if let photo {
+                            PhotoCropView(crop: photo)
+                                .id(ObjectIdentifier(photo))
+                                .aspectRatio(1, contentMode: .fit)
+                                .frame(maxWidth: 340)
+                                .overlay {
+                                    Rectangle().strokeBorder(.white, lineWidth: 2)
+                                        .shadow(radius: 2)
+                                        .allowsHitTesting(false)
+                                }
+                            Text("Перемещайте и масштабируйте фото двумя пальцами.")
+                                .font(.footnote).foregroundStyle(.secondary)
                         } else {
                             ActivityBoxPortrait(pilot: library.account(on: track), size: 112)
                         }
@@ -107,9 +116,9 @@ struct ActivityBoxProfileEditor: View {
         defer { if !Task.isCancelled { preparing = false } }
         do {
             guard let data = try await selection.loadTransferable(type: Data.self),
-                  let jpeg = await Self.squarePhoto(data) else { throw ActivityBoxAccountError.unavailable }
+                  let image = await Self.thumbnail(data) else { throw ActivityBoxAccountError.unavailable }
             try Task.checkCancellation()
-            photo = jpeg
+            photo = ProfileCrop(image: image)
         } catch {
             if !Task.isCancelled {
                 self.selection = nil
@@ -119,17 +128,26 @@ struct ActivityBoxProfileEditor: View {
         }
     }
 
-    nonisolated static func squarePhoto(_ data: Data) async -> Data? {
+    nonisolated private static func thumbnail(_ data: Data) async -> CGImage? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceThumbnailMaxPixelSize: 1536
         ]
-        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-        let side = min(image.width, image.height)
-        let crop = CGRect(x: (image.width - side) / 2, y: (image.height - side) / 2, width: side, height: side)
-        guard let square = image.cropping(to: crop) else { return nil }
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+    }
+
+    nonisolated static func squarePhoto(_ data: Data) async -> Data? {
+        guard let image = await thumbnail(data) else { return nil }
+        return await encode(image, crop: ProfileCrop.centered(in: image))
+    }
+
+    nonisolated private static func encode(_ image: CGImage, crop: CGRect) async -> Data? {
+        let side = min(image.width, image.height, max(1, Int(crop.width.rounded())))
+        let x = min(image.width - side, max(0, Int(crop.minX.rounded())))
+        let y = min(image.height - side, max(0, Int(crop.minY.rounded())))
+        guard let square = image.cropping(to: CGRect(x: x, y: y, width: side, height: side)) else { return nil }
         let size = min(640, side)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
@@ -156,7 +174,8 @@ struct ActivityBoxProfileEditor: View {
                 changedName = true
             }
             if let photo {
-                try await accounts.updateProfile(.photo(photo), owner: profile.personId, on: track)
+                guard let jpeg = await Self.encode(photo.image, crop: photo.rect) else { throw ActivityBoxAccountError.unavailable }
+                try await accounts.updateProfile(.photo(jpeg), owner: profile.personId, on: track)
                 library.portraitVersions[track] = UUID()
             }
             await onSaved()
@@ -168,6 +187,74 @@ struct ActivityBoxProfileEditor: View {
             } else {
                 self.error = error.localizedDescription
             }
+        }
+    }
+}
+
+final class ProfileCrop {
+    let image: CGImage
+    var rect: CGRect
+
+    init(image: CGImage) {
+        self.image = image
+        rect = Self.centered(in: image)
+    }
+
+    nonisolated static func centered(in image: CGImage) -> CGRect {
+        let side = min(image.width, image.height)
+        return CGRect(x: (image.width - side) / 2, y: (image.height - side) / 2, width: side, height: side)
+    }
+}
+
+struct PhotoCropView: UIViewRepresentable {
+    let crop: ProfileCrop
+
+    func makeUIView(context: Context) -> CropScrollView { CropScrollView(crop: crop) }
+    func updateUIView(_ uiView: CropScrollView, context: Context) {}
+
+    final class CropScrollView: UIScrollView, UIScrollViewDelegate {
+        private let crop: ProfileCrop
+        private let photo: UIImageView
+        private var viewport: CGSize = .zero
+        private var resizing = false
+
+        init(crop: ProfileCrop) {
+            self.crop = crop
+            photo = UIImageView(image: UIImage(cgImage: crop.image))
+            super.init(frame: .zero)
+            addSubview(photo)
+            delegate = self
+            bounces = false
+            bouncesZoom = false
+            contentInsetAdjustmentBehavior = .never
+            showsHorizontalScrollIndicator = false
+            showsVerticalScrollIndicator = false
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            guard bounds.size != viewport, !bounds.isEmpty else { return }
+            resizing = true
+            defer { resizing = false }
+            viewport = bounds.size
+            let rect = crop.rect
+            let minimum = max(bounds.width / photo.bounds.width, bounds.height / photo.bounds.height)
+            maximumZoomScale = minimum * 8
+            minimumZoomScale = minimum
+            zoomScale = bounds.width / rect.width
+            contentSize = photo.frame.size
+            contentOffset = CGPoint(x: rect.minX * zoomScale, y: rect.minY * zoomScale)
+        }
+
+        func viewForZooming(in scrollView: UIScrollView) -> UIView? { photo }
+        func scrollViewDidScroll(_ scrollView: UIScrollView) { recordCrop() }
+        func scrollViewDidZoom(_ scrollView: UIScrollView) { recordCrop() }
+
+        private func recordCrop() {
+            guard !resizing, viewport == bounds.size, !bounds.isEmpty else { return }
+            crop.rect = convert(bounds, to: photo)
         }
     }
 }

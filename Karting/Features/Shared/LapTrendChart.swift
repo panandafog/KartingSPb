@@ -1,6 +1,10 @@
 import Charts
 import SwiftUI
 
+var lapTrendFill: LinearGradient {
+    LinearGradient(colors: [.accentColor.opacity(0.28), .accentColor.opacity(0.015)], startPoint: .top, endPoint: .bottom)
+}
+
 struct LapTrendChart: View {
     let trend: LapTrend
     var showsAverage = false
@@ -8,12 +12,30 @@ struct LapTrendChart: View {
 
     var body: some View {
         let averages = showsAverage ? trend.runningAverages : []
+        let domain = timeDomain
+        let best = trend.points.min { $0.milliseconds < $1.milliseconds }
+        let highlight = selectedPoint ?? best
         VStack(alignment: .leading, spacing: 8) {
+            if let highlight {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(ArchiveTime.formatted(highlight.milliseconds))
+                        .font(.system(.title2, design: .rounded, weight: .bold)).monospacedDigit()
+                        .foregroundStyle(Color.accentColor)
+                    Spacer()
+                    Text(highlight.date.formatted(ArchiveTime.displayDate)).font(.subheadline).foregroundStyle(.secondary)
+                }
+                Text(highlight.title).font(.caption).foregroundStyle(.secondary)
+            }
             Chart {
                 ForEach(trend.points) { point in
+                    AreaMark(x: date(point), yStart: .value(String(localized: "Секунды"), domain.lowerBound), yEnd: seconds(point))
+                        .foregroundStyle(lapTrendFill)
+                        .accessibilityHidden(true)
                     LineMark(x: date(point), y: seconds(point), series: .value(String(localized: "Ряд"), String(localized: "Лучший круг")))
                         .foregroundStyle(by: .value(String(localized: "Время"), String(localized: "Лучший круг")))
+                        .lineStyle(StrokeStyle(lineWidth: 2.5, lineJoin: .round))
                     PointMark(x: date(point), y: seconds(point))
+                        .symbolSize(point.id == highlight?.id ? 72 : 18)
                         .foregroundStyle(by: .value(String(localized: "Время"), String(localized: "Лучший круг")))
                         .accessibilityLabel(point.title)
                         .accessibilityValue(ArchiveTime.formatted(point.milliseconds))
@@ -36,7 +58,7 @@ struct LapTrendChart: View {
             .chartForegroundStyleScale([String(localized: "Лучший круг"): Color.accentColor, String(localized: "Среднее"): Color.secondary])
             .chartLegend(averages.isEmpty ? .hidden : .visible)
             .chartXScale(domain: dateDomain)
-            .chartYScale(domain: timeDomain)
+            .chartYScale(domain: domain)
             .chartYAxisLabel(String(localized: "с"))
             .chartXAxis {
                 AxisMarks(values: .automatic(desiredCount: 3)) { value in
@@ -50,11 +72,6 @@ struct LapTrendChart: View {
             }
             .chartXSelection(value: $selectedDate)
             .frame(height: 180)
-
-            if let selectedPoint {
-                LabeledContent(selectedPoint.title, value: ArchiveTime.formatted(selectedPoint.milliseconds))
-                    .font(.caption)
-            }
         }
     }
 

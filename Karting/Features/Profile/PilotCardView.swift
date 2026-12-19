@@ -134,12 +134,12 @@ extension PilotCardView {
 struct ActivityBoxPortrait: View {
     let pilot: ActivityBoxFavoritePilot?
     let size: CGFloat
+    var fallbackName: String?
     var showsSource = false
     var allowsPreview = false
     @Environment(\.appServices) private var services
     @Environment(PilotLibrary.self) private var library
     @State private var portrait: (Request, UIImage)?
-    @State private var showingPreview = false
 
     private struct Request: Equatable {
         let track: RaceTrack
@@ -156,33 +156,18 @@ struct ActivityBoxPortrait: View {
         VStack(alignment: .leading, spacing: 4) {
             if let (loaded, image) = portrait, loaded == request {
                 if allowsPreview {
-                    Button {
-                        showingPreview = true
-                    } label: {
-                        thumbnail(image)
-                    }
-                    .buttonStyle(.plain)
-                    .fullScreenCover(isPresented: $showingPreview) {
-                        NavigationStack {
-                            ZStack {
-                                Color.black.ignoresSafeArea()
-                                Image(uiImage: image)
-                                    .resizable()
-                                    .scaledToFit()
-                                    .accessibilityLabel(String(localized: "Фото пилота"))
-                            }
-                            .toolbar {
-                                ToolbarItem(placement: .cancellationAction) {
-                                    Button("Закрыть", systemImage: "xmark") { showingPreview = false }
-                                }
-                            }
-                        }
-                        .preferredColorScheme(.dark)
-                    }
+                    PreviewablePortrait(image: image, size: size)
                 } else {
                     thumbnail(image)
                 }
                 if showsSource { DataSourceNotice(.activityBoxPhoto) }
+            } else if let fallbackName, let initial = fallbackName.first(where: { $0.isLetter || $0.isNumber }) {
+                Text(verbatim: String(initial).uppercased())
+                    .font(.system(size: size * 0.43, weight: .semibold, design: .rounded))
+                    .foregroundStyle(Color.accentColor)
+                    .frame(width: size, height: size)
+                    .background(Color.accentColor.opacity(0.13), in: Circle())
+                    .accessibilityHidden(true)
             } else {
                 Image(systemName: "person.crop.circle.fill")
                     .font(.system(size: size))

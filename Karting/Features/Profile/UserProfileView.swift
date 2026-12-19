@@ -119,6 +119,7 @@ private struct PrimoProfileView: View {
             }
         }
         .navigationTitle("Профиль")
+        .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showingDebugCabinet) {
             PrimoDebugCabinet(cookies: session.debugBrowserCookies)
         }

@@ -4,20 +4,9 @@ import UniformTypeIdentifiers
 
 struct ActivityBoxClubLinks: View {
     let track: RaceTrack
-    let pilot: PersonalPilotPresentation
 
     var body: some View {
         Section {
-            if !pilot.races.isEmpty {
-                NavigationLink {
-                    ActivityBoxHistoryView(track: track, races: pilot.races.compactMap { item in
-                        if case .activityBox(_, let race) = item.destination { return race }
-                        return nil
-                    })
-                } label: {
-                    Label("Моя статистика", systemImage: "chart.bar")
-                }
-            }
             NavigationLink {
                 ClubOrdersView(track: track)
             } label: {
@@ -108,10 +97,12 @@ private struct ActivityBoxClubView: View {
     }
 }
 
-private struct ActivityBoxHistoryView: View {
+struct ActivityBoxProfileHistory: View {
     let track: RaceTrack
-    let races: [ActivityBoxRaceSummary]
+    let pilot: PersonalPilotPresentation
+    let saved: Bool
     @State private var month: Date?
+    @State private var expanded = false
 
     private func monthStart(_ race: ActivityBoxRaceSummary) -> Date? {
         var calendar = Calendar(identifier: .gregorian)
@@ -120,37 +111,82 @@ private struct ActivityBoxHistoryView: View {
     }
 
     var body: some View {
-        let selected = races.filter { month == nil || monthStart($0) == month }
-        let stats = PersonalRaceStats(selected)
+        let months = Set(pilot.races.compactMap(monthStart)).sorted(by: >)
+        let selected = pilot.races.filter { month == nil || monthStart($0) == month }
         let trend = LapTrend(points: selected.compactMap(\.personalLapTrendPoint))
-        List {
-            Section {
-                DataSourceNotice(.activityBoxHistory)
-                Picker("Период", selection: $month) {
-                    Text("Всё время").tag(nil as Date?)
-                    ForEach(Set(races.compactMap(monthStart)).sorted(by: >), id: \.self) { date in
-                        Text(date.formatted(Date.FormatStyle(timeZone: ArchiveTime.moscow).month(.wide).year()))
-                            .tag(Optional(date))
+        if !pilot.races.isEmpty {
+            Section("Мои лучшие круги") {
+                DataSourceNotice(saved ? .onDevice : .activityBoxHistory)
+                if !months.isEmpty {
+                    Picker("Период", selection: $month) {
+                        Text("Всё время").tag(nil as Date?)
+                        ForEach(months, id: \.self) { date in
+                            Text(date.formatted(Date.FormatStyle(timeZone: ArchiveTime.moscow).month(.wide).year()))
+                                .tag(Optional(date))
+                        }
+                    }
+                    .onChange(of: month) { expanded = false }
+                    .onChange(of: months) { if let month, !months.contains(month) { self.month = nil } }
+                }
+                if trend.points.isEmpty {
+                    Text("В загруженных заездах пока нет результатов с датой и временем круга.").foregroundStyle(.secondary)
+                } else {
+                    LapTrendChart(trend: trend)
+                }
+            }
+        }
+        statistics(selected)
+        if !selected.isEmpty || !pilot.historyUnavailable {
+            Section("Мои заезды") {
+                DataSourceNotice(saved ? .onDevice : .activityBoxHistory)
+                if pilot.races.isEmpty {
+                    Text("В Activity Box пока нет заездов.").foregroundStyle(.secondary)
+                }
+                ForEach(selected.prefix(expanded ? selected.count : 5)) { race in
+                    RaceLink(item: .personal(race, on: track))
+                }
+                if selected.count > 5 {
+                    Button(expanded ? String(localized: "Свернуть") : String(localized: "Показать все заезды")) {
+                        expanded.toggle()
                     }
                 }
-                LabeledContent("Заездов в истории", value: String(selected.count))
-                LabeledContent("Дней на трассе", value: String(stats.dates.count))
+            }
+        }
+        RaceWinnersSection(track: track, races: selected)
+    }
+
+    private func statistics(_ selected: [ActivityBoxRaceSummary]) -> some View {
+        let stats = PersonalRaceStats(selected)
+        return Section("Статистика") {
+            if month == nil {
+                DataSourceNotice(saved ? .onDevice : .activityBoxProfile)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 126), alignment: .topLeading)], spacing: 16) {
+                    ForEach(pilot.statistics) { fact in
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(fact.localizedValue).font(.system(.title3, design: .rounded, weight: .semibold)).monospacedDigit()
+                            Text(fact.localizedLabel).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .padding(.vertical, 6)
+                if let since = pilot.memberSince { LabeledContent("Участник с", value: since.formatted(ArchiveTime.displayDate)) }
+            }
+            if !selected.isEmpty {
+                DataSourceNotice(saved ? .onDevice : .activityBoxHistory)
+                if month != nil || !pilot.hasRaceCount {
+                    LabeledContent("Заездов", value: String(selected.count))
+                }
+                if let best = stats.best, month != nil || !pilot.hasBestLap {
+                    LabeledContent("Лучший круг", value: ArchiveTime.formatted(best))
+                }
+                if !stats.dates.isEmpty { LabeledContent("Дней на трассе", value: String(stats.dates.count)) }
                 if let average = stats.average {
                     LabeledContent("Среднее место", value: average.formatted(.number.precision(.fractionLength(1))))
                     LabeledContent("Подиумы", value: String(stats.podiums))
-                    LabeledContent("Победы", value: String(stats.wins))
+                    if month != nil || !pilot.hasWinCount { LabeledContent("Победы", value: String(stats.wins)) }
                 }
-                if let best = stats.best { LabeledContent("Лучший круг", value: ArchiveTime.formatted(best)) }
-            }
-            if !trend.points.isEmpty {
-                Section("Мои лучшие круги") { LapTrendChart(trend: trend) }
-            }
-            RaceWinnersSection(track: track, races: selected)
-            Section("Мои заезды") {
-                ForEach(selected) { race in RaceLink(item: .personal(race, on: track)) }
             }
         }
-        .navigationTitle("Моя статистика")
     }
 }
 

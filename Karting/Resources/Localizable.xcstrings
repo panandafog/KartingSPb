@@ -1,1632 +1,46 @@
 {
   "sourceLanguage" : "ru",
   "strings" : {
-    "%@ · %@" : {
-      "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ · %2$@"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ · %2$@"
-          }
-        }
-      }
-    },
-    "Без оценки: %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unrated karts: %@"
-          }
-        }
-      }
-    },
-    "Группа сравнения %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Comparison group %@"
-          }
-        }
-      }
-    },
-    "Сопоставлений: %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Matched samples: %@"
-          }
-        }
-      }
-    },
-    "Сохранить диагностику" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Save debug info"
-          }
-        }
-      }
-    },
-    "Экран пилота" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Driver Display"
-          }
-        }
-      }
-    },
-    "Выбрать пилота" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choose driver"
-          }
-        }
-      }
-    },
-    "Открыть" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Open"
-          }
-        }
-      }
-    },
-    "Номер карта" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kart number"
-          }
-        }
-      }
-    },
-    "Касание показывает меню. Двойное касание закрывает экран пилота." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tap to show controls. Double-tap to close Driver Display."
-          }
-        }
-      }
-    },
-    "№ %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "#%@"
-          }
-        }
-      }
-    },
-    "P%lld" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "P%lld"
-          }
-        }
-      }
-    },
-    "Нет связи" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Disconnected"
-          }
-        }
-      }
-    },
-    "Ожидание карта № %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Waiting for kart #%@"
-          }
-        }
-      }
-    },
-    "Пилот отсутствует на табло" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Driver no longer on the board"
-          }
-        }
-      }
-    },
-    "Нет свежих данных" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No recent updates"
-          }
-        }
-      }
-    },
-    "Личный рекорд заезда" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Personal best this session"
-          }
-        }
-      }
-    },
-    "К предыдущему" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "vs previous"
-          }
-        }
-      }
-    },
-    "Редактировать профиль" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Edit profile"
-          }
-        }
-      }
-    },
-    "Имя" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "First name"
-          }
-        }
-      }
-    },
-    "Фамилия" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Last name"
-          }
-        }
-      }
-    },
-    "Отмена" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cancel"
-          }
-        }
-      }
-    },
-    "Сохранить" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Save"
-          }
-        }
-      }
-    },
-    "Выбрать фото" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choose photo"
-          }
-        }
-      }
-    },
-    "Отменить выбор фото" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Undo photo selection"
-          }
-        }
-      }
-    },
-    "Изменения сохранятся в Activity Box для этого клуба." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Changes will be saved to your Activity Box profile for this club."
-          }
-        }
-      }
-    },
-    "Не удалось открыть фото. Выберите другое." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Couldn’t open this photo. Choose another one."
-          }
-        }
-      }
-    },
-    "Данные профиля сохранены. Не удалось загрузить фото. Повторите сохранение." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Profile saved. The photo upload failed. Tap Save to retry."
-          }
-        }
-      }
-    },
-    "Заказы и чеки" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Orders and receipts"
-          }
-        }
-      }
-    },
-    "Клуб и сообщения" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Club and messages"
-          }
-        }
-      }
-    },
-    "Есть действующее членство" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Active membership"
-          }
-        }
-      }
-    },
-    "Нет действующего членства" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No active membership"
-          }
-        }
-      }
-    },
-    "Победители моих заездов" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Winners in my races"
-          }
-        }
-      }
-    },
-    "Победы в выбранном периоде" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wins in the selected period"
-          }
-        }
-      }
-    },
-    "Заезды без имени или ID победителя" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Races missing a winner name or ID"
-          }
-        }
-      }
-    },
-    "Нет заказов" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No orders"
-          }
-        }
-      }
-    },
-    "Чек" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Receipt"
-          }
-        }
-      }
-    },
-    "Загрузка заказов…" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Loading orders…"
-          }
-        }
-      }
-    },
-    "Загрузка чека…" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Loading receipt…"
-          }
-        }
-      }
-    },
-    "Сравнение темпа" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pace comparison"
-          }
-        }
-      }
-    },
-    "Медиана зачётных кругов и отставание от лучшей медианы. Минимум два круга." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Median timed lap and gap to the fastest median. At least two laps required."
-          }
-        }
-      }
-    },
-    "Медиана круга" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Median lap"
-          }
-        }
-      }
-    },
-    "Среднее трёх лучших" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Best three average"
-          }
-        }
-      }
-    },
-    "В пределах 0,5 с от лучшего" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Within 0.5 s of best"
-          }
-        }
-      }
-    },
-    "Подиум" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Podium"
-          }
-        }
-      }
-    },
-    "Поделиться результатами" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Share results"
-          }
-        }
-      }
-    },
-    "Поделиться текстом" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Share text"
-          }
-        }
-      }
-    },
-    "Поделиться карточкой" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Share card"
-          }
-        }
-      }
-    },
-    "Карточки недоступны" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No cards available"
-          }
-        }
-      }
-    },
-    "Загрузка карточек…" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Loading cards…"
-          }
-        }
-      }
-    },
-    "Часы работы" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Opening hours"
-          }
-        }
-      }
-    },
-    "Нет расписания" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No opening hours available"
-          }
-        }
-      }
-    },
-    "Входящие" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Inbox"
-          }
-        }
-      }
-    },
-    "Нет сообщений" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No messages"
-          }
-        }
-      }
-    },
-    "Не удалось загрузить часы работы." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Could not load opening hours."
-          }
-        }
-      }
-    },
-    "Не удалось загрузить сообщения." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Could not load messages."
-          }
-        }
-      }
-    },
-    "Часы работы и сообщения" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Opening hours and messages"
-          }
-        }
-      }
-    },
-    "Моя статистика" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "My statistics"
-          }
-        }
-      }
-    },
-    "Всё время" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "All time"
-          }
-        }
-      }
-    },
-    "Среднее место" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Average finish"
-          }
-        }
-      }
-    },
-    "Заездов в истории" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sessions in history"
-          }
-        }
-      }
-    },
-    "Дней на трассе" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Days at the track"
-          }
-        }
-      }
-    },
-    "Подиумы" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Podiums"
-          }
-        }
-      }
-    },
-    "Победы" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wins"
-          }
-        }
-      }
-    },
-    "Загрузка…" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Loading…"
-          }
-        }
-      }
-    },
-    "Activity Box API · клуб" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Activity Box API · club"
-          }
-        }
-      }
-    },
-    "Круги и секторы" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Laps and sectors"
-          }
-        }
-      }
-    },
-    "Загрузка кругов…" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Loading laps…"
-          }
-        }
-      }
-    },
-    "Нет покруговки для выбранных пилотов" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lap times are unavailable for the selected drivers"
-          }
-        }
-      }
-    },
-    "Повторить загрузку кругов" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Retry loading laps"
-          }
-        }
-      }
-    },
-    "Снять выбор" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Deselect all"
-          }
-        }
-      }
-    },
-    "Выбрать всех" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Select all"
-          }
-        }
-      }
-    },
-    "Секторы из итогового протокола" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sectors from the final results"
-          }
-        }
-      }
-    },
-    "Протокол не указывает номера кругов для этих отсечек." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The results do not specify the lap numbers for these sector times."
-          }
-        }
-      }
-    },
-    "Сектор %lld" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sector %lld"
-          }
-        }
-      }
-    },
-    "Графики и сравнение" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Charts and comparison"
-          }
-        }
-      }
-    },
-    "Сравнение лучших отсечек" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Compare best times"
-          }
-        }
-      }
-    },
-    "С поправкой" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Adjusted"
-          }
-        }
-      }
-    },
-    "С поправкой на пилота" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Driver-adjusted pace"
-          }
-        }
-      }
-    },
-    "Сравнение по одному пилоту и дню с учётом известной конфигурации. Минус означает, что карт быстрее середины своей группы." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Matches results for the same driver and day, using the layout when available. A negative value is faster than the group median."
-          }
-        }
-      }
-    },
-    "Нет сопоставимых заездов с подтверждёнными пилотами." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No comparable sessions with identified drivers."
-          }
-        }
-      }
-    },
-    "Группа сравнения %lld" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Comparison group %lld"
-          }
-        }
-      }
-    },
-    "Без оценки: %lld" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unrated karts: %lld"
-          }
-        }
-      }
-    },
-    "Сопоставлений: %lld" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Matched samples: %lld"
-          }
-        }
-      }
-    },
-    "Сопоставлений" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Matched samples"
-          }
-        }
-      }
-    },
-    "Разница с группой" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Relative to group"
-          }
-        }
-      }
-    },
-    "Этот заезд больше не отображается на табло." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This session is no longer on the live board."
-          }
-        }
-      }
-    },
-    "Кругов пока нет" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No laps yet"
-          }
-        }
-      }
-    },
-    "Пит-стопы" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pit stops"
-          }
-        }
-      }
-    },
-    "Загрузка данных пилота…" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Loading driver data…"
-          }
-        }
-      }
-    },
-    "Не удалось загрузить данные пилота." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Couldn't load driver data."
-          }
-        }
-      }
-    },
-    "Мой прогресс" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "My progress"
-          }
-        }
-      }
-    },
-    "Категория картов" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kart category"
-          }
-        }
-      }
-    },
-    "Нет данных о прогрессе" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No progress data"
-          }
-        }
-      }
-    },
-    "Загрузка прогресса…" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Loading progress…"
-          }
-        }
-      }
-    },
-    "Последние 30 заездов" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Last 30 sessions"
-          }
-        }
-      }
-    },
-    "Категория %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Category %@"
-          }
-        }
-      }
-    },
-    "Трасса %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Track %@"
-          }
-        }
-      }
-    },
-    "Карта участника" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Membership card"
-          }
-        }
-      }
-    },
-    "Фото профиля" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Profile photo"
-          }
-        }
-      }
-    },
-    "Повторить загрузку карты" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reload membership card"
-          }
-        }
-      }
-    },
-    "QR-код карты участника" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Membership card QR code"
-          }
-        }
-      }
-    },
-    "Apex Timing · профиль и личные заезды" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Apex Timing · profile and personal sessions"
-          }
-        }
-      }
-    },
-    "Уровень пилота" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Driver level"
-          }
-        }
-      }
-    },
-    "Гонки" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Races"
-          }
-        }
-      }
-    },
-    "Дистанция" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Distance"
-          }
-        }
-      }
-    },
-    "Круги последнего заезда" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Latest race laps"
-          }
-        }
-      }
-    },
-    "Загрузка протокола…" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Loading race results…"
-          }
-        }
-      }
-    },
-    "Веб-кабинет Primo" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Primo web cabinet"
-          }
-        }
-      }
-    },
-    "Кабинет Primo запросил вход" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Primo cabinet requires sign-in"
-          }
-        }
-      }
-    },
-    "Закройте кабинет и войдите заново через профиль Primo." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Close the cabinet and sign in again from your Primo profile."
-          }
-        }
-      }
-    },
-    "Primo не принял логин или пароль." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Primo did not accept the login or password."
-          }
-        }
-      }
-    },
-    "Сессия Primo истекла. Войдите снова." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your Primo session has expired. Sign in again."
-          }
-        }
-      }
-    },
-    "Ответ Primo не удалось прочитать." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The Primo response could not be read."
-          }
-        }
-      }
-    },
-    "Не удалось обновить сохранённую сессию Primo." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The saved Primo session could not be updated."
-          }
-        }
-      }
-    },
-    "Проверка сессии Primo…" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Checking Primo session…"
-          }
-        }
-      }
-    },
-    "Вход в Primo выполнен" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Signed in to Primo"
-          }
-        }
-      }
-    },
-    "Почта или никнейм" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Email or nickname"
-          }
-        }
-      }
-    },
-    "Пароль" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Password"
-          }
-        }
-      }
-    },
-    "Вход в Primo…" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Signing in to Primo…"
-          }
-        }
-      }
-    },
-    "Конфигурация трассы" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Track layout"
-          }
-        }
-      }
-    },
-    "Категория карта" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kart category"
-          }
-        }
-      }
-    },
-    "Пол и вес" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gender and weight"
-          }
-        }
-      }
-    },
-    "Открытый рейтинг Primo" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Public Primo rankings"
-          }
-        }
-      }
-    },
-    "Пилот с таким ником не найден" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No driver found with that nickname."
-          }
-        }
-      }
-    },
-    "Войти в Primo Karting" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sign in to Primo Karting"
-          }
-        }
-      }
-    },
-    "Закрыть сессию Primo" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Clear Primo session"
-          }
-        }
-      }
-    },
-    "Назад" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Back"
-          }
-        }
-      }
-    },
-    "Главная" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Home"
-          }
-        }
-      }
-    },
-    "Совпадения в недавних заездах" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Matches in recent races"
-          }
-        }
-      }
-    },
-    "Интервал" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Interval"
-          }
-        }
-      }
-    },
-    "Загрузка рекордов…" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Loading records…"
-          }
-        }
-      }
-    },
-    "Примо" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Primo"
-          }
-        }
-      }
-    },
-    "Табло Apex Timing" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Apex Timing live feed"
-          }
-        }
-      }
-    },
-    "Рекорды Apex Timing" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Apex Timing records"
-          }
-        }
-      }
-    },
-    "Архив Kart-Center" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kart-Center archive"
-          }
-        }
-      }
-    },
-    "Рекорды из архива" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Archive records"
-          }
-        }
-      }
-    },
-    "Профиль Primo Karting" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Primo Karting profile"
-          }
-        }
-      }
-    },
-    "Primo Karting: табло и рекорды из Apex Timing, заезды из Kart-Center." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Primo Karting uses Apex Timing for live timing and records, and Kart-Center for race results."
-          }
-        }
-      }
-    },
-    "Покруговка этого заезда недоступна." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lap-by-lap data is unavailable for this race."
-          }
-        }
-      }
-    },
-    "Забыть сохранённый код" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Forget Saved Code"
-          }
-        }
-      }
-    },
-    "Подставлен последний успешный код. Он может ещё работать." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "We filled in the last code that worked. It may still be valid."
-          }
-        }
-      }
-    },
-    "Получить новый код" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Request a New Code"
-          }
-        }
-      }
-    },
-    "Чтобы войти с новым кодом, запросите письмо." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Request an email to sign in with a new code."
-          }
-        }
-      }
-    },
-    "Гоночная лицензия" : {
+    "Карты Apple" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Race License"
+            "value" : "Apple Maps"
           }
         }
       }
     },
-    "QR-код лицензии" : {
+    "Яндекс Карты" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Race License QR Code"
+            "value" : "Yandex Maps"
           }
         }
       }
     },
-    "QR-код лицензии недоступен." : {
+    "2ГИС" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The race license QR code is unavailable."
+            "value" : "2GIS"
           }
         }
       }
     },
-    "Activity Box пока не вернул QR-код лицензии." : {
+    "Google Карты" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Activity Box hasn’t provided a race license QR code yet."
+            "value" : "Google Maps"
           }
         }
       }
@@ -1649,6 +63,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : ", lap "
+          }
+        }
+      }
+    },
+    "%@ · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · %2$@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · %2$@"
           }
         }
       }
@@ -1937,9 +367,6 @@
         }
       }
     },
-    "Activity Box · %@" : {
-
-    },
     "Activity Box · проверка участника" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1958,6 +385,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Activity Box API · feature catalog"
+          }
+        }
+      }
+    },
+    "Activity Box API · клуб" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activity Box API · club"
           }
         }
       }
@@ -2028,6 +466,17 @@
         }
       }
     },
+    "Activity Box пока не вернул QR-код лицензии." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activity Box hasn’t provided a race license QR code yet."
+          }
+        }
+      }
+    },
     "Activity Box сейчас недоступен. Попробуйте ещё раз." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2035,6 +484,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Activity Box is currently unavailable. Try again."
+          }
+        }
+      }
+    },
+    "Apex Timing · профиль и личные заезды" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apex Timing · profile and personal sessions"
           }
         }
       }
@@ -2187,6 +647,17 @@
         }
       }
     },
+    "№ %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "#%@"
+          }
+        }
+      }
+    },
     "№%@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2200,6 +671,17 @@
     },
     "P%@" : {
 
+    },
+    "P%lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "P%lld"
+          }
+        }
+      }
     },
     "personId в ответе · %@, ID заездов %lld, выбранный заезд %@" : {
       "extractionState" : "manual",
@@ -2219,6 +701,61 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Participant personId: %@, participant ivId: %@"
+          }
+        }
+      }
+    },
+    "Primo Karting: табло и рекорды из Apex Timing, заезды из Kart-Center." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Primo Karting uses Apex Timing for live timing and records, and Kart-Center for race results."
+          }
+        }
+      }
+    },
+    "Primo не принял логин или пароль." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Primo did not accept the login or password."
+          }
+        }
+      }
+    },
+    "QR-код карты участника" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Membership card QR code"
+          }
+        }
+      }
+    },
+    "QR-код лицензии" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Race License QR Code"
+          }
+        }
+      }
+    },
+    "QR-код лицензии недоступен." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The race license QR code is unavailable."
           }
         }
       }
@@ -2262,6 +799,17 @@
         }
       }
     },
+    "Архив Kart-Center" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kart-Center archive"
+          }
+        }
+      }
+    },
     "Архив заездов временно недоступен." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2291,6 +839,27 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Unnamed driver"
+          }
+        }
+      }
+    },
+    "Без оценки: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unrated karts: %@"
+          }
+        }
+      }
+    },
+    "Без оценки: %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unrated karts: %lld"
           }
         }
       }
@@ -2368,6 +937,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No races have been published yet."
+          }
+        }
+      }
+    },
+    "В пределах 0,5 с от лучшего" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Within 0.5 s of best"
           }
         }
       }
@@ -2471,6 +1051,17 @@
         }
       }
     },
+    "Веб-кабинет Primo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Primo web cabinet"
+          }
+        }
+      }
+    },
     "Вид рейтинга" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2533,6 +1124,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sign in"
+          }
+        }
+      }
+    },
+    "Войти в Primo Karting" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in to Primo Karting"
           }
         }
       }
@@ -2625,6 +1227,17 @@
         }
       }
     },
+    "Всё время" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All time"
+          }
+        }
+      }
+    },
     "Вторые места" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2654,6 +1267,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Signing in to Activity Box…"
+          }
+        }
+      }
+    },
+    "Вход в Primo выполнен" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Signed in to Primo"
+          }
+        }
+      }
+    },
+    "Вход в Primo…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Signing in to Primo…"
+          }
+        }
+      }
+    },
+    "Входящие" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inbox"
           }
         }
       }
@@ -2702,6 +1348,28 @@
         }
       }
     },
+    "Выбрать всех" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select all"
+          }
+        }
+      }
+    },
+    "Выбрать пилота" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose driver"
+          }
+        }
+      }
+    },
     "Выбрать профиль пилота" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2709,6 +1377,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Select driver profile"
+          }
+        }
+      }
+    },
+    "Выбрать фото" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose photo"
           }
         }
       }
@@ -2735,6 +1414,17 @@
         }
       }
     },
+    "Главная" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Home"
+          }
+        }
+      }
+    },
     "Гонка" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2742,6 +1432,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Race"
+          }
+        }
+      }
+    },
+    "Гонки" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Races"
+          }
+        }
+      }
+    },
+    "Гоночная лицензия" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Race License"
           }
         }
       }
@@ -2790,6 +1502,17 @@
         }
       }
     },
+    "Графики и сравнение" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Charts and comparison"
+          }
+        }
+      }
+    },
     "Графики пилота" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2797,6 +1520,27 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Driver charts"
+          }
+        }
+      }
+    },
+    "Группа сравнения %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comparison group %@"
+          }
+        }
+      }
+    },
+    "Группа сравнения %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comparison group %lld"
           }
         }
       }
@@ -2819,6 +1563,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Activity Box data"
+          }
+        }
+      }
+    },
+    "Данные профиля сохранены. Не удалось загрузить фото. Повторите сохранение." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profile saved. The photo upload failed. Tap Save to retry."
           }
         }
       }
@@ -2867,6 +1622,17 @@
         }
       }
     },
+    "Дистанция" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Distance"
+          }
+        }
+      }
+    },
     "Для этого графика доступны только круги с отметками" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2874,6 +1640,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Only recorded timing events are available for this chart"
+          }
+        }
+      }
+    },
+    "Дней на трассе" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Days at the track"
           }
         }
       }
@@ -3043,6 +1820,17 @@
         }
       }
     },
+    "Есть действующее членство" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Active membership"
+          }
+        }
+      }
+    },
     "Жёлтый флаг" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3076,6 +1864,17 @@
         }
       }
     },
+    "Забыть сохранённый код" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forget Saved Code"
+          }
+        }
+      }
+    },
     "Загрузить ещё" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3094,6 +1893,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Loading your races…"
+          }
+        }
+      }
+    },
+    "Загрузка данных пилота…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading driver data…"
           }
         }
       }
@@ -3120,6 +1930,28 @@
         }
       }
     },
+    "Загрузка заказов…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading orders…"
+          }
+        }
+      }
+    },
+    "Загрузка карточек…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading cards…"
+          }
+        }
+      }
+    },
     "Загрузка карточки…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3138,6 +1970,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Loading catalog…"
+          }
+        }
+      }
+    },
+    "Загрузка кругов…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading laps…"
           }
         }
       }
@@ -3171,6 +2014,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Loading drivers…"
+          }
+        }
+      }
+    },
+    "Загрузка прогресса…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading progress…"
+          }
+        }
+      }
+    },
+    "Загрузка протокола…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading race results…"
           }
         }
       }
@@ -3219,6 +2084,17 @@
         }
       }
     },
+    "Загрузка рекордов…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading records…"
+          }
+        }
+      }
+    },
     "Загрузка сохранённых заездов…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3226,6 +2102,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Loading saved races…"
+          }
+        }
+      }
+    },
+    "Загрузка чека…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading receipt…"
+          }
+        }
+      }
+    },
+    "Загрузка…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading…"
           }
         }
       }
@@ -3351,6 +2249,17 @@
         }
       }
     },
+    "Заездов в истории" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sessions in history"
+          }
+        }
+      }
+    },
     "Заездов за 3 месяца" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3409,6 +2318,17 @@
         }
       }
     },
+    "Заезды без имени или ID победителя" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Races missing a winner name or ID"
+          }
+        }
+      }
+    },
     "Заезды в источнике" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3442,6 +2362,28 @@
         }
       }
     },
+    "Заказы и чеки" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Orders and receipts"
+          }
+        }
+      }
+    },
+    "Закройте кабинет и войдите заново через профиль Primo." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close the cabinet and sign in again from your Primo profile."
+          }
+        }
+      }
+    },
     "Закрыть" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3449,6 +2391,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Close"
+          }
+        }
+      }
+    },
+    "Закрыть сессию Primo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear Primo session"
           }
         }
       }
@@ -3563,6 +2516,17 @@
         }
       }
     },
+    "Изменения сохранятся в Activity Box для этого клуба." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Changes will be saved to your Activity Box profile for this club."
+          }
+        }
+      }
+    },
     "Изменить почту" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3570,6 +2534,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Change email"
+          }
+        }
+      }
+    },
+    "Имя" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "First name"
           }
         }
       }
@@ -3603,6 +2578,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Name, nickname, or ID"
+          }
+        }
+      }
+    },
+    "Интервал" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Interval"
           }
         }
       }
@@ -3684,6 +2670,28 @@
         }
       }
     },
+    "К предыдущему" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "vs previous"
+          }
+        }
+      }
+    },
+    "Кабинет Primo запросил вход" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Primo cabinet requires sign-in"
+          }
+        }
+      }
+    },
     "Кандидат personId по нику" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3750,6 +2758,28 @@
         }
       }
     },
+    "Карта участника" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Membership card"
+          }
+        }
+      }
+    },
+    "Карточки недоступны" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No cards available"
+          }
+        }
+      }
+    },
     "Карты" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3790,6 +2820,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Karts in the pit lane: %@"
+          }
+        }
+      }
+    },
+    "Касание показывает меню. Двойное касание закрывает экран пилота." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap to show controls. Double-tap to close Driver Display."
           }
         }
       }
@@ -3838,6 +2879,39 @@
         }
       }
     },
+    "Категория %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Category %@"
+          }
+        }
+      }
+    },
+    "Категория карта" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kart category"
+          }
+        }
+      }
+    },
+    "Категория картов" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kart category"
+          }
+        }
+      }
+    },
     "Квалификация" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3845,6 +2919,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Qualifying"
+          }
+        }
+      }
+    },
+    "Клуб" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Club"
+          }
+        }
+      }
+    },
+    "Клуб и сообщения" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Club and messages"
           }
         }
       }
@@ -3900,6 +2996,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Layout"
+          }
+        }
+      }
+    },
+    "Конфигурация трассы" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Track layout"
           }
         }
       }
@@ -3981,6 +3088,28 @@
         }
       }
     },
+    "Круги и секторы" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laps and sectors"
+          }
+        }
+      }
+    },
+    "Круги последнего заезда" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Latest race laps"
+          }
+        }
+      }
+    },
     "Круги с отметками" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4010,6 +3139,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Laps linked to the participant row · %lld, personId · %lld"
+          }
+        }
+      }
+    },
+    "Кругов пока нет" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No laps yet"
           }
         }
       }
@@ -4057,6 +3197,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Personal best"
+          }
+        }
+      }
+    },
+    "Личный рекорд заезда" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personal best this session"
           }
         }
       }
@@ -4237,6 +3388,17 @@
         }
       }
     },
+    "Маршрут" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Directions"
+          }
+        }
+      }
+    },
     "маршрут недоступен" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4255,6 +3417,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "array"
+          }
+        }
+      }
+    },
+    "Медиана зачётных кругов и отставание от лучшей медианы. Минимум два круга." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Median timed lap and gap to the fastest median. At least two laps required."
+          }
+        }
+      }
+    },
+    "Медиана круга" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Median lap"
           }
         }
       }
@@ -4314,17 +3498,6 @@
         }
       }
     },
-    "Мой профиль" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "My Profile"
-          }
-        }
-      }
-    },
     "Мои заезды" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4369,6 +3542,28 @@
         }
       }
     },
+    "Мой прогресс" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "My progress"
+          }
+        }
+      }
+    },
+    "Мой профиль" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "My Profile"
+          }
+        }
+      }
+    },
     "Мой результат" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4376,6 +3571,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "My result"
+          }
+        }
+      }
+    },
+    "Моя статистика" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "My statistics"
           }
         }
       }
@@ -4442,6 +3648,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tracking since %@"
+          }
+        }
+      }
+    },
+    "Назад" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back"
           }
         }
       }
@@ -4592,6 +3809,17 @@
         }
       }
     },
+    "Не удалось загрузить данные пилота." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't load driver data."
+          }
+        }
+      }
+    },
     "Не удалось загрузить заезды Activity Box." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4643,6 +3871,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn't load Activity Box records."
+          }
+        }
+      }
+    },
+    "Не удалось загрузить сообщения." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not load messages."
+          }
+        }
+      }
+    },
+    "Не удалось загрузить часы работы." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not load opening hours."
+          }
+        }
+      }
+    },
+    "Не удалось обновить сохранённую сессию Primo." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The saved Primo session could not be updated."
+          }
+        }
+      }
+    },
+    "Не удалось открыть фото. Выберите другое." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t open this photo. Choose another one."
           }
         }
       }
@@ -4724,6 +3996,28 @@
         }
       }
     },
+    "Нет данных о прогрессе" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No progress data"
+          }
+        }
+      }
+    },
+    "Нет действующего членства" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No active membership"
+          }
+        }
+      }
+    },
     "Нет заездов с подтверждённым временем круга." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4731,6 +4025,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No races with a confirmed lap time."
+          }
+        }
+      }
+    },
+    "Нет заказов" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No orders"
           }
         }
       }
@@ -4757,6 +4062,28 @@
         }
       }
     },
+    "Нет покруговки для выбранных пилотов" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lap times are unavailable for the selected drivers"
+          }
+        }
+      }
+    },
+    "Нет расписания" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No opening hours available"
+          }
+        }
+      }
+    },
     "Нет результатов" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4764,6 +4091,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No results"
+          }
+        }
+      }
+    },
+    "Нет свежих данных" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No recent updates"
+          }
+        }
+      }
+    },
+    "Нет связи" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disconnected"
+          }
+        }
+      }
+    },
+    "Нет сообщений" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No messages"
+          }
+        }
+      }
+    },
+    "Нет сопоставимых заездов с подтверждёнными пилотами." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No comparable sessions with identified drivers."
           }
         }
       }
@@ -4786,6 +4157,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No new laps yet"
+          }
+        }
+      }
+    },
+    "Номер карта" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kart number"
           }
         }
       }
@@ -4889,6 +4271,17 @@
         }
       }
     },
+    "Ожидание карта № %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for kart #%@"
+          }
+        }
+      }
+    },
     "Окно заезда · %@–%@ МСК" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4944,6 +4337,39 @@
         }
       }
     },
+    "Ответ Primo не удалось прочитать." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Primo response could not be read."
+          }
+        }
+      }
+    },
+    "Открытый рейтинг Primo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Public Primo rankings"
+          }
+        }
+      }
+    },
+    "Открыть" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open"
+          }
+        }
+      }
+    },
     "Открыть на сайте" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4962,6 +4388,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Open results on website"
+          }
+        }
+      }
+    },
+    "Открыть профиль" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open profile"
           }
         }
       }
@@ -4995,6 +4432,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "differs from personId"
+          }
+        }
+      }
+    },
+    "Отмена" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel"
+          }
+        }
+      }
+    },
+    "Отменить выбор фото" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Undo photo selection"
           }
         }
       }
@@ -5120,6 +4579,17 @@
         }
       }
     },
+    "Пароль" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Password"
+          }
+        }
+      }
+    },
     "Пасмурно" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5175,6 +4645,17 @@
         }
       }
     },
+    "Перемещайте и масштабируйте фото двумя пальцами." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag to reposition the photo and pinch to zoom."
+          }
+        }
+      }
+    },
     "Переподключаемся…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5219,6 +4700,17 @@
         }
       }
     },
+    "Пилот отсутствует на табло" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Driver no longer on the board"
+          }
+        }
+      }
+    },
     "Пилот пока отсутствует в каталоге." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5226,6 +4718,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The driver isn't in the catalog yet."
+          }
+        }
+      }
+    },
+    "Пилот с таким ником не найден" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No driver found with that nickname."
           }
         }
       }
@@ -5277,6 +4780,61 @@
         }
       }
     },
+    "Пит-Стоп Драйв" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PitStop Drive"
+          }
+        }
+      }
+    },
+    "Пит-Стоп Нарвская" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PitStop Narvskaya"
+          }
+        }
+      }
+    },
+    "Пит-Стоп Премиум" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PitStop Premium"
+          }
+        }
+      }
+    },
+    "Пит-Стоп Пулково" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PitStop Pulkovo"
+          }
+        }
+      }
+    },
+    "Пит-Стоп Рево" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PitStop Revo"
+          }
+        }
+      }
+    },
     "Пит-стопов: %lld" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5284,6 +4842,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pit stops: %lld"
+          }
+        }
+      }
+    },
+    "Пит-стопы" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pit stops"
           }
         }
       }
@@ -5354,6 +4923,17 @@
         }
       }
     },
+    "Победители моих заездов" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Winners in my races"
+          }
+        }
+      }
+    },
     "Победитель" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5376,6 +4956,17 @@
         }
       }
     },
+    "Победы" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wins"
+          }
+        }
+      }
+    },
     "Победы в ваших заездах" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5387,57 +4978,13 @@
         }
       }
     },
-    "Пит-Стоп Драйв" : {
+    "Победы в выбранном периоде" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "PitStop Drive"
-          }
-        }
-      }
-    },
-    "Пит-Стоп Нарвская" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "PitStop Narvskaya"
-          }
-        }
-      }
-    },
-    "Пит-Стоп Премиум" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "PitStop Premium"
-          }
-        }
-      }
-    },
-    "Пит-Стоп Пулково" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "PitStop Pulkovo"
-          }
-        }
-      }
-    },
-    "Пит-Стоп Рево" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "PitStop Revo"
+            "value" : "Wins in the selected period"
           }
         }
       }
@@ -5475,6 +5022,28 @@
         }
       }
     },
+    "Повторить загрузку карты" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reload membership card"
+          }
+        }
+      }
+    },
+    "Повторить загрузку кругов" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retry loading laps"
+          }
+        }
+      }
+    },
     "Повторить поиск в Activity Box" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5504,6 +5073,61 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Weather"
+          }
+        }
+      }
+    },
+    "Поделиться карточкой" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share card"
+          }
+        }
+      }
+    },
+    "Поделиться результатами" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share results"
+          }
+        }
+      }
+    },
+    "Поделиться текстом" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share text"
+          }
+        }
+      }
+    },
+    "Подиум" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Podium"
+          }
+        }
+      }
+    },
+    "Подиумы" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Podiums"
           }
         }
       }
@@ -5538,6 +5162,17 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "Подставлен последний успешный код. Он может ещё работать." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We filled in the last code that worked. It may still be valid."
           }
         }
       }
@@ -5685,6 +5320,17 @@
         }
       }
     },
+    "Показать все заезды" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show all races"
+          }
+        }
+      }
+    },
     "Показать всех" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5718,6 +5364,28 @@
         }
       }
     },
+    "Покруговка этого заезда недоступна." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lap-by-lap data is unavailable for this race."
+          }
+        }
+      }
+    },
+    "Пол и вес" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gender and weight"
+          }
+        }
+      }
+    },
     "Получить код" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5725,6 +5393,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Request code"
+          }
+        }
+      }
+    },
+    "Получить новый код" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Request a New Code"
           }
         }
       }
@@ -5747,6 +5426,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "After the finish"
+          }
+        }
+      }
+    },
+    "Последние 30 заездов" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last 30 sessions"
+          }
+        }
+      }
+    },
+    "Последние заезды" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recent races"
           }
         }
       }
@@ -5850,6 +5551,17 @@
         }
       }
     },
+    "Почта или никнейм" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Email or nickname"
+          }
+        }
+      }
+    },
     "Предпочтительный API" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5868,6 +5580,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Premium"
+          }
+        }
+      }
+    },
+    "Примо" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Primo"
           }
         }
       }
@@ -5905,6 +5628,17 @@
         }
       }
     },
+    "Проверка сессии Primo…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checking Primo session…"
+          }
+        }
+      }
+    },
     "Проверяем, объявлены ли методы истории, табло и рейтинга. Для загрузки данных нужен вход." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5937,6 +5671,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Race results checked: %lld"
+          }
+        }
+      }
+    },
+    "Протокол не указывает номера кругов для этих отсечек." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The results do not specify the lap numbers for these sector times."
           }
         }
       }
@@ -6006,6 +5751,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Activity Box profile"
+          }
+        }
+      }
+    },
+    "Профиль Primo Karting" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Primo Karting profile"
           }
         }
       }
@@ -6109,6 +5865,17 @@
         }
       }
     },
+    "Пулково" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pulkovo"
+          }
+        }
+      }
+    },
     "Разброс времени" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6120,6 +5887,17 @@
         }
       }
     },
+    "Разница с группой" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relative to group"
+          }
+        }
+      }
+    },
     "Разъединить профили" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6127,6 +5905,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Unlink profiles"
+          }
+        }
+      }
+    },
+    "Рево" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revo"
+          }
+        }
+      }
+    },
+    "Редактировать профиль" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit profile"
           }
         }
       }
@@ -6219,28 +6019,6 @@
         }
       }
     },
-    "Пулково" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pulkovo"
-          }
-        }
-      }
-    },
-    "Рево" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Revo"
-          }
-        }
-      }
-    },
     "Рейтинг" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6329,6 +6107,28 @@
         }
       }
     },
+    "Рекорды Apex Timing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apex Timing records"
+          }
+        }
+      }
+    },
+    "Рекорды из архива" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Archive records"
+          }
+        }
+      }
+    },
     "Рекорды по периодам" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6384,6 +6184,39 @@
         }
       }
     },
+    "С поправкой" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adjusted"
+          }
+        }
+      }
+    },
+    "С поправкой на пилота" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Driver-adjusted pace"
+          }
+        }
+      }
+    },
+    "Сайт клуба" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Club website"
+          }
+        }
+      }
+    },
     "Самый медленный круг" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6402,6 +6235,72 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Most consistent"
+          }
+        }
+      }
+    },
+    "Санкт-Петербург, Заневский пр., 65, корп. 1" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "65 Zanevsky Ave, Building 1, Saint Petersburg"
+          }
+        }
+      }
+    },
+    "Санкт-Петербург, Магнитогорская ул., 51М" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "51M Magnitogorskaya St, Saint Petersburg"
+          }
+        }
+      }
+    },
+    "Санкт-Петербург, Мебельная ул., 5" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "5 Mebelnaya St, Saint Petersburg"
+          }
+        }
+      }
+    },
+    "Санкт-Петербург, Перекопская ул., 6" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "6 Perekopskaya St, Saint Petersburg"
+          }
+        }
+      }
+    },
+    "Санкт-Петербург, пр. Культуры, 1" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 Kultury Ave, Saint Petersburg"
+          }
+        }
+      }
+    },
+    "Санкт-Петербург, Шереметьевская ул., 15" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "15 Sheremetyevskaya St, Saint Petersburg"
           }
         }
       }
@@ -6490,6 +6389,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Comparing nearby results by ivId · one consistent ivId required"
+          }
+        }
+      }
+    },
+    "Свернуть" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show less"
           }
         }
       }
@@ -6593,6 +6503,28 @@
         }
       }
     },
+    "Сектор %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sector %lld"
+          }
+        }
+      }
+    },
+    "Секторы из итогового протокола" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sectors from the final results"
+          }
+        }
+      }
+    },
     "Секунды" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6633,6 +6565,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Series"
+          }
+        }
+      }
+    },
+    "Сессия Primo истекла. Войдите снова." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Primo session has expired. Sign in again."
           }
         }
       }
@@ -6714,6 +6657,17 @@
         }
       }
     },
+    "Снять выбор" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deselect all"
+          }
+        }
+      }
+    },
     "совпавший ivId %lld, связь с personId в %lld заездах, разных кандидатов %lld" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6780,6 +6734,17 @@
         }
       }
     },
+    "Совпадения в недавних заездах" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Matches in recent races"
+          }
+        }
+      }
+    },
     "Совпадения в протоколах без ID профиля" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6809,6 +6774,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "matched personId"
+          }
+        }
+      }
+    },
+    "Сопоставлений" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Matched samples"
+          }
+        }
+      }
+    },
+    "Сопоставлений: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Matched samples: %@"
+          }
+        }
+      }
+    },
+    "Сопоставлений: %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Matched samples: %lld"
           }
         }
       }
@@ -6934,6 +6931,61 @@
         }
       }
     },
+    "Сохранить" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save"
+          }
+        }
+      }
+    },
+    "Сохранить диагностику" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save debug info"
+          }
+        }
+      }
+    },
+    "Сравнение лучших отсечек" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compare best times"
+          }
+        }
+      }
+    },
+    "Сравнение по одному пилоту и дню с учётом известной конфигурации. Минус означает, что карт быстрее середины своей группы." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Matches results for the same driver and day, using the layout when available. A negative value is faster than the group median."
+          }
+        }
+      }
+    },
+    "Сравнение темпа" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pace comparison"
+          }
+        }
+      }
+    },
     "Среднее" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6967,6 +7019,17 @@
         }
       }
     },
+    "Среднее место" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Average finish"
+          }
+        }
+      }
+    },
     "Среднее по заездам" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6985,6 +7048,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The average uses the kart's best lap from each race. Standalone records count toward the best lap."
+          }
+        }
+      }
+    },
+    "Среднее трёх лучших" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Best three average"
           }
         }
       }
@@ -7176,6 +7250,17 @@
         }
       }
     },
+    "Табло Apex Timing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apex Timing live feed"
+          }
+        }
+      }
+    },
     "Табло Kart Chrono · %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7249,6 +7334,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Track"
+          }
+        }
+      }
+    },
+    "Трасса %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Track %@"
           }
         }
       }
@@ -7352,6 +7448,17 @@
         }
       }
     },
+    "Уровень пилота" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Driver level"
+          }
+        }
+      }
+    },
     "Участник · %@, карт лучшего круга %@, круг %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7407,6 +7514,17 @@
         }
       }
     },
+    "Фамилия" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last name"
+          }
+        }
+      }
+    },
     "Финиш" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7451,6 +7569,17 @@
         }
       }
     },
+    "Фото профиля" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profile photo"
+          }
+        }
+      }
+    },
     "Часть методов отсутствует" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7469,6 +7598,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Some detailed results are unavailable. Available matches are shown."
+          }
+        }
+      }
+    },
+    "Часы работы" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opening hours"
+          }
+        }
+      }
+    },
+    "Часы работы и сообщения" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opening hours and messages"
+          }
+        }
+      }
+    },
+    "Чек" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Receipt"
           }
         }
       }
@@ -7506,6 +7668,28 @@
         }
       }
     },
+    "Чтобы войти с новым кодом, запросите письмо." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Request an email to sign in with a new code."
+          }
+        }
+      }
+    },
+    "Экран пилота" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Driver Display"
+          }
+        }
+      }
+    },
     "Это я" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7513,6 +7697,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This is me"
+          }
+        }
+      }
+    },
+    "Этот заезд больше не отображается на табло." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This session is no longer on the live board."
           }
         }
       }

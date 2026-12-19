@@ -1,4 +1,3 @@
-import CoreImage.CIFilterBuiltins
 import SwiftUI
 
 struct ActivityBoxProfileView: View {
@@ -156,47 +155,42 @@ struct ActivityBoxProfileView: View {
 extension ActivityBoxProfileView {
     private func profile(_ pilot: PersonalPilotPresentation) -> some View {
         List {
-            Section {
-                DataSourceNotice(showingSavedProfile ? .onDevice : .activityBoxProfile)
-                PilotHeading(name: pilot.name, subtitle: pilot.alias, portrait: library.account(on: track),
-                             portraitSize: 56, allowsPortraitPreview: true)
-                if let profile = pilot.editableProfile, !showingSavedProfile {
-                    ActivityBoxEditButton(track: track, profile: profile, onSaved: loadAccount).disabled(loading)
-                }
-                if raceLicenseQR != nil {
-                    Button { showingRaceLicense = true } label: {
-                        Label("Гоночная лицензия", systemImage: "qrcode")
-                    }
-                } else if !loading {
-                    Text("Activity Box пока не вернул QR-код лицензии.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                if let since = pilot.memberSince { LabeledContent("Участник с", value: since.formatted(ArchiveTime.displayDate)) }
-                if showingSavedProfile {
-                    if loading {
-                        LoadingIndicator("Обновление профиля…")
-                    } else {
-                        Text("Показан сохранённый профиль").font(.footnote).foregroundStyle(.secondary)
-                    }
-                }
-            } header: {
-                Text("Activity Box · \(track.name)")
+            ProfileHeader(name: pilot.name, subtitle: pilot.alias, payload: raceLicenseQR,
+                          expanded: $showingRaceLicense) { size in
+                ActivityBoxPortrait(pilot: library.account(on: track), size: size, fallbackName: pilot.name, allowsPreview: true)
             }
-            Section("Статистика") {
-                DataSourceNotice(showingSavedProfile ? .onDevice : .activityBoxProfile)
-                ForEach(pilot.statistics) { fact in
-                    LabeledContent(fact.localizedLabel, value: fact.localizedValue).monospacedDigit()
+            DataSourceNotice(showingSavedProfile ? .onDevice : .activityBoxProfile)
+            if raceLicenseQR == nil && !loading {
+                Text("Activity Box пока не вернул QR-код лицензии.").font(.footnote).foregroundStyle(.secondary)
+            }
+            if showingSavedProfile {
+                if loading {
+                    LoadingIndicator("Обновление профиля…")
+                } else {
+                    Text("Показан сохранённый профиль").font(.footnote).foregroundStyle(.secondary)
                 }
             }
-            ActivityBoxClubLinks(track: track, pilot: pilot)
+            ActivityBoxProfileHistory(track: track, pilot: pilot, saved: showingSavedProfile)
+            if pilot.historyUnavailable && !loading {
+                Button("Повторить загрузку заездов") { action = .reload }
+            }
+            ActivityBoxClubLinks(track: track)
             memberships(pilot.memberships)
             linkedProfile
-            personalHistory(pilot)
             Section {
                 if let error { Text(error).font(.footnote).foregroundStyle(.secondary) }
                 Button("Выйти из Activity Box", role: .destructive) { action = .signOut }
                     .disabled(loading)
+            }
+        }
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if let profile = pilot.editableProfile, !showingSavedProfile {
+                ToolbarItem(placement: .topBarLeading) {
+                    ActivityBoxEditButton(track: track, profile: profile, onSaved: loadAccount)
+                        .labelStyle(.iconOnly)
+                        .disabled(loading)
+                }
             }
         }
         .refreshable { await loadAccount() }
@@ -213,33 +207,6 @@ extension ActivityBoxProfileView {
                 } else {
                     Button("Связать с публичным профилем") { linking = pilot }
                 }
-            }
-        }
-    }
-
-    @ViewBuilder private func personalHistory(_ pilot: PersonalPilotPresentation) -> some View {
-        if !pilot.races.isEmpty {
-            Section("Мои лучшие круги") {
-                DataSourceNotice(.activityBoxHistory)
-                if pilot.trend.points.isEmpty {
-                    Text("В загруженных заездах пока нет результатов с датой и временем круга.")
-                        .foregroundStyle(.secondary)
-                } else {
-                    LapTrendChart(trend: pilot.trend)
-                }
-            }
-        }
-        Section("Мои заезды") {
-            if !pilot.historyUnavailable { DataSourceNotice(.activityBoxHistory) }
-            if pilot.historyUnavailable {
-                if !showingSavedProfile || !loading {
-                    Button("Повторить загрузку заездов") { action = .reload }
-                }
-            } else if pilot.races.isEmpty {
-                Text("В Activity Box пока нет заездов.").foregroundStyle(.secondary)
-            }
-            ForEach(pilot.races) { race in
-                RaceLink(item: race)
             }
         }
     }
@@ -356,7 +323,7 @@ extension ActivityBoxProfileView {
     }
 
     private func applyAccount(_ account: ActivityBoxAccount?) {
-        personalPilot = account.map { PersonalPilotPresentation(account: $0, on: track) }
+        personalPilot = account.map { PersonalPilotPresentation(account: $0) }
         if raceLicenseQR != account?.raceLicenseQR { showingRaceLicense = false }
         raceLicenseQR = account?.raceLicenseQR
         raceLicenseSignInCode = account?.raceLicenseSignInCode
@@ -453,13 +420,4 @@ private struct ActivityBoxRaceLicenseView: View {
     }
 
     private var qrImage: CGImage? { KartingQRCode.image(for: payload) }
-}
-
-enum KartingQRCode {
-    static func image(for payload: String) -> CGImage? {
-        let filter = CIFilter.qrCodeGenerator()
-        filter.message = Data(payload.utf8)
-        guard let output = filter.outputImage else { return nil }
-        return CIContext().createCGImage(output, from: output.extent)
-    }
 }

@@ -94,7 +94,8 @@ struct DriverResultsView: View {
                             .padding(.vertical, 8)
                     }
                     NavigationLink {
-                        HeatChartsView(title: result.name.localizedDriverName, drivers: [result], source: source, initialMetric: .lapTime)
+                        HeatChartsView(title: result.name.localizedDriverName, drivers: [result], source: source,
+                                       initialMetric: .lapTime, portrait: { _ in pilot.identity.activityBox })
                     } label: {
                         Label("Графики пилота", systemImage: "chart.xyaxis.line")
                     }

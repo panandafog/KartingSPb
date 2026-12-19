@@ -7,104 +7,200 @@ struct RaceHistoryView: View {
 
     var body: some View {
         NavigationStack {
-            Group {
-                if api == .activityBox {
-                    ActivityBoxArchiveView(track: track, isSelected: isSelected)
-                } else {
-                    TrackArchiveView(track: track)
-                }
-            }
-            .clubPickerInset(track: $track)
-            .navigationTitle("Заезды")
+            ClubView(track: track, isSelected: isSelected)
+                .clubPickerInset(track: $track)
+                .navigationTitle("Клуб")
         }
         .id(track)
         .id(api)
     }
 }
 
-private struct ActivityBoxArchiveView: View {
+private struct ClubView: View {
     let track: RaceTrack
     let isSelected: Bool
     @Environment(\.appServices) private var services
-    @State private var state: ArchiveState = .loading
-    @State private var retry = 0
+    @Environment(\.archiveAPI) private var api
+    @State private var recent: [HeatSummary]?
+    @State private var failure: String?
 
     var body: some View {
-        Group {
-            switch state {
-            case .loading:
-                List {
-                    fullArchiveLink
-                    LoadingIndicator("Загрузка ваших заездов…")
-                }
-            case .recent(let races):
-                recent(races)
-            case .unavailable(let message):
-                List {
-                    fullArchiveLink
-                    Section("Мои заезды Activity Box") {
-                        Text(message).foregroundStyle(.secondary)
-                        Button("Обновить Activity Box") { retry += 1 }
-                    }
-                }
-            }
-        }
-        .task(id: isSelected ? retry : nil) {
-            if isSelected { await loadRecentRaces() }
-        }
-    }
-
-    private func recent(_ races: [ActivityBoxRaceSummary]) -> some View {
         List {
-            fullArchiveLink
-            Section("Мои заезды Activity Box") {
-                DataSourceNotice(.activityBoxHistory)
-                if races.isEmpty {
-                    Text("В вашей истории Activity Box пока нет заездов.").foregroundStyle(.secondary)
+            Section {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(track.clubName).font(.title2.bold())
+                    Text(track.clubAddress).foregroundStyle(.secondary).textSelection(.enabled)
+                    DataSourceNotice(.onDevice)
                 }
-                ForEach(races) { race in
-                    RaceLink(item: .personal(race, on: track))
+                .padding(.vertical, 4)
+                HStack {
+                    Menu {
+                        Link("Карты Apple", destination: track.directionsURL)
+                        Link("Яндекс Карты", destination: track.yandexDirections)
+                        Link("2ГИС", destination: track.twoGISDirections)
+                        Link("Google Карты", destination: track.googleDirections)
+                    } label: {
+                        Label("Маршрут", systemImage: "location.fill")
+                    }
+                    Spacer()
+                    Link(destination: track.clubWebsite) { Label("Сайт клуба", systemImage: "safari") }
+                }
+                .buttonStyle(.borderless)
+            }
+            Section {
+                NavigationLink {
+                    MyRacesView(track: track)
+                } label: {
+                    Label("Мои заезды", systemImage: "person.crop.circle")
+                }
+                if api == .activityBox { ActivityBoxProtocolSearchLink(track: track) }
+            }
+            Section("Последние заезды") {
+                ArchiveSourceNotice(track: track)
+                if let failure {
+                    LoadErrorView(message: failure) { Task { await reload() } }
+                }
+                if let recent {
+                    if recent.isEmpty { Text("Заездов пока нет").foregroundStyle(.secondary) }
+                    ForEach(recent) { heat in
+                        RaceLink(item: .archived(heat, on: track, description: "\(ArchiveTime.displayDate(heat.date)) · \(heat.time)"))
+                    }
+                } else if failure == nil {
+                    LoadingIndicator("Загрузка заездов…")
+                }
+                NavigationLink {
+                    TrackArchiveView(track: track).navigationTitle("Архив трассы")
+                } label: {
+                    Label("Архив трассы", systemImage: "flag.checkered")
                 }
             }
         }
-        .refreshable { await loadRecentRaces() }
+        .task(id: isSelected) { if isSelected { await reload() } }
+        .refreshable { await reload() }
     }
 
-    private var fullArchiveLink: some View {
-        Section {
-            ActivityBoxProtocolSearchLink(track: track)
-            NavigationLink {
-                TrackArchiveView(track: track)
-                    .navigationTitle("Архив трассы")
-            } label: {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Архив трассы")
-                    DataSourceNotice(track.archiveDataSource)
-                }
-            }
-        }
-    }
-
-    private func loadRecentRaces() async {
+    private func reload() async {
+        failure = nil
         do {
-            let races = try await services.activityBoxAccounts.recentRaces(on: track)
+            let page = try await services.archive.history(track: track, before: nil)
             try Task.checkCancellation()
-            if let races {
-                state = .recent(races)
-            } else {
-                state = .unavailable(String(localized: "Войдите в Activity Box во вкладке «Профиль», чтобы увидеть свои заезды."))
-            }
+            recent = Array(page.days.flatMap(\.heats).prefix(5))
         } catch {
-            if !Task.isCancelled {
-                state = .unavailable(String(localized: "Не удалось загрузить заезды Activity Box."))
+            if !Task.isCancelled { failure = error.localizedDescription }
+        }
+    }
+}
+
+private struct MyRacesView: View {
+    let track: RaceTrack
+    @Environment(\.appServices) private var services
+    @Environment(\.archiveAPI) private var api
+    @Environment(\.openPersonalProfile) private var openProfile
+    @Environment(PilotLibrary.self) private var library
+    @Environment(PrimoSession.self) private var primo
+    @State private var races: [ActivityBoxRaceSummary]?
+    @State private var pageSize: Int?
+    @State private var failure: String?
+    @State private var loaded = false
+
+    var body: some View {
+        List {
+            if let failure {
+                LoadErrorView(message: failure) { Task { await load() } }
+            } else if let races {
+                DataSourceNotice(.activityBoxHistory)
+                if races.isEmpty { Text("Заездов пока нет") }
+                ForEach(races) { race in RaceLink(item: .personal(race, on: track)) }
+            } else if let pageSize {
+                DataSourceNotice(.apexMemberProfile)
+                PrimoPersonalRaceHistory(pageSize: pageSize)
+            } else if !loaded {
+                LoadingIndicator("Загрузка ваших заездов…")
+            } else if let pilot = library.myProfile(on: track) {
+                PilotArchiveHistorySection(pilot: pilot)
+            } else {
+                Button("Открыть профиль") { openProfile?(track) }
             }
+        }
+        .navigationTitle("Мои заезды")
+        .task { if !loaded { await load() } }
+        .refreshable { await load() }
+    }
+
+    private func load() async {
+        failure = nil
+        do {
+            if api == .activityBox || library.myProfile(on: track) == nil && track.usesActivityBox && library.hasActivityBoxSession(on: track) {
+                races = try await services.activityBoxAccounts.recentRaces(on: track)
+            } else if track == .primo {
+                await primo.restore()
+                if case .signedIn = primo.status {
+                    pageSize = try await primo.memberProfile().historyPageSize
+                } else {
+                    pageSize = nil
+                }
+            }
+            loaded = !Task.isCancelled
+        } catch {
+            if !Task.isCancelled { failure = error.localizedDescription }
+        }
+    }
+}
+
+private extension RaceTrack {
+    var clubAddress: String {
+        switch self {
+        case .drive: String(localized: "Санкт-Петербург, пр. Культуры, 1")
+        case .narvskaya: String(localized: "Санкт-Петербург, Перекопская ул., 6")
+        case .premium: String(localized: "Санкт-Петербург, Заневский пр., 65, корп. 1")
+        case .pulkovo: String(localized: "Санкт-Петербург, Шереметьевская ул., 15")
+        case .revo: String(localized: "Санкт-Петербург, Мебельная ул., 5")
+        case .primo: String(localized: "Санкт-Петербург, Магнитогорская ул., 51М")
         }
     }
 
-    private enum ArchiveState {
-        case loading
-        case recent([ActivityBoxRaceSummary])
-        case unavailable(String)
+    var directionsURL: URL {
+        URL(string: "https://maps.apple.com/")!.appending(queryItems: [URLQueryItem(name: "daddr", value: clubAddress)])
+    }
+
+    var googleDirections: URL {
+        URL(string: "https://www.google.com/maps/dir/")!.appending(queryItems: [
+            URLQueryItem(name: "api", value: "1"),
+            URLQueryItem(name: "destination", value: clubAddress)
+        ])
+    }
+
+    var yandexDirections: URL {
+        URL(string: "https://yandex.ru/maps/")!.appending(queryItems: [
+            URLQueryItem(name: "rtext", value: "~" + clubAddress)
+        ])
+    }
+
+    var twoGISDirections: URL {
+        // 2GIS expects longitude first. Pins from kartingpitstop.ru/about/contacts/ and kartings.ru/piter/.
+        let point: String
+        switch self {
+        case .drive: point = "30.367657,60.033712"
+        case .narvskaya: point = "30.268187,59.900399"
+        case .premium: point = "30.4330871,59.9300690"
+        case .pulkovo: point = "30.3202700,59.8059720"
+        case .revo: point = "30.239793,59.991593"
+        case .primo: point = "30.431146,59.937422"
+        }
+        return URL(string: "https://2gis.ru/routeSearch/to/\(point)")!
+    }
+
+    var clubWebsite: URL {
+        let slug: String
+        switch self {
+        case .drive: slug = "drayv"
+        case .narvskaya: slug = "narvskaya"
+        case .premium: slug = "pitstop-premium"
+        case .pulkovo: slug = "pitstop-pulkovo"
+        case .revo: slug = "pitstoprevo"
+        case .primo: return URL(string: "https://primokarting.ru/")!
+        }
+        return URL(string: "https://kartingpitstop.ru/trassy/\(slug)/")!
     }
 }
 

@@ -163,10 +163,14 @@ struct HeatResultsView: View {
 
     private func resultsList(_ details: RaceResultPresentation) -> some View {
         let rows = details.drivers.map { PilotRow(result: $0, pilot: pilot(for: $0, in: details)) }
+        let portrait: RacePortraitLookup = { id in
+            guard let driver = details.drivers.first(where: { $0.id == id }) else { return nil }
+            return pilot(for: driver, in: details).identity.activityBox
+        }
         return List {
             raceHeader(details.summary)
             if let personal = details.personal { personalResult(personal) }
-            if activityBoxRace != nil { RacePodium(drivers: details.drivers) }
+            if activityBoxRace != nil { RacePodium(portrait: portrait, drivers: details.drivers) }
             if let error {
                 Section {
                     Text(error).font(.footnote).foregroundStyle(.secondary)
@@ -189,17 +193,8 @@ struct HeatResultsView: View {
                     }
                 }
             }
-            if activityBoxRace != nil { RacePaceComparison(details: details) }
-            if details.drivers.contains(where: HeatChartData.canChart) ||
-                (details.source == .kartCenterArchive && !HeatChartData.publishedSectorComparison(details.drivers).isEmpty) {
-                Section {
-                    NavigationLink {
-                        HeatChartsView(title: details.summary.title, drivers: details.drivers, source: details.source)
-                    } label: {
-                        Label("Графики и сравнение", systemImage: "chart.xyaxis.line")
-                    }
-                }
-            }
+            if activityBoxRace != nil { RacePaceComparison(details: details, portrait: portrait) }
+            chartsLink(details, portrait: portrait)
             Section("Результаты") {
                 if details.drivers.isEmpty {
                     Text("Нет результатов")
@@ -324,6 +319,26 @@ struct HeatResultsView: View {
         }
     }
 
+}
+
+private extension HeatResultsView {
+    @ViewBuilder
+    func chartsLink(_ details: RaceResultPresentation, portrait: @escaping RacePortraitLookup) -> some View {
+        if details.drivers.contains(where: HeatChartData.canChart) ||
+            (details.source == .kartCenterArchive && !HeatChartData.publishedSectorComparison(details.drivers).isEmpty) {
+            Section {
+                NavigationLink {
+                    HeatChartsView(title: details.summary.title, drivers: details.drivers, source: details.source, portrait: portrait)
+                        .task {
+                            guard let lookup = portraitLookup else { return }
+                            await loadRacePilots(lookup, race: details, fromDriver: true)
+                        }
+                } label: {
+                    Label("Графики и сравнение", systemImage: "chart.xyaxis.line")
+                }
+            }
+        }
+    }
 }
 
 struct PitVisitRow: View {

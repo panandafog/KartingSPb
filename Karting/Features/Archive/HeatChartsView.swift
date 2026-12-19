@@ -4,6 +4,7 @@ import SwiftUI
 struct HeatChartsView: View {
     let title: String
     let source: DataSource
+    private let portrait: RacePortraitLookup
     private let data: HeatChartData
     private let publishedSectors: [HeatChartData.PublishedSector]
     @State private var metric: HeatChartMetric
@@ -13,7 +14,9 @@ struct HeatChartsView: View {
     @State private var hiddenDrivers: Set<Int> = []
     @State private var showingDrivers = false
 
-    init(title: String, drivers: [DriverResult], source: DataSource, initialMetric: HeatChartMetric = .position) {
+    init(title: String, drivers: [DriverResult], source: DataSource, initialMetric: HeatChartMetric = .position,
+         portrait: @escaping RacePortraitLookup = { _ in nil }) {
+        self.portrait = portrait
         self.title = title
         self.source = source
         let data = HeatChartData(drivers: drivers)
@@ -34,9 +37,9 @@ struct HeatChartsView: View {
                 chartSection(visible, points: points)
             }
             if metric != .position, visible.count > 1 {
-                HeatBestTimesSection(drivers: visible, metric: metric, includeMarkedLaps: includeMarkedLaps)
+                HeatBestTimesSection(drivers: visible, metric: metric, includeMarkedLaps: includeMarkedLaps, portrait: portrait)
             }
-            if !publishedSectors.isEmpty { HeatPublishedSectorsSection(sectors: publishedSectors, source: source) }
+            if !publishedSectors.isEmpty { HeatPublishedSectorsSection(sectors: publishedSectors, source: source, portrait: portrait) }
         }
         .navigationTitle("Графики")
         .navigationBarTitleDisplayMode(.inline)
@@ -205,8 +208,8 @@ struct HeatChartsView: View {
         }
         ForEach(readings) { reading in
             let result = reading.point.result
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                pilotDot(reading.driver)
+            HStack(spacing: 10) {
+                driverPortrait(reading.driver)
                 VStack(alignment: .leading, spacing: 4) {
                     HeatChartDriverLabel(driver: reading.driver)
                     let notes = lapNotes(result)
@@ -260,7 +263,7 @@ struct HeatChartsView: View {
                         if show { hiddenDrivers.remove(driver.id) } else { hiddenDrivers.insert(driver.id) }
                     })) {
                         HStack(spacing: 10) {
-                            pilotDot(driver)
+                            driverPortrait(driver)
                             Text(driver.name)
                             if let kart = driver.kart {
                                 Text("№\(kart)")
@@ -282,22 +285,23 @@ struct HeatChartsView: View {
         }
         .presentationDetents([.medium, .large])
     }
+}
 
-    private func pilotDot(_ driver: HeatChartData.Driver) -> some View {
-        Circle()
-            .fill(driverColor(driver.colorIndex))
-            .frame(width: 8, height: 8)
-            .accessibilityHidden(true)
+private extension HeatChartsView {
+    func driverPortrait(_ driver: HeatChartData.Driver) -> some View {
+        ActivityBoxPortrait(pilot: portrait(driver.id), size: 30, fallbackName: driver.name)
+            .padding(3)
+            .overlay(Circle().strokeBorder(driverColor(driver.colorIndex), lineWidth: 2.5))
     }
 
-    private func driverColor(_ index: Int) -> Color {
+    func driverColor(_ index: Int) -> Color {
         Self.palette[index % Self.palette.count]
     }
 
-    private static let palette: [Color] = [.accentColor, .blue, .purple, .green, .pink, .teal, .red, .indigo,
+    static let palette: [Color] = [.accentColor, .blue, .purple, .green, .pink, .teal, .red, .indigo,
                                            .brown, .mint, .cyan, .yellow]
 
-    private func lapBounds(_ points: [HeatChartData.Point]) -> ClosedRange<Int>? {
+    func lapBounds(_ points: [HeatChartData.Point]) -> ClosedRange<Int>? {
         guard let first = points.map(\.lap).min(), let last = points.map(\.lap).max() else { return nil }
         return first...last
     }
@@ -346,6 +350,7 @@ private struct HeatBestTimesSection: View {
     let drivers: [HeatChartData.Driver]
     let metric: HeatChartMetric
     let includeMarkedLaps: Bool
+    let portrait: RacePortraitLookup
 
     var body: some View {
         let readings = drivers.compactMap { driver in
@@ -363,7 +368,10 @@ private struct HeatBestTimesSection: View {
                         }
                         .monospacedDigit()
                     } label: {
-                        HeatChartDriverLabel(driver: reading.driver)
+                        HStack {
+                            ActivityBoxPortrait(pilot: portrait(reading.driver.id), size: 30, fallbackName: reading.driver.name)
+                            HeatChartDriverLabel(driver: reading.driver)
+                        }
                     }
                 }
             }
@@ -387,6 +395,7 @@ private struct HeatChartDriverLabel: View {
 private struct HeatPublishedSectorsSection: View {
     let sectors: [HeatChartData.PublishedSector]
     let source: DataSource
+    let portrait: RacePortraitLookup
 
     var body: some View {
         Section {
@@ -404,7 +413,10 @@ private struct HeatPublishedSectorsSection: View {
                                 }
                                 .monospacedDigit()
                             } label: {
-                                Text(reading.kart.map { "\(reading.name) · №\($0)" } ?? reading.name)
+                                HStack {
+                                    ActivityBoxPortrait(pilot: portrait(reading.id), size: 30, fallbackName: reading.name)
+                                    Text(reading.kart.map { "\(reading.name) · №\($0)" } ?? reading.name)
+                                }
                             }
                         }
                     }

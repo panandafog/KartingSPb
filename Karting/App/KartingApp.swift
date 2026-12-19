@@ -80,7 +80,7 @@ private struct MainTabs: View {
     private var tabs: some View {
         TabView(selection: $tab) {
             RaceHistoryView(track: $track, isSelected: tab == .archive)
-                .tabItem { Label("Заезды", systemImage: "flag.checkered") }
+                .tabItem { Label("Клуб", systemImage: "building.2") }
                 .tag(MainTab.archive)
             NavigationStack {
                 LiveTimingView(scope: liveScope, isSelected: tab == .live, model: liveTiming)

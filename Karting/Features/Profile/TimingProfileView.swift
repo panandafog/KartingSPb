@@ -1,4 +1,3 @@
-import Charts
 import SwiftUI
 
 struct TimingProfileView: View {
@@ -34,10 +33,17 @@ struct TimingProfileView: View {
             }
 
             if let profile {
-                if reference.kind == .driver {
+                if reference.kind == .driver, isPersonalProfile {
+                    let pilot = presentedPilot
+                    ProfileHeader(name: pilot.displayName, subtitle: pilot.nickname == pilot.displayName ? nil : pilot.nickname) { size in
+                        ActivityBoxPortrait(pilot: library.activityBoxPilot(for: reference), size: size,
+                                            fallbackName: pilot.displayName, allowsPreview: true)
+                    }
+                } else if reference.kind == .driver {
                     pilotActions(presentedPilot)
                 }
                 profileSections(profile)
+                if reference.kind == .driver, isPersonalProfile { pilotActions(presentedPilot) }
             } else if let error {
                 LoadErrorView(message: error) { retry += 1 }
             } else {
@@ -69,6 +75,18 @@ struct TimingProfileView: View {
     }
 
     @ViewBuilder private func profileSections(_ profile: TimingProfile) -> some View {
+        if reference.kind == .driver {
+            let points = profile.results.compactMap { result -> LapTrendPoint? in
+                guard let date = result.date else { return nil }
+                return LapTrendPoint(id: String(result.id), title: result.heat.name, date: date, milliseconds: result.lapTime)
+            }
+            if !points.isEmpty {
+                Section("Лучшие круги по заездам") {
+                    DataSourceNotice(reference.track.publicCatalogSource)
+                    LapTrendChart(trend: LapTrend(points: points))
+                }
+            }
+        }
         Section(reference.kind == .driver ? String(localized: "Статистика за 3 месяца") : reference.track.name) {
             DataSourceNotice(reference.track.publicCatalogSource)
             if let laps = profile.lapCount { LabeledContent("Кругов", value: String(laps)) }
@@ -83,17 +101,6 @@ struct TimingProfileView: View {
                     LabeledContent("Среднее по заездам", value: ArchiveTime.formatted(average))
                         .monospacedDigit()
                     LabeledContent("Заездов в выборке", value: String(sample.heatCount))
-                }
-            }
-        }
-
-        if reference.kind == .driver {
-            let points = profile.results.compactMap(TrendPoint.init).sorted { $0.date < $1.date }
-            if points.count > 1 {
-                Section("Лучшие круги по заездам") {
-                    trend(points)
-                        .frame(height: 160)
-                        .padding(.vertical, 8)
                 }
             }
         }
@@ -126,11 +133,13 @@ struct TimingProfileView: View {
         let me = library.isMe(pilot.reference)
         return Section {
             if let linked = library.activityBoxPilot(for: pilot.reference) {
-                PilotHeading(name: pilot.displayName, portrait: linked, portraitSize: 56, allowsPortraitPreview: true)
+                if !isPersonalProfile {
+                    PilotHeading(name: pilot.displayName, portrait: linked, portraitSize: 56, allowsPortraitPreview: true)
+                }
                 LabeledContent("ID Activity Box", value: linked.id).textSelection(.enabled)
             }
             LabeledContent("ID пилота", value: String(pilot.reference.id))
-            if let nickname = pilot.nickname { LabeledContent("Никнейм", value: nickname) }
+            if !isPersonalProfile, let nickname = pilot.nickname { LabeledContent("Никнейм", value: nickname) }
             if let onSelectPilot {
                 Button("Связать этот профиль") { onSelectPilot(pilot) }
             } else if !library.hasActivityBoxSession(on: reference.track) {
@@ -143,19 +152,6 @@ struct TimingProfileView: View {
                 }
             }
         }
-    }
-
-    private func trend(_ points: [TrendPoint]) -> some View {
-        let times = points.map(\.seconds)
-        return Chart(points) { point in
-            LineMark(x: .value(String(localized: "Дата"), point.date), y: .value(String(localized: "Секунды"), point.seconds))
-                .foregroundStyle(Color.accentColor)
-            PointMark(x: .value(String(localized: "Дата"), point.date), y: .value(String(localized: "Секунды"), point.seconds))
-                .foregroundStyle(Color.accentColor)
-        }
-        .chartYScale(domain: ((times.min() ?? 0) - 0.25)...((times.max() ?? 1) + 0.25))
-        .chartYAxisLabel(String(localized: "с"))
-        .accessibilityLabel(String(localized: "Лучшие круги по заездам в секундах"))
     }
 
     private func load(period: TimingPeriod) async {
@@ -181,19 +177,6 @@ struct TimingProfileView: View {
     private struct LoadID: Equatable {
         let period: TimingPeriod
         let retry: Int
-    }
-
-    private struct TrendPoint: Identifiable {
-        let id: Int
-        let date: Date
-        let seconds: Double
-
-        init?(_ result: TimingProfileResult) {
-            guard let date = result.date else { return nil }
-            id = result.id
-            self.date = date
-            seconds = Double(result.lapTime) / 1000
-        }
     }
 }
 

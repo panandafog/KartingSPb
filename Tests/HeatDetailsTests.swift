@@ -1629,6 +1629,24 @@ extension ActivityBoxVenueRoutingTests {
         #expect(await client.racingPortrait(personID: "1", on: .premium) == photo)
     }
 
+    @MainActor @Test func avatarCropTracksZoomAndPanInImagePixels() throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 800, height: 600), format: format).image { _ in }
+        let crop = ProfileCrop(image: try #require(image.cgImage))
+        let view = PhotoCropView.CropScrollView(crop: crop)
+        view.frame = CGRect(x: 0, y: 0, width: 300, height: 300)
+        view.layoutIfNeeded()
+        #expect(view.minimumZoomScale == 0.5)
+        #expect(view.contentOffset.x == 50)
+        view.zoomScale = 1
+        view.contentOffset = CGPoint(x: 120, y: 180)
+        #expect(crop.rect == CGRect(x: 120, y: 180, width: 300, height: 300))
+        view.zoomScale = view.minimumZoomScale
+        view.contentOffset = .zero
+        #expect(crop.rect == CGRect(x: 0, y: 0, width: 600, height: 600))
+    }
+
     @MainActor @Test func avatarIsSquareJPEGAndRejectsUnreadableInput() async throws {
         let image = UIGraphicsImageRenderer(size: CGSize(width: 720, height: 840)).image { _ in }
         let bytes = try #require(image.pngData())

@@ -7,7 +7,6 @@ struct PrimoPersonalResults: View {
     @State private var card: PrimoMemberCard?
     @State private var portrait: UIImage?
     @State private var showingCard = false
-    @State private var showingPortrait = false
     @State private var cardFailed = false
     @State private var failure: String?
     @State private var attempt = 0
@@ -19,24 +18,25 @@ struct PrimoPersonalResults: View {
     private var portraitURL: URL? { card?.portrait ?? profile?.portrait }
 
     var body: some View {
-        Section {
-            DataSourceNotice(.apexMemberProfile)
-            heading
-            if linkedMemberID == nil {
-                NavigationLink {
-                    PrimoProgressView()
-                } label: {
-                    Label("Мой прогресс", systemImage: "chart.xyaxis.line")
-                }
-            }
+        ProfileHeader(name: name, payload: card?.qrPayload, label: "Карта участника", expanded: $showingCard) { size in
+            avatar(size: size)
+        }
+        .sheet(isPresented: $showingCard) {
             if let payload = card?.qrPayload {
-                Button("Карта участника", systemImage: "qrcode") { showingCard = true }
-                    .sheet(isPresented: $showingCard) {
-                        PrimoMemberCardSheet(name: name, portrait: portrait, payload: payload)
-                    }
-            } else if cardFailed {
-                Button("Повторить загрузку карты") { cardAttempt += 1 }
+                PrimoMemberCardSheet(name: name, portrait: portrait, payload: payload)
             }
+        }
+        .task(id: attempt) { if profile == nil { await load() } }
+        .task(id: cardAttempt) {
+            if linkedMemberID == nil, card == nil { await loadCard() }
+        }
+        .task(id: portraitURL) { await loadPortrait() }
+        if cardFailed {
+            Button("Повторить загрузку карты") { cardAttempt += 1 }
+        }
+        if linkedMemberID == nil { PrimoProgressView() }
+        Section("Статистика") {
+            DataSourceNotice(.apexMemberProfile)
             if let profile {
                 let level = [profile.skill, profile.skillPoints].compactMap { $0 }.joined(separator: " · ")
                 value("Уровень пилота", level.isEmpty ? nil : level)
@@ -50,11 +50,6 @@ struct PrimoPersonalResults: View {
                 LoadingIndicator("Загрузка профиля…")
             }
         }
-        .task(id: attempt) { await load() }
-        .task(id: cardAttempt) {
-            if linkedMemberID == nil { await loadCard() }
-        }
-        .task(id: portraitURL) { await loadPortrait() }
         if let profile {
             if profile.lastBestLap != nil || profile.lastRank != nil || !profile.lastLaps.isEmpty {
                 Section("Последний заезд") {
@@ -80,36 +75,17 @@ struct PrimoPersonalResults: View {
         }
     }
 
-    private var heading: some View {
-        HStack(spacing: 12) {
+    private func avatar(size: CGFloat) -> some View {
+        Group {
             if let portrait {
-                Button { showingPortrait = true } label: {
-                    Image(uiImage: portrait).resizable().scaledToFill().frame(width: 56, height: 56).clipShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(String(localized: "Фото профиля"))
-                .sheet(isPresented: $showingPortrait) {
-                    NavigationStack {
-                        Image(uiImage: portrait)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .accessibilityLabel(name)
-                            .toolbar {
-                                ToolbarItem(placement: .confirmationAction) {
-                                    Button("Закрыть") { showingPortrait = false }
-                                }
-                            }
-                    }
-                }
+                PreviewablePortrait(image: portrait, size: size)
             } else {
                 Image(systemName: "person.crop.circle")
-                    .font(.system(size: 44))
+                    .font(.system(size: size * 0.92))
                     .foregroundStyle(.secondary)
-                    .frame(width: 56, height: 56)
+                    .frame(width: size, height: size)
                     .accessibilityHidden(true)
             }
-            Text(verbatim: name).font(.headline)
         }
     }
 
@@ -196,7 +172,7 @@ private struct PrimoMemberCardSheet: View {
     }
 }
 
-private struct PrimoPersonalRaceHistory: View {
+struct PrimoPersonalRaceHistory: View {
     @Environment(PrimoSession.self) private var session
     @State private var races: [PrimoPersonalRace] = []
     @State private var nextStart: Int? = 1
@@ -335,7 +311,7 @@ private struct PrimoProgressView: View {
     @State private var attempt = 0
 
     var body: some View {
-        List {
+        Section("Мой прогресс") {
             DataSourceNotice(.primoMobile)
             if let series {
                 if series.count > 1 {
@@ -356,8 +332,8 @@ private struct PrimoProgressView: View {
                 LoadingIndicator("Загрузка прогресса…")
             }
         }
-        .navigationTitle("Мой прогресс")
         .task(id: attempt) {
+            guard series == nil else { return }
             failure = nil
             do {
                 let loaded = try await session.mobileProgress()
@@ -378,14 +354,21 @@ private struct PrimoProgressView: View {
 
     @ViewBuilder
     private func progress(for points: [PrimoProgressSeries.Point]) -> some View {
-        Section("Последние 30 заездов") {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Последние 30 заездов").font(.caption).foregroundStyle(.secondary)
             let recent = Array(points.suffix(30))
             let seconds = recent.map { Double($0.milliseconds) / 1000 }
             if let low = seconds.min(), let high = seconds.max() {
                 Chart {
                     ForEach(recent.indices, id: \.self) { index in
+                        AreaMark(x: .value(String(localized: "Заезд"), index + 1),
+                                 yStart: .value(String(localized: "Секунды"), low - 0.1),
+                                 yEnd: .value(String(localized: "Секунды"), seconds[index]))
+                            .foregroundStyle(lapTrendFill)
                         LineMark(x: .value(String(localized: "Заезд"), index + 1), y: .value(String(localized: "Секунды"), seconds[index]))
+                            .lineStyle(StrokeStyle(lineWidth: 2.5, lineJoin: .round))
                         PointMark(x: .value(String(localized: "Заезд"), index + 1), y: .value(String(localized: "Секунды"), seconds[index]))
+                            .symbolSize(seconds[index] == low ? 72 : 20)
                             .accessibilityLabel(recent[index].race ?? String(localized: "Заезд"))
                             .accessibilityValue(ArchiveTime.formatted(recent[index].milliseconds))
                     }
@@ -397,7 +380,7 @@ private struct PrimoProgressView: View {
                 .frame(height: 180)
             }
         }
-        Section("Заезды") {
+        DisclosureGroup("Заезды") {
             ForEach(points.reversed()) { point in
                 LabeledContent {
                     Text(ArchiveTime.formatted(point.milliseconds)).monospacedDigit()

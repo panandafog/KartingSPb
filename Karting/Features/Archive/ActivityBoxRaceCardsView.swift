@@ -50,7 +50,10 @@ struct ActivityBoxRaceCardsView: View {
     }
 }
 
+typealias RacePortraitLookup = @MainActor (Int) -> ActivityBoxFavoritePilot?
+
 struct RacePodium: View {
+    let portrait: RacePortraitLookup
     let drivers: [DriverResult]
 
     var body: some View {
@@ -61,6 +64,9 @@ struct RacePodium: View {
                     ForEach(places.compactMap(\.first)) { driver in
                         let first = driver.position == "1"
                         VStack(spacing: 5) {
+                            ActivityBoxPortrait(pilot: portrait(driver.id), size: first ? 52 : 42, fallbackName: driver.name)
+                                .padding(2)
+                                .overlay(Circle().strokeBorder(first ? Color.accentColor : Color.secondary.opacity(0.3), lineWidth: 2))
                             Text(driver.name.localizedDriverName).font(.caption.bold()).multilineTextAlignment(.center)
                             if let lap = driver.bestLap { Text(lap).font(.caption2.monospacedDigit()) }
                             Text(driver.position ?? "").font(.title2.bold())
@@ -78,6 +84,7 @@ struct RacePodium: View {
 
 struct RacePaceComparison: View {
     let details: RaceResultPresentation
+    let portrait: RacePortraitLookup
 
     private struct Entry: Identifiable {
         let driver: DriverResult
@@ -97,6 +104,7 @@ struct RacePaceComparison: View {
                         .font(.caption).foregroundStyle(.secondary)
                     ForEach(entries) { entry in
                         HStack {
+                            ActivityBoxPortrait(pilot: portrait(entry.id), size: 32, fallbackName: entry.driver.name)
                             Text(entry.driver.name.localizedDriverName)
                                 .bold(entry.id == details.personalDriverID)
                             Spacer()
