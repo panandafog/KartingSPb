@@ -3,9 +3,9 @@ import SwiftUI
 struct UserProfileView: View {
     @Environment(PilotLibrary.self) private var library
     @Environment(\.archiveAPI) private var effectiveAPI
+    @Environment(\.demo) private var demo
     @Binding var track: RaceTrack
     @Binding var archiveAPI: ArchiveAPI
-    @Binding var showsDataSources: Bool
     let navigationRevision: Int
     @State private var showingPilotSearch = false
 
@@ -55,10 +55,10 @@ struct UserProfileView: View {
                             Label("Сменить пилота", systemImage: "person.crop.circle.badge.plus")
                         }
                     }
-                    NavigationLink {
-                        APISettingsView(api: $archiveAPI, showsDataSources: $showsDataSources)
-                    } label: {
-                        Label("Настройки", systemImage: "gearshape")
+                    if !demo.active {
+                        NavigationLink { APISettingsView(api: $archiveAPI) } label: {
+                            Label("Настройки", systemImage: "gearshape")
+                        }
                     }
                 }
             }
@@ -85,8 +85,10 @@ struct UserProfileView: View {
 
 private struct PrimoProfileView: View {
     @Environment(PrimoSession.self) private var session
+    #if DEBUG
     @AppStorage("showsDebugOptions") private var showsDebugOptions = false
     @State private var showingDebugCabinet = false
+    #endif
     @State private var error: String?
 
     var body: some View {
@@ -109,23 +111,27 @@ private struct PrimoProfileView: View {
                     Button("Закрыть сессию Primo", role: .destructive, action: signOut)
                 }
             }
+            #if DEBUG
             if showsDebugOptions, case .signedIn = session.status {
                 Section("Debug") {
                     Button("Веб-кабинет Primo", systemImage: "ladybug") { showingDebugCabinet = true }
                 }
             }
+            #endif
             if let error {
                 Text(error).foregroundStyle(.secondary)
             }
         }
         .navigationTitle("Профиль")
         .navigationBarTitleDisplayMode(.inline)
+        #if DEBUG
         .sheet(isPresented: $showingDebugCabinet) {
             PrimoDebugCabinet(cookies: session.debugBrowserCookies)
         }
         .onChange(of: showsDebugOptions) { _, enabled in
             if !enabled { showingDebugCabinet = false }
         }
+        #endif
     }
 
     private func signOut() {
@@ -152,9 +158,9 @@ final class PrimoSignInDraft: Identifiable {
     let id = UUID()
     var login = ""
     var password = ""
+    var remember = true
     var error: String?
     var submitting = false
-
     var trimmedLogin: String { login.trimmingCharacters(in: .whitespacesAndNewlines) }
 }
 
@@ -170,21 +176,29 @@ struct PrimoSignInView: View {
                     .textContentType(.username)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                SecureField("Пароль", text: $draft.password)
-                    .textContentType(.password)
-                    .privacySensitive()
+                if DemoLogin.isReserved(draft.login) {
+                    DemoSignInFields()
+                } else {
+                    SecureField("Пароль", text: $draft.password)
+                        .textContentType(.password)
+                        .privacySensitive()
+                    Toggle("Запомнить вход", isOn: $draft.remember)
+                }
             }
             .disabled(draft.submitting)
-
-            if let error = draft.error {
-                Text(error).foregroundStyle(.secondary)
+            if !DemoLogin.isReserved(draft.login) {
+                if let error = draft.error {
+                    Text(error).foregroundStyle(.secondary)
+                }
+                if draft.submitting {
+                    LoadingIndicator("Вход в Primo…")
+                } else {
+                    Button("Войти") { Task { await signIn() } }
+                        .disabled(draft.trimmedLogin.isEmpty || draft.password.isEmpty)
+                }
+                SignInPrivacySection(isPrimo: true, remember: draft.remember)
             }
-            if draft.submitting {
-                LoadingIndicator("Вход в Primo…")
-            } else {
-                Button("Войти") { Task { await signIn() } }
-                    .disabled(draft.trimmedLogin.isEmpty || draft.password.isEmpty)
-            }
+            DemoSignInHint()
         }
         .navigationTitle("Войти в Primo Karting")
         .navigationBarTitleDisplayMode(.inline)
@@ -197,12 +211,12 @@ struct PrimoSignInView: View {
     }
 
     private func signIn() async {
-        guard !draft.submitting else { return }
+        guard !draft.submitting, !DemoLogin.isReserved(draft.login) else { return }
         draft.submitting = true
         draft.error = nil
         defer { draft.submitting = false }
         do {
-            try await session.signIn(login: draft.trimmedLogin, password: draft.password)
+            try await session.signIn(login: draft.trimmedLogin, password: draft.password, remember: draft.remember)
             draft.password = ""
             dismiss()
         } catch {
@@ -222,6 +236,7 @@ final class PrimoSession {
     private(set) var didExpire = false
     @ObservationIgnored private let client: PrimoBestTimesClient
     @ObservationIgnored private var account: PrimoBestTimesClient.Account?
+    @ObservationIgnored private var remembersLogin = true
     @ObservationIgnored private var credentials: PrimoBestTimesClient.Credentials?
     @ObservationIgnored private(set) var thumbnails = PrimoThumbnails()
     @ObservationIgnored private var mobileCookies = PrimoCookies()
@@ -233,7 +248,9 @@ final class PrimoSession {
 
     init(client: PrimoBestTimesClient = .init()) { self.client = client }
 
+    #if DEBUG
     var debugBrowserCookies: [HTTPCookie] { account?.cookies.webCookies ?? [] }
+    #endif
 
     func restore() async {
         if let restoration {
@@ -278,12 +295,14 @@ final class PrimoSession {
         }
     }
 
-    func signIn(login: String, password: String) async throws {
+    func signIn(login: String, password: String, remember: Bool = true) async throws {
         cancelPendingConnections()
         let attempt = revision
         let signedIn = try await client.signIn(login: login, password: password)
         try checkRevision(attempt)
         let credentials = PrimoBestTimesClient.Credentials(login: login, password: password, memberID: signedIn.ranking.memberID)
+        if !remember { try client.clear() }
+        remembersLogin = remember
         try accept(signedIn, credentials: credentials)
     }
 
@@ -394,7 +413,7 @@ final class PrimoSession {
         let (value, cookies) = try await load(account)
         try checkRevision(attempt)
         if generation == session, self.account?.cookies == account.cookies, cookies != account.cookies {
-            try client.save(cookies: cookies, credentials: credentials)
+            if remembersLogin { try client.save(cookies: cookies, credentials: credentials) }
             self.account?.cookies = cookies
         }
         return value
@@ -432,7 +451,7 @@ final class PrimoSession {
     }
 
     private func accept(_ account: PrimoBestTimesClient.Account, credentials: PrimoBestTimesClient.Credentials?) throws {
-        try client.save(cookies: account.cookies, credentials: credentials)
+        if remembersLogin { try client.save(cookies: account.cookies, credentials: credentials) }
         self.account = account
         self.credentials = credentials
         generation += 1

@@ -1,3 +1,4 @@
+#if DEBUG
 import SwiftUI
 import WebKit
 
@@ -33,7 +34,7 @@ struct PrimoDebugCabinet: View {
                     ToolbarItemGroup(placement: .topBarLeading) {
                         Button("Назад", systemImage: "chevron.left") { browser?.goBack() }
                             .disabled(!canGoBack)
-                        Button("Главная", systemImage: "house") { browser?.load(PrimoDebugWebView.home) }
+                        Button("Главная", systemImage: "house") { browser?.load(.init(url: PrimoDebugWebView.homeURL)) }
                     }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Закрыть") { dismiss() }
@@ -94,8 +95,7 @@ private final class PrimoDebugLog {
 private struct PrimoDebugWebView: UIViewRepresentable {
     private static let host = "www.apex-timing.com"
     private static let handler = "primoNetwork"
-    private static let homeURL = URL(string: "https://www.apex-timing.com/gokarts/leaderboards.php?center=51")!
-    static var home: URLRequest { URLRequest(url: homeURL) }
+    static let homeURL = URL(string: "https://www.apex-timing.com/gokarts/leaderboards.php?center=51")!
 
     let cookies: [HTTPCookie]
     let log: PrimoDebugLog
@@ -148,7 +148,7 @@ private struct PrimoDebugWebView: UIViewRepresentable {
                     guard !Task.isCancelled else { return }
                 }
                 view.browser = webView
-                webView.load(PrimoDebugWebView.home)
+                webView.load(.init(url: PrimoDebugWebView.homeURL))
             }
         }
 
@@ -301,3 +301,4 @@ private extension PrimoDebugWebView {
         }
         """#
 }
+#endif

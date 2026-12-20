@@ -1,7 +1,9 @@
 import SwiftUI
 
 struct DataSourceNotice: View {
-    @Environment(\.showsDataSources) private var showsDataSources
+    #if DEBUG
+    @AppStorage("showsDataSources") private var showsDataSources = false
+    #endif
     let sources: [DataSource]
 
     init(_ sources: DataSource...) {
@@ -13,11 +15,15 @@ struct DataSourceNotice: View {
     }
 
     var body: some View {
+        #if DEBUG
         if showsDataSources, !sources.isEmpty {
             let names = sources.map(\.title).joined(separator: "\n")
             Text(sources.count == 1 ? String(localized: "Источник: \(names)") : String(localized: "Источники:\n\(names)"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
+        #else
+        EmptyView()
+        #endif
     }
 }

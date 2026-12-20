@@ -146,7 +146,7 @@ struct PilotDetailsView: View {
                               systemImage: me ? "person.crop.circle.badge.checkmark" : "person.crop.circle")
                     }
                 }
-                Link(String(localized: "Открыть на сайте"), destination: services.pilots.profileURL(reference, period: .fortnight))
+                if let url = services.pilots.profileURL(reference, period: .fortnight) { Link("Открыть на сайте", destination: url) }
             }
         }
     }
@@ -262,6 +262,7 @@ struct PilotArchiveHistorySection: View {
 }
 
 struct TimingProfileView: View {
+    @Environment(\.demo) private var demo
     let reference: TimingProfileReference
     @Environment(\.appServices) private var services
     @State private var period: TimingPeriod
@@ -278,7 +279,7 @@ struct TimingProfileView: View {
         List {
             TimingPeriodPicker(period: $period)
             if let profile {
-                Section(reference.track.name) {
+                Section(demo.name(for: reference.track)) {
                     DataSourceNotice(reference.track.publicCatalogSource)
                     if let best = profile.bestLap {
                         LabeledContent("Лучший круг в списке", value: ArchiveTime.formatted(best)).monospacedDigit()
@@ -307,7 +308,7 @@ struct TimingProfileView: View {
             } else {
                 LoadingIndicator("Загрузка результатов…")
             }
-            Link(String(localized: "Открыть на сайте"), destination: services.pilots.profileURL(reference, period: period))
+            if let url = services.pilots.profileURL(reference, period: period) { Link("Открыть на сайте", destination: url) }
         }
         .navigationTitle(String(localized: "Карт №\(reference.id)"))
         .navigationBarTitleDisplayMode(.inline)

@@ -213,6 +213,7 @@ struct KartsView: View {
 }
 
 private struct CombinedKartView: View {
+    @Environment(\.demo) private var demo
     let track: RaceTrack
     let period: TimingPeriod
     let entry: CombinedKartRanking
@@ -247,7 +248,7 @@ private struct CombinedKartView: View {
                 }
             }
         }
-        .navigationTitle("Карт №\(entry.id) · \(track.name)")
+        .navigationTitle("Карт №\(entry.id) · \(demo.name(for: track))")
         .navigationBarTitleDisplayMode(.inline)
     }
 }

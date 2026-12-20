@@ -228,6 +228,23 @@ final class PilotLibrary {
             || saved.accounts?.contains { $0.track == box.track && $0.id == box.id } == true
     }
 
+    func clearLocalData() throws {
+        if let directory = cache.directory {
+            do { try FileManager.default.removeItem(at: directory) } catch CocoaError.fileNoSuchFile { }
+        }
+        activeIndex = nil
+        automaticLinks.removeAll()
+        signedInTracks.removeAll()
+        portraitVersions.removeAll()
+        saved = SavedPilots()
+        defaults.removeObject(forKey: Self.storageKey)
+        for track in RaceTrack.allCases {
+            for prefix in ["favoriteTimingDriver", "pilotResultIndex.v1", "pilotIndexSchedule.v1", "archivePilotIndex"] {
+                defaults.removeObject(forKey: "\(prefix).\(track.rawValue)")
+            }
+        }
+    }
+
     private func persist() {
         for (track, links) in automaticLinks {
             let pinned = links.filter { isProtected($0) }
@@ -327,6 +344,8 @@ final class PilotIndexSchedule {
         let processed = await HTTPRequestBudget.$current.withValue(budget) {
             await operation(Set(window.processed), plan)
         }
+        // A reset may have removed the reservation while the network request was running.
+        guard defaults.data(forKey: key) != nil else { return }
         if let processed, !Task.isCancelled {
             window.nextPlan = plan.next
             window.processed = Array((processed + window.processed.filter { !processed.contains($0) }).prefix(32))

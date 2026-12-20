@@ -53,7 +53,7 @@ struct ActivityBoxRaceSummary: Decodable, Identifiable, Sendable {
     let bestTimeMs: String?
     let finishPosition: Int?
     let winner: String?
-    private let winnerPersonID: ActivityBoxPilotIdentity.PersonID?
+    let winnerPersonID: ActivityBoxPilotIdentity.PersonID?
 
     private enum CodingKeys: String, CodingKey {
         case id, name, date, bestTime, bestTimeMs, finishPosition, winner
@@ -122,7 +122,7 @@ enum ActivityBoxDate {
 struct ActivityBoxPilotRanking: Decodable, Hashable, Sendable {
     let position: Int
     let participant: String?
-    private let profileID: ActivityBoxPilotIdentity.PersonID?
+    let profileID: ActivityBoxPilotIdentity.PersonID?
     let kart: String?
     let date: String?
     let score: String?
@@ -433,8 +433,8 @@ protocol ActivityBoxAccounts: Sendable {
     func needsSignInEmail(on track: RaceTrack) async throws -> Bool
     func rememberSignInEmail(_ email: String, on track: RaceTrack) async throws
     func requestCode(email: String, device: ActivityBoxDeviceKind, on track: RaceTrack) async throws
-    func confirm(code: String, on track: RaceTrack) async throws
-    func signIn(withSavedCode code: String, email: String, device: ActivityBoxDeviceKind, on track: RaceTrack) async throws
+    func confirm(code: String, on track: RaceTrack, remember: Bool) async throws
+    func signIn(withSavedCode code: String, email: String, device: ActivityBoxDeviceKind, on track: RaceTrack, remember: Bool) async throws
     func cachedAccount(on track: RaceTrack) async throws -> ActivityBoxAccount?
     func account(on track: RaceTrack) async throws -> ActivityBoxAccount?
     func raceLicenseDebugReport(on track: RaceTrack) async -> String

@@ -15,6 +15,7 @@
 		16527E6A71B3A5185F0361D3 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A32D7167012A1A34799CB43C /* Assets.xcassets */; };
 		182F7430E717BBE68A19F5A7 /* PilotCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9CF764F6C770271A46776F98 /* PilotCardView.swift */; };
 		186EA35608062A93B7AC7D78 /* ActivityBoxAccountClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25BBBE0B7A6AB6D18406CE7C /* ActivityBoxAccountClient.swift */; };
+		743282B54ABBE0BC3C04708C /* ActivityBoxAccountClient+ClubData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2341332FEDE8CCD9F8D76AA8 /* ActivityBoxAccountClient+ClubData.swift */; };
 		1ABA6DD407BF3FC601B4242A /* HeatChartsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 597A1574C784B62E739E96FC /* HeatChartsView.swift */; };
 		7849177117EA23AC7409C757 /* LapTimeScale.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20554EC387DF16260BA91808 /* LapTimeScale.swift */; };
 		21B56FF3E2B8BF0C2406FC90 /* LapTrendChart.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D62E9DDD648FCB850308777 /* LapTrendChart.swift */; };
@@ -77,11 +78,17 @@
 		B74C8895F9839211FA72C0F9 /* LoadErrorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B71AE8E32CDB9480E632C93A /* LoadErrorView.swift */; };
 		B76B420A45718BD936EEF93C /* HeatDetailsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AA8B4575D4F4F23336E4174 /* HeatDetailsTests.swift */; };
 		B9435C836B5C3E5E81F56826 /* AppServices.swift in Sources */ = {isa = PBXBuildFile; fileRef = FBF9582762547164113B8CC8 /* AppServices.swift */; };
+		8666CB7CA28AEFCD3700865F /* DemoAccount.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6656A0A96C4305DFBC946814 /* DemoAccount.swift */; };
+		8A8B4F030725263EFFAC413B /* DemoCircuit.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE684E63728F52B7E68F787C /* DemoCircuit.swift */; };
+		9897D301519C465A73302281 /* DemoSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 089FB69D4AF96C4E4CFB9A9A /* DemoSession.swift */; };
 		B9B44AB774347943232A171B /* ArchivedPilotSearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 818D416F34D4495E1103A3FA /* ArchivedPilotSearchView.swift */; };
 		BE33B299EA6F6058A69876D3 /* ArchivePilotIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = 086B346A50A89542C850FC9E /* ArchivePilotIndex.swift */; };
 		BF7548BFC90EA4711A02D0C5 /* KartingApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15823E330D84F31027F37530 /* KartingApp.swift */; };
 		C050459CE2BB123A5273D4B1 /* ArchiveHTML.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BEB09AB3E200FCC86FD6FE0 /* ArchiveHTML.swift */; };
 		D2F63E68E7B34AE941AA8BF8 /* ActivityBoxVenues.json in Resources */ = {isa = PBXBuildFile; fileRef = B29ACD7383DB4B476BB9EF3B /* ActivityBoxVenues.json */; };
+		2B94A50A022F488D2D755C8C /* Privacy-en.md in Resources */ = {isa = PBXBuildFile; fileRef = 120EFDB817D7B8E32664F645 /* Privacy-en.md */; };
+		C99C2DB4AA18F1447DA288F1 /* Privacy-ru.md in Resources */ = {isa = PBXBuildFile; fileRef = 9B3C459541728851CC42BFAE /* Privacy-ru.md */; };
+		F524BADBB3668F9F0C4919A3 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 6AD6C160DF34C8981E770431 /* PrivacyInfo.xcprivacy */; };
 		D498BC33EB472BEB2128C5F9 /* TimingProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13FF28C8B9CDEA6C5D920D6B /* TimingProfileView.swift */; };
 		D4BD776B9284F0893877BF44 /* DataSourceNotice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 650D83F6EE1629611A065258 /* DataSourceNotice.swift */; };
 		DEB2EF60CDD48664E53625D3 /* ArchiveTime.swift in Sources */ = {isa = PBXBuildFile; fileRef = 951F1594D09E4CAE27AF8FBB /* ArchiveTime.swift */; };
@@ -123,6 +130,7 @@
 		21D20FB4EB5D966A12F6CCDC /* HeatResultsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeatResultsView.swift; sourceTree = "<group>"; };
 		257FB492F32FBC0B8AC7A270 /* TrackPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackPicker.swift; sourceTree = "<group>"; };
 		25BBBE0B7A6AB6D18406CE7C /* ActivityBoxAccountClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityBoxAccountClient.swift; sourceTree = "<group>"; };
+		2341332FEDE8CCD9F8D76AA8 /* ActivityBoxAccountClient+ClubData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ActivityBoxAccountClient+ClubData.swift"; sourceTree = "<group>"; };
 		27764B61E4A084130DB24237 /* ActivityBoxKeychain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityBoxKeychain.swift; sourceTree = "<group>"; };
 		29C6056313ADEF87EFC0E3DA /* KartChronoLiveState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KartChronoLiveState.swift; sourceTree = "<group>"; };
 		2CB34EFBF06E480CB1E7336C /* PilotPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PilotPresentation.swift; sourceTree = "<group>"; };
@@ -182,6 +190,9 @@
 		AE698FDC4090FF662AD4548D /* PrimoDebugCabinet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrimoDebugCabinet.swift; sourceTree = "<group>"; };
 		B215E7B97BF141B1AC161902 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		B29ACD7383DB4B476BB9EF3B /* ActivityBoxVenues.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ActivityBoxVenues.json; sourceTree = "<group>"; };
+		120EFDB817D7B8E32664F645 /* Privacy-en.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = "Privacy-en.md"; sourceTree = "<group>"; };
+		6AD6C160DF34C8981E770431 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		9B3C459541728851CC42BFAE /* Privacy-ru.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = "Privacy-ru.md"; sourceTree = "<group>"; };
 		B71AE8E32CDB9480E632C93A /* LoadErrorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoadErrorView.swift; sourceTree = "<group>"; };
 		BC10CACA64B5C08ACC825CD0 /* LiveTimingModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveTimingModel.swift; sourceTree = "<group>"; };
 		C20780894555EB1E3CE72893 /* ActivityBoxKartLapStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityBoxKartLapStore.swift; sourceTree = "<group>"; };
@@ -199,6 +210,9 @@
 		F5D1D9FE4E757E24C4022EBD /* ActivityBoxObservedRace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityBoxObservedRace.swift; sourceTree = "<group>"; };
 		F73FF8A1D3930EEA57D8F166 /* RaceHistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RaceHistoryView.swift; sourceTree = "<group>"; };
 		FBF9582762547164113B8CC8 /* AppServices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppServices.swift; sourceTree = "<group>"; };
+		089FB69D4AF96C4E4CFB9A9A /* DemoSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoSession.swift; sourceTree = "<group>"; };
+		6656A0A96C4305DFBC946814 /* DemoAccount.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoAccount.swift; sourceTree = "<group>"; };
+		BE684E63728F52B7E68F787C /* DemoCircuit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoCircuit.swift; sourceTree = "<group>"; };
 		FD54B5827AFE13983DE196D3 /* PrimoLiveDetailsClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrimoLiveDetailsClient.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -263,6 +277,15 @@
 			);
 			sourceTree = "<group>";
 		};
+		5FC4FB488550684304BE8187 /* Demo */ = {
+			isa = PBXGroup;
+			children = (
+				6656A0A96C4305DFBC946814 /* DemoAccount.swift */,
+				BE684E63728F52B7E68F787C /* DemoCircuit.swift */,
+			);
+			path = Demo;
+			sourceTree = "<group>";
+		};
 		4797FBDA4D0AFEF5BF082F1D /* ApexTiming */ = {
 			isa = PBXGroup;
 			children = (
@@ -281,6 +304,7 @@
 			isa = PBXGroup;
 			children = (
 				FBF9582762547164113B8CC8 /* AppServices.swift */,
+				089FB69D4AF96C4E4CFB9A9A /* DemoSession.swift */,
 				15823E330D84F31027F37530 /* KartingApp.swift */,
 			);
 			path = App;
@@ -306,6 +330,7 @@
 			children = (
 				CB81252C2BEAAFACECAD0F2F /* ActivityBoxAccessClient.swift */,
 				25BBBE0B7A6AB6D18406CE7C /* ActivityBoxAccountClient.swift */,
+				2341332FEDE8CCD9F8D76AA8 /* ActivityBoxAccountClient+ClubData.swift */,
 				A0281319B858649785FF5A9F /* ActivityBoxBootstrap.swift */,
 				350997C1721A9FEE5199476F /* ActivityBoxLiveTiming.swift */,
 				3641386EFCA349C52541A963 /* ActivityBoxProfileProbe.swift */,
@@ -357,6 +382,9 @@
 			isa = PBXGroup;
 			children = (
 				B29ACD7383DB4B476BB9EF3B /* ActivityBoxVenues.json */,
+				120EFDB817D7B8E32664F645 /* Privacy-en.md */,
+				9B3C459541728851CC42BFAE /* Privacy-ru.md */,
+				6AD6C160DF34C8981E770431 /* PrivacyInfo.xcprivacy */,
 				A32D7167012A1A34799CB43C /* Assets.xcassets */,
 				B215E7B97BF141B1AC161902 /* Localizable.xcstrings */,
 			);
@@ -379,6 +407,7 @@
 			isa = PBXGroup;
 			children = (
 				4797FBDA4D0AFEF5BF082F1D /* ApexTiming */,
+				5FC4FB488550684304BE8187 /* Demo */,
 				7BEB09AB3E200FCC86FD6FE0 /* ArchiveHTML.swift */,
 				8999901B1D543485641A6FF8 /* LiveTimingClient.swift */,
 				D3FE6F5325CF1424C0E7CC3F /* RaceArchiveRepository.swift */,
@@ -534,6 +563,9 @@
 			buildActionMask = 2147483647;
 			files = (
 				D2F63E68E7B34AE941AA8BF8 /* ActivityBoxVenues.json in Resources */,
+				2B94A50A022F488D2D755C8C /* Privacy-en.md in Resources */,
+				C99C2DB4AA18F1447DA288F1 /* Privacy-ru.md in Resources */,
+				F524BADBB3668F9F0C4919A3 /* PrivacyInfo.xcprivacy in Resources */,
 				34416C2E51D7AB77121AFFF1 /* AppIcon.icon in Resources */,
 				16527E6A71B3A5185F0361D3 /* Assets.xcassets in Resources */,
 				B215E7B97BF141B1AC161901 /* Localizable.xcstrings in Resources */,
@@ -559,6 +591,7 @@
 				93FEAC54F6F2B04E26446E4C /* ActivityBoxExtras.swift in Sources */,
 				24018391115BF85DBCC13409 /* ActivityBoxAccount.swift in Sources */,
 				186EA35608062A93B7AC7D78 /* ActivityBoxAccountClient.swift in Sources */,
+				743282B54ABBE0BC3C04708C /* ActivityBoxAccountClient+ClubData.swift in Sources */,
 				5A18D929A1A54219D54DFF7F /* ActivityBoxBootstrap.swift in Sources */,
 				B1B797EF8EF2047D74C2BEF2 /* ActivityBoxKartLapStore.swift in Sources */,
 				519ADFC42489BC86CB958BFD /* ActivityBoxKartView.swift in Sources */,
@@ -575,6 +608,9 @@
 				45DC9FD0D2CEDB67EF5EF0EC /* ActivityBoxRaceParser.swift in Sources */,
 				30384AB1FA549FF8EFD4B297 /* ActivityBoxSession.swift in Sources */,
 				B9435C836B5C3E5E81F56826 /* AppServices.swift in Sources */,
+				8666CB7CA28AEFCD3700865F /* DemoAccount.swift in Sources */,
+				8A8B4F030725263EFFAC413B /* DemoCircuit.swift in Sources */,
+				9897D301519C465A73302281 /* DemoSession.swift in Sources */,
 				07E442C8A36401836B711743 /* ArchiveAPI.swift in Sources */,
 				C050459CE2BB123A5273D4B1 /* ArchiveHTML.swift in Sources */,
 				BE33B299EA6F6058A69876D3 /* ArchivePilotIndex.swift in Sources */,

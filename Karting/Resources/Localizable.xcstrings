@@ -1,6 +1,391 @@
 {
   "sourceLanguage" : "ru",
   "strings" : {
+    "Вымышленные заезды и профиль. Вход без подключения к клубу." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sample races and a fictional profile. Sign in without connecting to a club."
+          }
+        }
+      }
+    },
+    "Войти в деморежим" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign In to Demo Mode"
+          }
+        }
+      }
+    },
+    "Неверный пароль деморежима" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Incorrect demo password"
+          }
+        }
+      }
+    },
+    "Пароль деморежима" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Demo password"
+          }
+        }
+      }
+    },
+    "Изменения видны только в деморежиме и удалятся при выходе." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Changes only apply in Demo Mode and are discarded when you exit."
+          }
+        }
+      }
+    },
+    "Пилоты и результаты вымышлены. Табло работает в режиме повтора. При выходе изменения будут удалены." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drivers and results are fictional. Live timing replays a sample race. Changes are discarded when you exit."
+          }
+        }
+      }
+    },
+    "Добро пожаловать в деморежим!" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Welcome to Demo Mode!"
+          }
+        }
+      }
+    },
+    "Демо · Заезд №%lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Demo · Race #%lld"
+          }
+        }
+      }
+    },
+    "Демо · Спринт" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Demo · Sprint"
+          }
+        }
+      }
+    },
+    "Демо · Лицензия недействительна" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Demo · Not a valid license"
+          }
+        }
+      }
+    },
+    "Выйти из деморежима" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exit Demo Mode"
+          }
+        }
+      }
+    },
+    "Демо · Выйти" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Demo · Exit"
+          }
+        }
+      }
+    },
+    "Деморежим" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Demo Mode"
+          }
+        }
+      }
+    },
+    "Показать код входа" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Sign-In Code"
+          }
+        }
+      }
+    },
+    "Скрыть код входа" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide Sign-In Code"
+          }
+        }
+      }
+    },
+    "Политика конфиденциальности" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Privacy Policy"
+          }
+        }
+      }
+    },
+    "Для входа и обновления статистики логин и пароль передаются Apex Timing и Primo Karting." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your login and password are sent to Apex Timing and Primo Karting to sign in and refresh your statistics."
+          }
+        }
+      }
+    },
+    "Для автоматического входа данные сохраняются в Связке ключей на этом устройстве до выхода из Primo." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your credentials are saved in Keychain on this device for automatic sign-in until you sign out of Primo."
+          }
+        }
+      }
+    },
+    "Запомнить вход" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remember sign-in"
+          }
+        }
+      }
+    },
+    "Почта и код передаются в Activity Box выбранного клуба." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your email and code are sent to the selected club’s Activity Box service."
+          }
+        }
+      }
+    },
+    "Почта и код останутся в Связке ключей даже после выхода." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your email and code stay in Keychain even after you sign out."
+          }
+        }
+      }
+    },
+    "Вход до перезапуска приложения. После входа удалим сохранённые данные авторизации для этого аккаунта в клубе." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This session lasts until you quit the app. Signing in will remove previously saved credentials for this account at this club."
+          }
+        }
+      }
+    },
+    "Удаление данных…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deleting data…"
+          }
+        }
+      }
+    },
+    "Не удалось удалить все данные. Повторите попытку в настройках." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Some data could not be deleted. Try again in Settings."
+          }
+        }
+      }
+    },
+    "О приложении" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "About"
+          }
+        }
+      }
+    },
+    "Удалить данные с устройства" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete data from this device"
+          }
+        }
+      }
+    },
+    "Удалить данные всех клубов?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete local data for all clubs?"
+          }
+        }
+      }
+    },
+    "Удалить данные" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete data"
+          }
+        }
+      }
+    },
+    "Входы, коды, избранное, связи, локальные результаты и настройки удалятся. Аккаунты и заезды в клубах сохранятся." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved logins, codes, favorites, profile links, local results and settings will be deleted. Club accounts and race results will remain intact."
+          }
+        }
+      }
+    },
+    "Бесплатное независимое приложение для просмотра и анализа заездов на картодромах Санкт-Петербурга." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A free, independent app for viewing and analyzing races at karting tracks in Saint Petersburg."
+          }
+        }
+      }
+    },
+    "Приложение не представляет клубы или поставщиков хронометража. Данные и сопоставления профилей могут содержать ошибки." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This app does not represent the clubs or timing providers. Results and profile matches may contain errors."
+          }
+        }
+      }
+    },
+    "Версия" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Version"
+          }
+        }
+      }
+    },
+    "Написать разработчику" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contact the developer"
+          }
+        }
+      }
+    },
+    "Код проекта на GitHub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Source code on GitHub"
+          }
+        }
+      }
+    },
+    "После выхода укажите почту и нажмите «Забыть сохранённый код», чтобы удалить его с устройства." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "After signing out, enter your email and tap “Forget Saved Code” to remove the code from this device."
+          }
+        }
+      }
+    },
     "Остановить поиск" : {
       "extractionState" : "manual",
       "localizations" : {

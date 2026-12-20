@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ActivityBoxKartView: View {
+    @Environment(\.demo) private var demo
     let kart: KartPresentation
     var published: KartPublishedResult?
     @Environment(\.appServices) private var services
@@ -22,7 +23,7 @@ struct ActivityBoxKartView: View {
                 LoadingIndicator("Загрузка сохранённых заездов…")
             }
         }
-        .navigationTitle("\(kart.title) · \(kart.track.name)")
+        .navigationTitle("\(kart.title) · \(demo.name(for: kart.track))")
         .navigationBarTitleDisplayMode(.inline)
         .task { await loadFinishes() }
         .refreshable { await loadFinishes() }

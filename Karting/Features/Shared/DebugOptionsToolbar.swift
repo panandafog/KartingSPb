@@ -1,3 +1,4 @@
+#if DEBUG
 import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
@@ -66,22 +67,7 @@ struct DebugOptionsToolbar: ViewModifier {
                 }
             }
             .task(id: showsDebugOptions ? attempt : 0) {
-                guard showsDebugOptions, loading, let report else { return }
-                do {
-                    let text = try await report()
-                    guard !Task.isCancelled, showsDebugOptions else { return }
-                    if saving {
-                        document = DebugText(text: text)
-                        exporting = true
-                    } else {
-                        UIPasteboard.general.string = text
-                        copied = true
-                    }
-                } catch {
-                    guard !Task.isCancelled, showsDebugOptions else { return }
-                    failure = error.localizedDescription
-                }
-                loading = false
+                await exportReport()
             }
             .task(id: copied) {
                 guard copied, (try? await Task.sleep(for: .seconds(2))) != nil else { return }
@@ -98,6 +84,26 @@ struct DebugOptionsToolbar: ViewModifier {
             }
     }
 
+    private func exportReport() async {
+        guard showsDebugOptions, loading, let report else { return }
+        do {
+            let text = try await DebugText.sanitized(report())
+            guard !Task.isCancelled, showsDebugOptions else { return }
+            if saving {
+                document = DebugText(text: text)
+                exporting = true
+            } else {
+                UIPasteboard.general.setItems([[UTType.utf8PlainText.identifier: text]],
+                                              options: [.localOnly: true, .expirationDate: Date.now.addingTimeInterval(300)])
+                copied = true
+            }
+        } catch {
+            guard !Task.isCancelled, showsDebugOptions else { return }
+            failure = error.localizedDescription
+        }
+        loading = false
+    }
+
     private func reset() {
         loading = false
         copied = false
@@ -105,7 +111,14 @@ struct DebugOptionsToolbar: ViewModifier {
     }
 }
 
-private struct DebugText: FileDocument {
+struct DebugText: FileDocument {
+    static func sanitized(_ report: String) -> String {
+        report.replacingOccurrences(of: #"(?i)[^\s@]+@[^\s@]+\.[^\s@]+"#, with: "[email]", options: .regularExpression)
+            .replacingOccurrences(of: #"(?im)\b(authorization|cookie|set-cookie|password|token|loginCode|passcode|secret)\s*[:=][^\r\n]*"#,
+                                  with: "$1: [redacted]", options: .regularExpression)
+            .replacingOccurrences(of: #"(?i)\b(?:https?|wss?)://\S+"#, with: "[url]", options: .regularExpression)
+    }
+
     static var readableContentTypes: [UTType] { [.plainText] }
     let text: String
 
@@ -122,3 +135,4 @@ private struct DebugText: FileDocument {
         FileWrapper(regularFileWithContents: Data(text.utf8))
     }
 }
+#endif

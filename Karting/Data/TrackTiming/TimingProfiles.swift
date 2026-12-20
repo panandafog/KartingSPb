@@ -133,7 +133,7 @@ struct TimingProfiles: PilotCatalog {
             return TimingProfile(name: String(localized: "Карт №\(reference.id)"), lapCount: nil,
                                  heatCount: sample?.heatCount, results: sample?.results ?? [])
         }
-        let url = profileURL(reference, period: period)
+        guard let url = profileURL(reference, period: period) else { throw ArchiveError.format }
         return try Self.parse(await http.html(at: url), reference: reference)
     }
 
@@ -159,7 +159,7 @@ struct TimingProfiles: PilotCatalog {
         return heats
     }
 
-    func profileURL(_ reference: TimingProfileReference, period: TimingPeriod) -> URL {
+    func profileURL(_ reference: TimingProfileReference, period: TimingPeriod) -> URL? {
         if reference.track == .primo { return PrimoArchive.url }
         return Self.url(for: reference, period: period)
     }

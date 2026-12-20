@@ -19,7 +19,14 @@ actor ActivityBoxKartLapStore: ActivityBoxKartObservations {
         self.archiveURL = archiveURL
     }
 
+    func clearLocalData() throws {
+        do { try FileManager.default.removeItem(at: archiveURL) } catch CocoaError.fileNoSuchFile { }
+        cachedHeats = []
+        needsSave = false
+    }
+
     func record(_ sample: ActivityBoxLiveKartSamples, on track: RaceTrack, at observedAt: Date) {
+        guard !Task.isCancelled else { return }
         let previous = heats()
         let cutoff = Self.cutoff(for: .fortnight, at: observedAt)
         var updated = previous.filter { $0.firstObservedAt >= cutoff }

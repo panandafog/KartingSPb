@@ -208,7 +208,7 @@ protocol PilotCatalog: Sendable {
     func kartRankings(for scope: TimingRankingScope) async throws -> [KartRanking]
     func profile(_ reference: TimingProfileReference, period: TimingPeriod) async throws -> TimingProfile
     func listedHeats(for drivers: Set<TimingProfileReference>, on day: Date) async throws -> [TimingProfileReference: [HeatSummary]]
-    func profileURL(_ reference: TimingProfileReference, period: TimingPeriod) -> URL
+    func profileURL(_ reference: TimingProfileReference, period: TimingPeriod) -> URL?
 }
 
 extension PilotCatalog {
