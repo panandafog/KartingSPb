@@ -8,6 +8,14 @@ Karting SPb is a SwiftUI app for iOS 17 and later. It brings together live timin
 - Keep each pull request focused. Describe what changed for users and how you verified it.
 - Follow the existing Swift and SwiftUI conventions. Reuse shared components and models where they fit.
 
+## Issue tracking
+
+- Use [GitHub Issues](https://github.com/panandafog/KartingSPb/issues) for bugs, feature requests, research questions, and longer-term plans. Keep the backlog there.
+- Search existing issues first. Update a matching issue or link related work to avoid duplicates.
+- Write new issues in English. Use a short title, describe the problem or question, and state what would resolve it. Include reproduction steps for bugs when available.
+- Apply a type label such as `bug` or `enhancement` and a relevant `area: …` label when available. Keep credentials and personal data out of reports.
+- Reference related issues in pull requests. Use closing keywords only when the change fully resolves the issue.
+
 ## Project structure
 
 - `Karting/App` contains the app entry point, tab navigation, and dependency configuration in `AppServices`.
