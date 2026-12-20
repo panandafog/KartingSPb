@@ -139,9 +139,11 @@ struct LiveTimingView: View {
             }
         }
         .fullScreenCover(item: $display) { DriverDisplay(model: model, scope: scope, initial: $0.target) }
+        #if DEBUG
         .modifier(DebugOptionsToolbar(report: {
             await model.exportReport(for: scope, accounts: services.activityBoxAccounts)
         }))
+        #endif
         .navigationDestination(for: LivePilotDestination.self) { destination in
             switch destination {
             case .timingProfile(let reference, let name):
@@ -303,6 +305,7 @@ struct LiveTimingView: View {
 }
 
 private struct ActivityBoxLivePilotView: View {
+    @Environment(\.demo) private var demo
     let pilot: ActivityBoxLivePilot
     let presentation: PilotPresentation
     @Binding var favorite: ActivityBoxFavoritePilot?
@@ -319,7 +322,7 @@ private struct ActivityBoxLivePilotView: View {
                 if displayed.identity.archive != nil { DataSourceNotice(.publicArchive) }
             }
             Section(pilot.raceName.isEmpty ? String(localized: "Заезд") : pilot.raceName) {
-                LabeledContent("Трасса", value: pilot.track.name)
+                LabeledContent("Трасса", value: demo.name(for: pilot.track))
                 if let observedAt = pilot.observedAt {
                     LabeledContent("Пакет табло (МСК)", value: observedAt.formatted(ArchiveTime.displayClock)).monospacedDigit()
                     DataSourceNotice(.onDevice)

@@ -12,7 +12,9 @@ struct AppServices: Sendable {
     let activityBoxKartObservations: any ActivityBoxKartObservations
     let activityBoxObservedRaces: any ActivityBoxObservedRaces
 
-    static let live: Self = {
+    let clearLocalData: @Sendable () async throws -> Void
+
+    static var live: Self {
         let http = URLSessionHTTPTransport()
         let publicArchive = PublicArchiveTransport(upstream: http)
         let webSocket = URLSessionWebSocketTransport()
@@ -33,9 +35,18 @@ struct AppServices: Sendable {
             activityBox: ActivityBoxAccessClient(http: activityBoxHTTP),
             activityBoxAccounts: activityBoxAccounts,
             activityBoxKartObservations: kartLaps,
-            activityBoxObservedRaces: raceArchive
+            activityBoxObservedRaces: raceArchive,
+            clearLocalData: {
+                try await activityBoxAccounts.clearLocalData()
+                try await kartLaps.clearLocalData()
+                try await raceArchive.clearLocalData()
+                URLCache.shared.removeAllCachedResponses()
+                for cookie in HTTPCookieStorage.shared.cookies ?? [] {
+                    HTTPCookieStorage.shared.deleteCookie(cookie)
+                }
+            }
         )
-    }()
+    }
 }
 
 private struct AppServicesKey: EnvironmentKey {
@@ -44,10 +55,6 @@ private struct AppServicesKey: EnvironmentKey {
 
 private struct ArchiveAPIKey: EnvironmentKey {
     static let defaultValue = ArchiveAPI.activityBox
-}
-
-private struct ShowsDataSourcesKey: EnvironmentKey {
-    static let defaultValue = false
 }
 
 extension EnvironmentValues {
@@ -59,11 +66,6 @@ extension EnvironmentValues {
     var archiveAPI: ArchiveAPI {
         get { self[ArchiveAPIKey.self] }
         set { self[ArchiveAPIKey.self] = newValue }
-    }
-
-    var showsDataSources: Bool {
-        get { self[ShowsDataSourcesKey.self] }
-        set { self[ShowsDataSourcesKey.self] = newValue }
     }
 }
 

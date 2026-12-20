@@ -1,0 +1,9 @@
+# Live Karting · first submission
+
+- [ ] Verify the support and privacy links from [the listing](app-store-metadata.md) without a GitHub login after merging to main. Check the review contact and phone in App Store Connect.
+- [ ] Confirm the permitted scope of access and redistribution with each timing provider and club, including profile matching, photos and results. Retain evidence for [5.2.2](https://developer.apple.com/app-store/review/guidelines/#intellectual-property). Review consent for third-party driver data under [5.1.1](https://developer.apple.com/app-store/review/guidelines/#privacy) before confirming Content Rights and territories.
+- [ ] Confirm data retention and uses with providers before answering [App Privacy](https://developer.apple.com/app-store/app-privacy-details/). Review account identifiers, email, profile edits, photos, searches and service logs. Distinguish on-device calculations from data transmitted to providers.
+- [ ] Confirm [review access](https://developer.apple.com/app-store/review/guidelines/#app-completeness) with Apple before relying on the local demo in place of active test accounts. The demo covers a sample club and replay. It cannot verify real club sign-in, Primo-specific screens or order retrieval. If required, obtain provider-approved test access. Keep account details out of Git.
+- [ ] Check the demo steps on a clean device. Verify live results, profile editing, temporary sign-in and deletion of local data on the release build.
+- [ ] Review the age questionnaire, including driver-submitted photos and nicknames, the club inbox and competition results. Complete export compliance, price, territories and release settings in App Store Connect.
+- [ ] Verify the selected build, both localizations and iPhone and iPad screenshots. Leave What's New blank for the first version.

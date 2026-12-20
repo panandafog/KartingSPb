@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct RaceHistoryView: View {
+    @Environment(\.demo) private var demo
     @Binding var track: RaceTrack
     let isSelected: Bool
     @Environment(\.archiveAPI) private var api
@@ -9,7 +10,7 @@ struct RaceHistoryView: View {
         NavigationStack {
             ClubView(track: track, isSelected: isSelected)
                 .clubPickerInset(track: $track)
-                .navigationTitle(track.clubName)
+                .navigationTitle(demo.clubName(for: track))
         }
         .id(track)
         .id(api)
@@ -22,6 +23,7 @@ private struct ClubView: View {
     @Environment(\.appServices) private var services
     @Environment(\.archiveAPI) private var api
     @Environment(PilotLibrary.self) private var library
+    @Environment(\.demo) private var demo
     @State private var hours: ClubDashboardItem.Schedule?
     @State private var failedHours = false
     @State private var recent: [HeatSummary]?
@@ -29,43 +31,14 @@ private struct ClubView: View {
 
     var body: some View {
         List {
-            Section {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(track.clubAddress).foregroundStyle(.secondary).textSelection(.enabled)
-                    DataSourceNotice(.onDevice)
+            if demo.active {
+                Section {
+                    Label("Деморежим", systemImage: "play.circle.fill").font(.headline)
+                    Text("Пилоты и результаты вымышлены. Табло работает в режиме повтора. При выходе изменения будут удалены.")
+                        .foregroundStyle(.secondary)
                 }
-                .padding(.vertical, 4)
-                HStack {
-                    Menu {
-                        Link("Карты Apple", destination: track.directionsURL)
-                        Link("Яндекс Карты", destination: track.yandexDirections)
-                        Link("2ГИС", destination: track.twoGISDirections)
-                        Link("Google Карты", destination: track.googleDirections)
-                    } label: {
-                        Label("Маршрут", systemImage: "location.fill")
-                    }
-                    Spacer()
-                    Link(destination: track.clubWebsite) { Label("Сайт клуба", systemImage: "safari") }
-                }
-                .buttonStyle(.borderless)
-                if showsHours {
-                    DisclosureGroup {
-                        DataSourceNotice(.activityBoxClub)
-                        if failedHours {
-                            Text("Не удалось загрузить часы работы.")
-                        } else if let hours {
-                            if hours.days.isEmpty { Text("Нет расписания") }
-                            ForEach(Array(hours.days.enumerated()), id: \.offset) { _, day in
-                                LabeledContent(day.day, value: day.value ?? hours.closed ?? "—")
-                                    .fontWeight(day.isCurrent == true ? .bold : .regular)
-                            }
-                        } else {
-                            LoadingIndicator("Загрузка…")
-                        }
-                    } label: {
-                        LabeledContent("Часы работы", value: todayHours)
-                    }
-                }
+            } else {
+                clubInformation
             }
             Section {
                 NavigationLink {
@@ -106,8 +79,49 @@ private struct ClubView: View {
         }
     }
 
+    private var clubInformation: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(track.clubAddress).foregroundStyle(.secondary).textSelection(.enabled)
+                DataSourceNotice(.onDevice)
+            }
+            .padding(.vertical, 4)
+            HStack {
+                Menu {
+                    Link("Карты Apple", destination: track.directionsURL)
+                    Link("Яндекс Карты", destination: track.yandexDirections)
+                    Link("2ГИС", destination: track.twoGISDirections)
+                    Link("Google Карты", destination: track.googleDirections)
+                } label: {
+                    Label("Маршрут", systemImage: "location.fill")
+                }
+                Spacer()
+                Link(destination: track.clubWebsite) { Label("Сайт клуба", systemImage: "safari") }
+            }
+            .buttonStyle(.borderless)
+            if showsHours {
+                DisclosureGroup {
+                    DataSourceNotice(.activityBoxClub)
+                    if failedHours {
+                        Text("Не удалось загрузить часы работы.")
+                    } else if let hours {
+                        if hours.days.isEmpty { Text("Нет расписания") }
+                        ForEach(Array(hours.days.enumerated()), id: \.offset) { _, day in
+                            LabeledContent(day.day, value: day.value ?? hours.closed ?? "—")
+                                .fontWeight(day.isCurrent == true ? .bold : .regular)
+                        }
+                    } else {
+                        LoadingIndicator("Загрузка…")
+                    }
+                } label: {
+                    LabeledContent("Часы работы", value: todayHours)
+                }
+            }
+        }
+    }
+
     private var showsHours: Bool {
-        api.effective(on: track) == .activityBox && library.hasActivityBoxSession(on: track)
+        !demo.active && api.effective(on: track) == .activityBox && library.hasActivityBoxSession(on: track)
     }
 
     private var todayHours: String {
@@ -181,15 +195,19 @@ private struct MyRacesView: View {
             }
         }
         .navigationTitle("Мои заезды")
+        #if DEBUG
         .modifier(DebugOptionsToolbar(report: coverageReport))
+        #endif
         .task { if !loaded { await load() } }
         .refreshable { await load() }
     }
 
+    #if DEBUG
     private var coverageReport: (@MainActor () async throws -> String)? {
         guard let races, !races.isEmpty else { return nil }
         return { try await PilotCoverage.report(races, on: track, services: services, library: library) }
     }
+    #endif
 
     private func load() async {
         failure = nil

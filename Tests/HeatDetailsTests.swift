@@ -1109,6 +1109,89 @@ struct ActivityBoxCachedAccountTests {
         #expect(await transport.loginInputs == [email, "code1234", "code1234"])
     }
 
+    @Test
+    func temporarySignInStaysInMemoryThroughRenewal() async throws {
+        let sessions = MemoryTrackStorage()
+        let codes = MemoryTrackStorage()
+        let cache = MemoryTrackStorage()
+        let transport = SignInTransport()
+        let client = ActivityBoxAccountClient(http: transport, keychain: sessions, profileCache: cache, signInCodeStore: codes)
+        let email = "rider@example.com"
+        try await client.requestCode(email: email, device: .phone, on: .premium)
+        try await client.confirm(code: "code1234", on: .premium, remember: false)
+        #expect(try await client.hasSavedSession(on: .premium))
+        await transport.expireDevice()
+        #expect(try await client.account(on: .premium)?.profile.personId == "fixture-pilot")
+        #expect(sessions.load(for: .premium) == nil)
+        #expect(codes.load(for: .premium) == nil)
+        #expect(cache.load(for: .premium) == nil)
+        let reopened = ActivityBoxAccountClient(http: transport, keychain: sessions, profileCache: cache, signInCodeStore: codes)
+        #expect(try await !reopened.hasSavedSession(on: .premium))
+        try await client.signOut(on: .premium)
+        #expect(try await !client.hasSavedSession(on: .premium))
+    }
+
+    @Test
+    func optingOutReplacesSavedCodeAndResetClearsAllClubs() async throws {
+        let sessions = MemoryTrackStorage()
+        let codes = MemoryTrackStorage()
+        let cache = MemoryTrackStorage()
+        let client = ActivityBoxAccountClient(http: SignInTransport(), keychain: sessions, profileCache: cache, signInCodeStore: codes)
+        let email = "rider@example.com"
+        try await client.requestCode(email: email, device: .phone, on: .premium)
+        try await client.confirm(code: "code1234", on: .premium)
+        try await client.signOut(on: .premium)
+        codes.save(Data([1]), for: .revo)
+        try await client.signIn(withSavedCode: "code1234", email: email, device: .phone, on: .premium, remember: false)
+        #expect(await client.savedSignInCode(for: email, on: .premium) == nil)
+        #expect(codes.load(for: .revo) != nil)
+        try await client.clearLocalData()
+        #expect(codes.load(for: .revo) == nil)
+        #expect(try await !client.hasSavedSession(on: .premium))
+    }
+
+    private final class PrimoFixture: URLProtocol, @unchecked Sendable {
+        override class func canInit(with request: URLRequest) -> Bool { true }
+        override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+        override func stopLoading() {}
+        override func startLoading() {
+            let url = request.url!
+            let text: String
+            switch url.lastPathComponent {
+            case "request_login.php": text = "ok"
+            case "results.php": text = "var results_config = {\nmember_log_id: 1,\ncount: 10\n};"
+            case "photo.php": text = "image"
+            default: text = ""
+            }
+            let headers = ["Set-Cookie": "session=\(url.lastPathComponent); Path=/; Secure", "Content-Type": "image/png"]
+            let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: headers)!
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Data(text.utf8))
+            client?.urlProtocolDidFinishLoading(self)
+        }
+    }
+
+    @Test @MainActor
+    func primoTemporarySessionDoesNotPersistRenewedCookies() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [PrimoFixture.self]
+        let transport = URLSessionHTTPTransport(session: URLSession(configuration: config))
+        let keychain = MemoryTrackStorage()
+        let client = PrimoBestTimesClient(http: transport, keychain: keychain)
+        let session = PrimoSession(client: client)
+        try await session.signIn(login: "rider", password: "fixture", remember: true)
+        #expect(try client.savedLogin()?.credentials?.login == "rider")
+        try await session.signIn(login: "rider", password: "fixture", remember: false)
+        _ = try await session.portrait(at: PrimoBestTimesClient.cabinet.appendingPathComponent("photo.php"))
+        #expect(try client.savedLogin() == nil)
+        guard case .signedIn = session.status else { Issue.record("Missing Primo session"); return }
+        let reopened = PrimoSession(client: client)
+        await reopened.restore()
+        guard case .signedOut = reopened.status else { Issue.record("Unexpected saved Primo login"); return }
+        try session.signOut()
+        guard case .signedOut = session.status else { Issue.record("Unexpected active Primo session"); return }
+    }
+
     private func makeSessions(includesLegacyProfile: Bool = false, includesRaceLicenseStatus: Bool = false) throws -> MemoryTrackStorage {
         let storage = MemoryTrackStorage()
         var actions = ["person.profileV2": "profile", "activity-history.list": "history"]
@@ -2358,5 +2441,145 @@ struct LapTimeScaleTests {
         #expect(table.laps.fraction(31_000) == 0.5)
         #expect(table.sectors[0].fraction(10_000) == 0)
         #expect(table.sectors[1].fraction(21_000) == 1)
+    }
+}
+
+struct LocalPrivacyTests {
+    #if DEBUG
+    @Test func removesSensitiveFieldsFromExports() {
+        let report = "HTTP 200\nuser@example.com\nCookie: test=abc\nAuthorization: Bearer abc\nhttps://example.com/?value=abc\npassword=abc"
+        let safe = DebugText.sanitized(report)
+        #expect(safe.contains("HTTP 200"))
+        #expect(!safe.contains("abc"))
+        #expect(!safe.contains("example.com"))
+    }
+    #endif
+
+    @Test @MainActor func resetRemovesLocalDataAndCanBeRepeated() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let cache = folder.appending(path: "index")
+        try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
+        let library = PilotLibrary(defaults: defaults, cacheDirectory: cache)
+        let pilot = ActivityBoxFavoritePilot(track: .premium, id: "1", name: "Rider")
+        library.toggleFavorite(pilot)
+        defaults.set(Data([1]), forKey: "archivePilotIndex.premium")
+        let laps = folder.appending(path: "laps")
+        let races = folder.appending(path: "races")
+        try Data().write(to: laps)
+        try Data().write(to: races)
+        let lapStore = ActivityBoxKartLapStore(archiveURL: laps)
+        let raceStore = ActivityBoxLiveArchiveStore(archiveURL: races)
+        await library.indexSchedule.run(on: .premium) { _, _ in
+            try? library.clearLocalData()
+            return ["stale-result"]
+        }
+        #expect(defaults.data(forKey: "pilotIndexSchedule.v1.premium") == nil)
+        for _ in 0..<2 {
+            try library.clearLocalData()
+            try await lapStore.clearLocalData()
+            try await raceStore.clearLocalData()
+        }
+        #expect(!library.isFavorite(pilot))
+        #expect(defaults.data(forKey: "archivePilotIndex.premium") == nil)
+        #expect(defaults.data(forKey: "pilotLibrary") == nil)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).isEmpty)
+    }
+}
+
+struct DemoCircuitTests {
+    @Test func demoLoginOnlyReservesOneAddress() {
+        #expect(DemoLogin.isReserved("demo@demo.com"))
+        #expect(DemoLogin.isReserved("  DEMO@Demo.com\n"))
+        #expect(!DemoLogin.isReserved("demo"))
+        #expect(!DemoLogin.isReserved("demo+guest@demo.com"))
+        #expect(!DemoLogin.isReserved("demo@demo.com.example"))
+        #expect(!DemoLogin.isReserved(""))
+    }
+
+    private let circuit = DemoCircuit(now: Date(timeIntervalSince1970: 1_800_000_000))
+    private let track = DemoCircuit.track
+
+    @Test func personalArchiveAndSectorTimesAgree() async throws {
+        let demo = DemoAccount(circuit: circuit)
+        let account = try #require(await demo.account(on: track))
+        let archive = circuit.history(track: track, before: nil).days.flatMap(\.heats)
+        #expect(archive.count == 20)
+        #expect(account.races.map(\.id) == archive.map { String($0.id) })
+        #expect(account.raceLicenseQR == DemoCircuit.license)
+        #expect(account.raceLicenseSignInCode == nil)
+        for summary in account.races {
+            let details = try await demo.race(summary, on: track)
+            #expect(details.startedAt == summary.startedAt)
+            #expect(summary.personalDriver(in: details) == 1)
+            #expect(summary.winnerPilotID == details.drivers.first?.activityBoxPersonID)
+            #expect(Set(details.drivers.compactMap(\.kart)).count == 8)
+            for driver in details.drivers {
+                #expect(driver.lapResults.count == 12)
+                #expect(driver.lapResults.compactMap(\.time).min() == ArchiveTime.milliseconds(driver.bestLap))
+                #expect(driver.lapResults.allSatisfy { $0.sectors.compactMap { $0 }.reduce(0, +) == $0.time })
+            }
+        }
+    }
+
+    @Test func rankingScopesFollowArchive() async throws {
+        let demo = DemoAccount(circuit: circuit)
+        for period in TimingPeriod.allCases {
+            let scope = TimingRankingScope(track: track, period: period)
+            let ranking = circuit.pilotRankings(for: scope)
+            let records = try #require(await demo.pilotRankings(on: track, period: period))
+            #expect(records.compactMap(\.lapTime) == ranking.map(\.bestLap))
+            #expect(ranking.count == 8)
+            let karts = circuit.kartRankings(for: scope)
+            #expect(karts.count == 8)
+            #expect(karts.first?.bestLap == ranking.first?.bestLap)
+            #expect(karts.allSatisfy { $0.sample?.averageLap != nil })
+        }
+    }
+
+    @Test func replayUsesActualCrossingsAndRepeats() throws {
+        let initial = circuit.snapshot(at: circuit.now)
+        let later = circuit.snapshot(at: circuit.now.addingTimeInterval(40))
+        #expect(initial.id == later.id)
+        #expect(initial.drivers.count == 8)
+        for row in initial.drivers {
+            let next = try #require(later.drivers.first { $0.id == row.id })
+            #expect((next.laps ?? 0) > (row.laps ?? 0))
+            let driver = try #require(circuit.races[0].details.drivers.first { $0.profile == row.profile(on: track) })
+            let count = try #require(row.laps)
+            #expect(count > 0)
+            #expect(row.lastLap == driver.lapResults.prefix(count).last?.time)
+        }
+        let repeated = circuit.snapshot(at: circuit.now.addingTimeInterval(400))
+        #expect(repeated.id != initial.id)
+        #expect(repeated.drivers.map(\.lastLap) == initial.drivers.map(\.lastLap))
+    }
+
+    @MainActor @Test func sessionIsSeparateAndEditsAreTemporary() async throws {
+        let demo = DemoSession()
+        defer { demo.clear() }
+        let services = demo.services
+        let account = try #require(try await services.activityBoxAccounts.account(on: track))
+        let race = try #require(account.races.first)
+        let result = try await RaceDestination.activityBox(track, race).results(using: services)
+        #expect(result.personalDriverID == 1)
+        let pilot = try #require(demo.pilots.myProfile(on: track))
+        #expect(pilot.displayName == "Nova")
+        #expect(demo.pilots.unifiedFavorites(on: track).count == 1)
+        #expect(services.pilots.profileURL(pilot.reference, period: .day) == nil)
+        var fields = ActivityBoxProfileFields(account.profile)
+        fields.firstName = "Sample"
+        try await services.activityBoxAccounts.updateProfile(.fields(fields), owner: account.profile.personId, on: track)
+        let edited = try await services.activityBoxAccounts.account(on: track)
+        #expect(edited?.profile.firstName == "Sample")
+        demo.clear()
+        #expect(demo.defaults.data(forKey: "pilotLibrary") == nil)
+        let next = await DemoAccount(circuit: circuit).account(on: track)
+        #expect(next?.profile.firstName == account.profile.firstName)
     }
 }

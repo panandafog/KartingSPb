@@ -4,35 +4,91 @@ import SwiftUI
 struct KartingApp: App {
     @AppStorage("raceTrack") private var track = RaceTrack.drive
     @AppStorage("archiveAPI") private var archiveAPI = ArchiveAPI.activityBox
-    @AppStorage("showsDataSources") private var showsDataSources = false
+    @State private var services = AppServices.live
+    @State private var demoSession: DemoSession?
+    @State private var resetting = false
+    @State private var resetFailed = false
     @State private var pilots = PilotLibrary()
     @State private var primoSession = PrimoSession()
 
     var body: some Scene {
         WindowGroup {
-            MainTabs(track: $track, archiveAPI: $archiveAPI, showsDataSources: $showsDataSources)
-                .environment(pilots)
-                .environment(primoSession)
-                .task(id: track) {
-                    if track == .primo { await primoSession.restore() }
-                }
-                .environment(\.archiveAPI, archiveAPI.effective(on: track))
-                .environment(\.showsDataSources, showsDataSources)
-                .tint(Color.accentColor)
+            if let demoSession {
+                MainTabs(track: .constant(DemoCircuit.track), archiveAPI: .constant(.activityBox))
+                    .defaultAppStorage(demoSession.defaults)
+                    .environment(demoSession.pilots)
+                    .environment(demoSession.primo)
+                    .environment(\.appServices, demoSession.services)
+                    .environment(\.archiveAPI, .activityBox)
+                    .environment(\.demo, DemoControl(active: true) {
+                        demoSession.clear()
+                        self.demoSession = nil
+                    })
+                    .tint(Color.accentColor)
+            } else if resetting {
+                LoadingIndicator("Удаление данных…")
+                    .task { await resetLocalData() }
+            } else {
+                content
+                    .environment(\.appServices, services)
+                    .environment(\.demo, DemoControl(active: false) {
+                        demoSession = DemoSession()
+                    })
+                    .environment(\.requestLocalReset, { resetting = true })
+                    .alert("Не удалось удалить все данные. Повторите попытку в настройках.", isPresented: $resetFailed) {}
+            }
         }
+    }
+
+    private func resetLocalData() async {
+        defer { resetting = false }
+        do {
+            try primoSession.signOut()
+            try await services.clearLocalData()
+            try pilots.clearLocalData()
+            for key in ["raceTrack", "archiveAPI", "showsDataSources", PilotIndexSchedule.setting,
+                        "showsDebugOptions", "kartRankingSort", "rankingCategory", "kartRankingPeriod", "pilotRankingPeriod"] {
+                UserDefaults.standard.removeObject(forKey: key)
+            }
+            services = .live
+            pilots = PilotLibrary()
+            primoSession = PrimoSession()
+        } catch {
+            resetFailed = true
+        }
+    }
+
+    private var content: some View {
+        MainTabs(track: $track, archiveAPI: $archiveAPI)
+            .environment(pilots)
+            .environment(primoSession)
+            .task(id: track) {
+                if track == .primo { await primoSession.restore() }
+            }
+            .environment(\.archiveAPI, archiveAPI.effective(on: track))
+            .tint(Color.accentColor)
     }
 }
 
 private struct MainTabs: View {
     @Binding var track: RaceTrack
     @Binding var archiveAPI: ArchiveAPI
-    @Binding var showsDataSources: Bool
     @Environment(\.appServices) private var services
     @Environment(\.archiveAPI) private var effectiveAPI
     @Environment(PilotLibrary.self) private var library
     @Environment(\.scenePhase) private var scenePhase
-    @AppStorage(PilotIndexSchedule.setting) private var refreshPilotIndex = true
-    @SceneStorage("selectedMainTab") private var tab = MainTab.archive
+    @AppStorage(PilotIndexSchedule.setting) private var refreshPilotIndex = false
+    @Environment(\.demo) private var demo
+    @SceneStorage("selectedMainTab") private var selectedTab = MainTab.archive
+    @State private var demoTab = MainTab.archive
+
+    private var tab: MainTab {
+        get { demo.active ? demoTab : selectedTab }
+        nonmutating set {
+            if demo.active { demoTab = newValue } else { selectedTab = newValue }
+        }
+    }
+
     @State private var pilotRankings: [TimingRankingScope: [PilotRanking]] = [:]
     @State private var liveTiming = LiveTimingModel()
     @State private var profileNavigationRevision = 0
@@ -43,7 +99,7 @@ private struct MainTabs: View {
     }
 
     private var indexTrack: RaceTrack? {
-        refreshPilotIndex && scenePhase == .active && liveScope.signedIntoActivityBox ? track : nil
+        !demo.active && refreshPilotIndex && scenePhase == .active && liveScope.signedIntoActivityBox ? track : nil
     }
 
     var body: some View {
@@ -91,7 +147,7 @@ private struct MainTabs: View {
     }
 
     private var tabs: some View {
-        TabView(selection: $tab) {
+        TabView(selection: demo.active ? $demoTab : $selectedTab) {
             RaceHistoryView(track: $track, isSelected: tab == .archive)
                 .tabItem { Label("Клуб", systemImage: "building.2") }
                 .tag(MainTab.archive)
@@ -106,16 +162,16 @@ private struct MainTabs: View {
             RankingsView(track: $track, pilotRankings: $pilotRankings, isSelected: tab == .rankings)
                 .tabItem { Label("Рейтинг", systemImage: "trophy") }
                 .tag(MainTab.rankings)
-            UserProfileView(track: $track, archiveAPI: $archiveAPI, showsDataSources: $showsDataSources,
+            UserProfileView(track: $track, archiveAPI: $archiveAPI,
                             navigationRevision: profileNavigationRevision)
                 .tabItem { Label("Профиль", systemImage: "person.crop.circle") }
                 .tag(MainTab.profile)
         }
     }
+}
 
-    private enum MainTab: String {
-        case archive, live, rankings, profile
-    }
+private enum MainTab: String {
+    case archive, live, rankings, profile
 }
 
 private struct OpenPersonalProfileKey: EnvironmentKey {

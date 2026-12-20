@@ -16,6 +16,7 @@ struct ActivityBoxEditButton: View {
 }
 
 struct ActivityBoxProfileEditor: View {
+    @Environment(\.demo) private var demo
     let track: RaceTrack
     let profile: ActivityBoxProfile
     let onSaved: () async -> Void
@@ -82,9 +83,13 @@ struct ActivityBoxProfileEditor: View {
                     TextField("Никнейм", text: $fields.alias)
                         .autocorrectionDisabled().textInputAutocapitalization(.never)
                 } header: {
-                    Text(track.clubName)
+                    Text(demo.clubName(for: track))
                 } footer: {
-                    Text("Изменения сохранятся в Activity Box для этого клуба.")
+                    if demo.active {
+                        Text("Изменения видны только в деморежиме и удалятся при выходе.")
+                    } else {
+                        Text("Изменения сохранятся в Activity Box для этого клуба.")
+                    }
                 }
                 if let error { Text(error).foregroundStyle(.red) }
             }

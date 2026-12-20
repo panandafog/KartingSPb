@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct HeatResultsView: View {
+    @Environment(\.demo) private var demo
     let destination: RaceDestination
     @Environment(\.appServices) private var services
     @Environment(\.archiveAPI) private var api
@@ -273,7 +274,7 @@ struct HeatResultsView: View {
     private func raceHeader(_ race: RacePresentation) -> some View {
         Section("Заезд") {
             DataSourceNotice(sources: race.sources)
-            LabeledContent("Трасса", value: race.track.name)
+            LabeledContent("Трасса", value: demo.name(for: race.track))
             LabeledContent("Дата", value: race.calendarDate ?? "—")
             RaceStartRows(race: race)
             if let count = race.participantCount {

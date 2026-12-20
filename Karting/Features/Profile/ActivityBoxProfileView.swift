@@ -4,6 +4,7 @@ struct ActivityBoxProfileView: View {
     let track: RaceTrack
     @Environment(\.appServices) private var services
     @Environment(PilotLibrary.self) private var library
+    @Environment(\.demo) private var demo
     @FocusState private var focus: Field?
     @State private var personalPilot: PersonalPilotPresentation?
     @State private var raceLicenseQR: String?
@@ -13,6 +14,7 @@ struct ActivityBoxProfileView: View {
     @State private var ready = false
     @State private var loading = false
     @State private var error: String?
+    @State private var remember = true
     @State private var email = ""
     @State private var emailWasEdited = false
     @State private var code = ""
@@ -39,7 +41,9 @@ struct ActivityBoxProfileView: View {
             }
         }
         .navigationTitle("Профиль")
+        #if DEBUG
         .modifier(DebugOptionsToolbar(report: { await services.activityBoxAccounts.raceLicenseDebugReport(on: track) }))
+        #endif
         .task { await loadAccount() }
         .sheet(item: $linking) { pilot in
             PilotLinkSheet(pilot: pilot, initialSearch: library.legacyProfile(on: track)?.name ?? pilot.name)
@@ -81,22 +85,10 @@ struct ActivityBoxProfileView: View {
                     .autocorrectionDisabled()
                     .focused($focus, equals: .email)
                     .disabled(codeRequested || loading)
-                if codeRequested || savedCode != nil {
-                    TextField(String(localized: "Код из письма"), text: $code)
-                        .textContentType(.oneTimeCode)
-                        .keyboardType(.asciiCapable)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .focused($focus, equals: .code)
-                        .disabled(loading)
-                        .privacySensitive()
-                        .onSubmit { if canConfirm { action = .confirm } }
-                }
-                if loading {
-                    LoadingIndicator("Вход в Activity Box…")
-                } else if canConfirm {
-                    Button("Войти") { action = .confirm }
-                        .buttonStyle(.borderedProminent)
+                if DemoLogin.isReserved(email) {
+                    DemoSignInFields()
+                } else {
+                    clubCredentials
                 }
             } header: {
                 Text("Вход в Activity Box · \(track.name)")
@@ -113,35 +105,64 @@ struct ActivityBoxProfileView: View {
                     Text("Укажите почту, с которой вы входите в Activity Box.")
                 }
             }
-            Section {
-                if codeRequested {
-                    Button("Отправить код ещё раз") { action = .requestCode }
-                    Button("Изменить почту") {
-                        codeRequested = false
-                        code = savedCode ?? ""
-                        error = nil
-                        focus = .email
-                    }
-                } else if savedCode != nil {
-                    Button("Получить новый код") { action = .requestCode }
-                } else {
-                    Button("Получить код") { action = .requestCode }
-                        .disabled(email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-                if savedCode != nil {
-                    Button("Забыть сохранённый код", role: .destructive) { action = .forgetCode }
-                }
+            if !DemoLogin.isReserved(email) {
+                codeActions
+                SignInPrivacySection(isPrimo: false, remember: remember)
             }
-            .disabled(loading)
+            DemoSignInHint()
         }
         .task { await fillSuggestedEmail() }
         .task(id: email) { [address = email] in
-            guard !address.isEmpty else { return }
+            guard !address.isEmpty, !DemoLogin.isReserved(address) else { return }
             let remembered = await services.activityBoxAccounts.savedSignInCode(for: address, on: track)
             guard !Task.isCancelled, email == address, !codeRequested else { return }
             savedCode = remembered
             if code.isEmpty { code = remembered ?? "" }
         }
+    }
+
+    @ViewBuilder private var clubCredentials: some View {
+        if codeRequested || savedCode != nil {
+            SecureField(String(localized: "Код из письма"), text: $code)
+                .textContentType(.oneTimeCode)
+                .keyboardType(.asciiCapable)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .focused($focus, equals: .code)
+                .disabled(loading)
+                .privacySensitive()
+                .onSubmit { if canConfirm { action = .confirm } }
+        }
+        Toggle("Запомнить вход", isOn: $remember).disabled(loading)
+        if loading {
+            LoadingIndicator("Вход в Activity Box…")
+        } else if canConfirm {
+            Button("Войти") { action = .confirm }
+                .buttonStyle(.borderedProminent)
+        }
+    }
+
+    private var codeActions: some View {
+        Section {
+            if codeRequested {
+                Button("Отправить код ещё раз") { action = .requestCode }
+                Button("Изменить почту") {
+                    codeRequested = false
+                    code = savedCode ?? ""
+                    error = nil
+                    focus = .email
+                }
+            } else if savedCode != nil {
+                Button("Получить новый код") { action = .requestCode }
+            } else {
+                Button("Получить код") { action = .requestCode }
+                    .disabled(email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+            if savedCode != nil {
+                Button("Забыть сохранённый код", role: .destructive) { action = .forgetCode }
+            }
+        }
+        .disabled(loading)
     }
 
     private func fillSuggestedEmail() async {
@@ -178,8 +199,12 @@ extension ActivityBoxProfileView {
             linkedProfile
             Section {
                 if let error { Text(error).font(.footnote).foregroundStyle(.secondary) }
-                Button("Выйти из Activity Box", role: .destructive) { action = .signOut }
-                    .disabled(loading)
+                if demo.active {
+                    Button("Выйти из деморежима", action: demo.toggle)
+                } else {
+                    Button("Выйти из Activity Box", role: .destructive) { action = .signOut }
+                        .disabled(loading)
+                }
             }
         }
         .navigationBarTitleDisplayMode(.inline)
@@ -241,7 +266,7 @@ extension ActivityBoxProfileView {
             await loadAccount()
             return
         }
-        guard !loading, !Task.isCancelled else { return }
+        guard !loading, !Task.isCancelled, action == .signOut || !DemoLogin.isReserved(email) else { return }
         loading = true
         error = nil
         defer { loading = false }
@@ -258,9 +283,9 @@ extension ActivityBoxProfileView {
                 focus = .code
             case .confirm:
                 if usesSavedCode {
-                    try await accounts.signIn(withSavedCode: trimmedCode, email: email, device: device, on: track)
+                    try await accounts.signIn(withSavedCode: trimmedCode, email: email, device: device, on: track, remember: remember)
                 } else {
-                    try await accounts.confirm(code: trimmedCode, on: track)
+                    try await accounts.confirm(code: trimmedCode, on: track, remember: remember)
                 }
                 code = ""
                 savedCode = nil
@@ -335,11 +360,17 @@ private struct ActivityBoxRaceLicenseView: View {
     let payload: String
     let signInCode: String?
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var showsCode = false
+    @Environment(\.demo) private var demo
     private let portraitSize: CGFloat = 72
 
     var body: some View {
         NavigationStack {
             ScrollView {
+                if demo.active {
+                    Text("Демо · Лицензия недействительна").font(.headline).foregroundStyle(.secondary)
+                }
                 if let image = qrImage {
                     licenseCard(image)
                         .padding(.top, portraitSize / 2)
@@ -349,6 +380,14 @@ private struct ActivityBoxRaceLicenseView: View {
             }
             .safeAreaPadding(16)
             .background(Color(uiColor: .systemGroupedBackground))
+            .onChange(of: scenePhase) { _, phase in
+                if phase != .active { showsCode = false }
+            }
+            .task(id: showsCode) {
+                guard showsCode else { return }
+                do { try await Task.sleep(for: .seconds(15)) } catch { return }
+                showsCode = false
+            }
             .navigationTitle("Гоночная лицензия")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -380,11 +419,24 @@ private struct ActivityBoxRaceLicenseView: View {
                     .resizable()
                     .scaledToFit()
                 if let signInCode {
-                    Text(verbatim: signInCode)
-                        .font(.title3.monospaced())
-                        .foregroundStyle(.black)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.65)
+                    if showsCode && scenePhase == .active {
+                        Text(verbatim: signInCode)
+                            .font(.title3.monospaced())
+                            .foregroundStyle(.black)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.65)
+                    }
+                    Button {
+                        showsCode.toggle()
+                    } label: {
+                        if showsCode {
+                            Label("Скрыть код входа", systemImage: "eye.slash")
+                        } else {
+                            Label("Показать код входа", systemImage: "eye")
+                        }
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(.black)
                 }
             }
         }

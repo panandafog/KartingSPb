@@ -69,12 +69,21 @@ actor ActivityBoxLiveArchiveStore: ActivityBoxObservedRaces {
         self.archiveURL = archiveURL
     }
 
+    func clearLocalData() throws {
+        do { try FileManager.default.removeItem(at: archiveURL) } catch CocoaError.fileNoSuchFile { }
+        cachedRaces = []
+        activeHeats.removeAll()
+        previousPhases.removeAll()
+        needsSave = false
+    }
+
     func beginConnection(on track: RaceTrack) {
         previousPhases[track] = nil
     }
 
     @discardableResult
     func observe(_ race: LiveRace, on track: RaceTrack, at now: Date) -> Date? {
+        guard !Task.isCancelled else { return nil }
         let phase = race.phase(at: now)
         var startReceivedAt: Date?
         var active = activeHeats[track]

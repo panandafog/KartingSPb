@@ -24,8 +24,10 @@ final class LiveTimingModel {
     private(set) var links = LiveBoardLinks()
     @ObservationIgnored private var publicBoard: LiveRace?
     private var archiveStart: (heatID: String, date: Date)?
+    #if DEBUG
     @ObservationIgnored private var lastBoard: (race: LiveRace, received: Date)?
     private var diagnostics: [(date: Date, message: String)] = []
+    #endif
 
     var startedAt: Date? {
         if let archiveStart, archiveStart.heatID == archiveHeatID { return archiveStart.date }
@@ -70,7 +72,9 @@ final class LiveTimingModel {
         if self.scope != scope {
             self.scope = scope
             origin = nil
+            #if DEBUG
             diagnostics = []
+            #endif
             resetRace()
         }
         connection = .connecting
@@ -129,19 +133,24 @@ final class LiveTimingModel {
             if let snapshot {
                 if origin == .activityBox { reconcile(snapshot, track: scope.track) }
                 seedLapStarts(for: snapshot, at: receivedAt)
+                #if DEBUG
                 if origin == .activityBox, !snapshot.drivers.isEmpty {
                     lastBoard = (snapshot, receivedAt)
                 }
+                #endif
                 race = snapshot
             }
         }
     }
 
     func recordDiagnostic(_ message: String, at date: Date = .now) {
+        #if DEBUG
         diagnostics.append((date, message))
         if diagnostics.count > 40 { diagnostics.removeFirst() }
+        #endif
     }
 
+    #if DEBUG
     func debugReport(for scope: Scope, at date: Date = .now) -> String {
         let current = self.scope == scope
         let board = current ? race : nil
@@ -180,9 +189,12 @@ final class LiveTimingModel {
               scope == self.scope, !Task.isCancelled else { return header + " · ranking unavailable" }
         return header + "\n" + race.memberComparison(track: scope.track, startedAt: start, records: records, windows: windows)
     }
+    #endif
 
     private func resetRace() {
+        #if DEBUG
         lastBoard = nil
+        #endif
         race = nil
         lastPacketAt = nil
         archiveStart = nil

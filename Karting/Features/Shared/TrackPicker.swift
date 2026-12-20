@@ -12,11 +12,20 @@ extension View {
 }
 
 struct TrackPicker: View {
+    @Environment(\.demo) private var demo
     @Binding var track: RaceTrack
     var showsFullName = false
 
     var body: some View {
-        if showsFullName {
+        if demo.active {
+            Button(action: demo.toggle) {
+                Label("Демо · Выйти", systemImage: "xmark.circle.fill")
+                    .font(.subheadline.bold())
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 44)
+                    .background(.regularMaterial, in: Capsule())
+            }
+        } else if showsFullName {
             if #available(iOS 26.0, *) {
                 menu.buttonStyle(.plain)
                     .glassEffect(.regular.interactive())
