@@ -3,6 +3,7 @@ import SwiftUI
 struct APISettingsView: View {
     @Binding var api: ArchiveAPI
     @Binding var showsDataSources: Bool
+    @AppStorage(PilotIndexSchedule.setting) private var refreshPilotIndex = true
     @AppStorage("showsDebugOptions") private var showsDebugOptions = false
     @Environment(\.appServices) private var services
     @State private var retry = 0
@@ -27,6 +28,12 @@ struct APISettingsView: View {
                     Text("Драйв: заезды и табло из Kart Chrono, профили и рейтинги из \(DataSource.publicArchiveHost).")
                     Text("Нарвская, Премиум, Пулково и Рево: Activity Box и публичный архив \(DataSource.publicArchiveHost).")
                 }
+            }
+
+            Section {
+                Toggle("Фоновое обновление профилей", isOn: $refreshPilotIndex)
+            } footer: {
+                Text("Раз в сутки, пока приложение открыто, сверяем рейтинги Activity Box и ваши заезды, чтобы чаще находить профили пилотов.")
             }
 
             Section("Debug options") {

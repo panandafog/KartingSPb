@@ -302,14 +302,28 @@ struct ActivityBoxLiveSnapshot: Decodable, Sendable {
     func identityDiagnostic(owner: String?) -> String? {
         guard let drivers, !drivers.isEmpty else { return nil }
         let members = drivers.compactMap { $0.webMemberID?.value }
+        let zero = drivers.filter { $0.webMemberID?.isZero == true }.count
+        let absent = drivers.filter { $0.webMemberID == nil }.count
         let same = drivers.filter { $0.personId?.value != nil && $0.personId?.value == $0.webMemberID?.value }
         let ownerMatches = owner.map { id in String(members.filter { $0 == id }.count) } ?? "?"
         return "Activity Box rows=\(drivers.count) M=\(members.count) distinct=\(Set(members).count) "
+            + "zero=\(zero) missingOrNull=\(absent) invalid=\(drivers.count - members.count - zero - absent) "
             + "personId=\(drivers.compactMap { $0.personId?.value }.count) M=personId matches=\(same.count) ownerMatches=\(ownerMatches)"
     }
 
+    private struct WebMemberID: Decodable {
+        let value: String?
+        let isZero: Bool
+
+        init(from decoder: any Decoder) throws {
+            value = try ActivityBoxPilotIdentity.PersonID(from: decoder).value
+            let field = try decoder.singleValueContainer()
+            isZero = (try? field.decode(UInt64.self)) == 0 || (try? field.decode(String.self)) == "0"
+        }
+    }
+
     private struct Driver: Decodable {
-        let webMemberID: ActivityBoxPilotIdentity.PersonID?
+        let webMemberID: WebMemberID?
         let id: Int?
         let personId: ActivityBoxPilotIdentity.PersonID?
         let name: String?

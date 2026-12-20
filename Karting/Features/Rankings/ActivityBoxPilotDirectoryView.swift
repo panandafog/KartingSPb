@@ -19,6 +19,7 @@ struct ActivityBoxPilotDirectoryView: View {
     private let selectionTitle: String
     private let onSelectPilot: ((ActivityBoxFavoritePilot) -> Void)?
     @Environment(\.appServices) private var services
+    @Environment(PilotLibrary.self) private var library
     @State private var state: ActivityBoxDirectoryState = .loading
     @State private var search: String
     @State private var loading = false
@@ -98,6 +99,7 @@ struct ActivityBoxPilotDirectoryView: View {
         do {
             let directory = try await services.activityBoxAccounts.pilotDirectory(on: track)
             try Task.checkCancellation()
+            if let directory { library.indexResults(on: track, rankings: directory.rankingRecords) }
             state = directory.map(ActivityBoxDirectoryState.results) ?? .signInRequired
         } catch {
             if !Task.isCancelled, state.directory == nil { state = .failed }
@@ -180,7 +182,7 @@ struct ActivityBoxPilotSearchSupplement: View {
                 let details = PilotCardDetails(protocols: match, on: track)
                 NavigationLink {
                     if let onSelect {
-                        AnyView(ActivityBoxPilotDetailsView(pilot: details.pilot, initialDetails: details,
+                        AnyView(PilotDetailsView(box: details.pilot, initialDetails: details,
                                                            selectionTitle: selectionTitle, onSelect: { onSelect(details.pilot) }))
                     } else {
                         AnyView(PilotCardView(identity: PilotIdentity(archive: nil, activityBox: details.pilot), details: details))
@@ -349,7 +351,7 @@ struct ActivityBoxDirectoryPilotLink: View {
         let details = PilotCardDetails(directory: pilot, on: track)
         NavigationLink {
             if let onSelectPilot {
-                AnyView(ActivityBoxPilotDetailsView(pilot: reference, initialDetails: details,
+                AnyView(PilotDetailsView(box: reference, initialDetails: details,
                                                     selectionTitle: selectionTitle, onSelect: { onSelectPilot(reference) }))
             } else {
                 AnyView(PilotCardView(identity: PilotIdentity(archive: nil, activityBox: reference), details: details))

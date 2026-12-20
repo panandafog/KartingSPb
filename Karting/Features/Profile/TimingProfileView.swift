@@ -1,179 +1,322 @@
 import SwiftUI
 
-struct TimingProfileView: View {
-    let reference: TimingProfileReference
-    private let knownPilot: Pilot?
-    private let isPersonalProfile: Bool
-    private let onMarkedAsMe: (() -> Void)?
-    private let onSelectPilot: ((Pilot) -> Void)?
-    private let onUnavailable: (() -> Void)?
+struct PilotDetailsView: View {
+    var archive: Pilot?
+    var box: ActivityBoxFavoritePilot?
+    var initialDetails: PilotCardDetails?
+    var raceStart: Date?
+    var isPersonalProfile = false
+    var onMarkedAsMe: (() -> Void)?
+    var selectionTitle = String(localized: "Связать этот профиль")
+    var onSelect: (() -> Void)?
     @Environment(\.appServices) private var services
     @Environment(PilotLibrary.self) private var library
-    @State private var progressFilter = ProgressFilter()
+    @State private var loader = PilotArchiveLoader()
+    @State private var loaded: PilotCardDetails?
+    @State private var message: String?
+    @State private var retry = 0
+    @State private var archiveRetry = 0
+    @State private var filter = ProgressFilter()
+
+    private var initial: PilotCardDetails? {
+        guard let box, let initialDetails, initialDetails.pilot.track == box.track, initialDetails.pilot.id == box.id else { return nil }
+        return initialDetails
+    }
+
+    private var details: PilotCardDetails? { loaded ?? initial }
+    private var name: String {
+        details?.pilot.name ?? box?.name ?? loader.profile?.name ?? archive?.displayName ?? String(localized: "Пилот")
+    }
+
+    private var subtitle: String? {
+        let names = [loader.profile?.name, archive?.name, archive?.nickname]
+        return names.compactMap { $0 }.first { !$0.isEmpty && $0.caseInsensitiveCompare(name) != .orderedSame }
+    }
+
+    var body: some View {
+        let appearances = (initial?.appearances ?? []) + (loaded?.appearances ?? [])
+        let entries = loader.history.entries(victories: details?.victories ?? [], appearances: appearances)
+        List {
+            if let onSelect { Button(selectionTitle, action: onSelect) }
+            ProfileHeader(name: name, subtitle: subtitle) { size in
+                ActivityBoxPortrait(pilot: box, size: size, fallbackName: name, showsSource: true, allowsPreview: true)
+            }
+            if let archive {
+                archiveSections(archive, points: entries.compactMap(\.point))
+            }
+            if let box { activitySections(box) }
+            PilotHistorySection(archive: archive, box: box, loader: loader, entries: entries,
+                                isPersonal: isPersonalProfile, hasDetails: details != nil)
+            identifiers
+        }
+        .navigationTitle(isPersonalProfile ? String(localized: "Профиль") : name)
+        .navigationBarTitleDisplayMode(.inline)
+        .task(id: archiveRetry) {
+            if let archive { await loader.load(archive, services: services, library: library, preview: onSelect == nil) }
+        }
+        .task(id: retry) {
+            guard let box, onSelect == nil else { return }
+            if initial == nil || initial?.kind == .ranking || initial?.appearances.isEmpty == false {
+                await loadActivityBox(box)
+            }
+            if archive == nil { await details?.linkPublicProfile(using: services, library: library) }
+        }
+    }
+
+    @ViewBuilder private func archiveSections(_ pilot: Pilot, points: [LapTrendPoint]) -> some View {
+        let source = pilot.reference.track.publicCatalogSource
+        if let profile = loader.profile {
+            if !points.isEmpty {
+                Section("Лучшие круги по заездам") {
+                    DataSourceNotice(source)
+                    let intervals = filter.period.intervals(for: points.map(\.date))
+                    let interval = filter.interval(in: intervals)
+                    ProgressPeriodPicker(filter: $filter, intervals: intervals)
+                    LapTrendChart(trend: LapTrend(points: points.filter { filter.includes($0.date, in: interval) }))
+                }
+            }
+            let best = loader.history.archive.values.compactMap(\.bestLap).min()
+            if profile.lapCount != nil || profile.heatCount != nil || best != nil {
+                Section("Статистика за 3 месяца") {
+                    DataSourceNotice(source)
+                    if let laps = profile.lapCount { LabeledContent("Кругов", value: String(laps)) }
+                    if let heats = profile.heatCount { LabeledContent("Заездов", value: String(heats)) }
+                    if let best {
+                        LabeledContent("Лучший круг в списке", value: ArchiveTime.formatted(best)).monospacedDigit()
+                    }
+                }
+            }
+        } else if let error = loader.error {
+            LoadErrorView(message: error) { archiveRetry += 1 }
+        } else {
+            LoadingIndicator("Загрузка результатов…")
+        }
+    }
+
+    @ViewBuilder private func activitySections(_ pilot: ActivityBoxFavoritePilot) -> some View {
+        if let initial, initial.kind == .ranking {
+            Section("Рекорд Activity Box") {
+                DataSourceNotice(.activityBoxRanking)
+                factRows(initial.facts)
+            }
+        }
+        if let details {
+            if details.kind == .directory, !details.facts.isEmpty {
+                Section("Activity Box") {
+                    DataSourceNotice(sources: details.sources)
+                    factRows(details.facts)
+                }
+            }
+            let periods = details.periodResults.isEmpty ? initial?.periodResults ?? [] : details.periodResults
+            if !periods.isEmpty {
+                Section("Рекорды по периодам") {
+                    DataSourceNotice(.activityBoxRanking)
+                    factRows(periods)
+                }
+            }
+        } else if let message {
+            if archive == nil {
+                Text(message).foregroundStyle(.secondary)
+                NavigationLink(String(localized: "Искать по заездам")) {
+                    AnyView(ActivityBoxPilotDirectoryView(track: pilot.track, initialSearch: pilot.name, raceStart: raceStart))
+                }
+                Button("Обновить") { retry += 1 }
+            }
+        } else {
+            LoadingIndicator("Загрузка карточки…")
+        }
+    }
+
+    private var identifiers: some View {
+        Section {
+            if let box { LabeledContent("ID Activity Box", value: box.id).textSelection(.enabled) }
+            if let archive {
+                let reference = archive.reference
+                LabeledContent("ID пилота", value: String(reference.id))
+                if let nickname = archive.nickname, nickname != subtitle, nickname != name {
+                    LabeledContent("Никнейм", value: nickname)
+                }
+                if onSelect == nil, !library.hasActivityBoxSession(on: reference.track) {
+                    let me = library.isMe(reference)
+                    Button {
+                        library.toggleMe(archive)
+                        if !me { onMarkedAsMe?() }
+                    } label: {
+                        Label(me ? String(localized: "Убрать отметку «Это я»") : String(localized: "Это я"),
+                              systemImage: me ? "person.crop.circle.badge.checkmark" : "person.crop.circle")
+                    }
+                }
+                Link(String(localized: "Открыть на сайте"), destination: services.pilots.profileURL(reference, period: .fortnight))
+            }
+        }
+    }
+
+    private func factRows(_ facts: [ResultFact]) -> some View {
+        ForEach(facts) { fact in
+            LabeledContent(fact.localizedLabel, value: fact.localizedValue).monospacedDigit()
+        }
+    }
+
+    private func loadActivityBox(_ pilot: ActivityBoxFavoritePilot) async {
+        message = nil
+        do {
+            let result = try await PilotCardDetails.load(pilot, using: services.activityBoxAccounts)
+            try Task.checkCancellation()
+            switch result {
+            case .ready(let details): loaded = details
+            case .unavailable(let reason): message = reason
+            }
+        } catch {
+            if !Task.isCancelled { message = String(localized: "Не удалось загрузить каталог Activity Box.") }
+        }
+    }
+}
+
+private struct PilotHistorySection: View {
+    let archive: Pilot?
+    let box: ActivityBoxFavoritePilot?
+    let loader: PilotArchiveLoader
+    let entries: [PilotHistory.Entry]
+    let isPersonal: Bool
+    let hasDetails: Bool
+    @Environment(\.appServices) private var services
+    @Environment(PilotLibrary.self) private var library
+    @State private var request: UUID?
+
+    var body: some View {
+        if let track = archive?.reference.track ?? box?.track, loader.profile != nil || !entries.isEmpty || hasDetails {
+            Section(isPersonal ? String(localized: "Мои заезды") : String(localized: "Заезды")) {
+                if archive != nil { controls }
+                if entries.isEmpty && !loader.searching {
+                    Text("В опубликованном списке пока нет заездов.").foregroundStyle(.secondary)
+                }
+                ForEach(entries) { entry in
+                    row(entry, track: track)
+                }
+            }
+            .task(id: request) {
+                guard request != nil, let archive else { return }
+                await loader.expand(archive, services: services, library: library)
+                if !Task.isCancelled { request = nil }
+            }
+        }
+    }
+
+    @ViewBuilder private func row(_ entry: PilotHistory.Entry, track: RaceTrack) -> some View {
+        if let race = entry.race {
+            let source: DataSource = entry.victory ? .activityBoxHistory : .activityBoxProtocol
+            let label = entry.victory ? String(localized: "Победа в вашем заезде") : String(localized: "Ваш общий заезд")
+            let item = RaceListItem.personal(race, on: track, showsPersonalResult: false)
+            VStack(alignment: .leading) {
+                DataSourceNotice(sources: entry.heat == nil ? [source] : [source, track.publicCatalogSource])
+                RaceLink(item: RaceListItem(destination: item.destination, details: item.details + [label],
+                                            bestLap: entry.bestLap.map(ArchiveTime.formatted)))
+            }
+        } else if let heat = entry.heat {
+            let date = entry.date.map { $0.formatted(ArchiveTime.displayDate) + " · " + $0.formatted(ArchiveTime.displayClock) }
+            VStack(alignment: .leading) {
+                DataSourceNotice(track.publicCatalogSource)
+                RaceLink(item: .archived(heat, on: track, description: date ?? "\(heat.date) · \(heat.time)", bestLap: entry.bestLap))
+            }
+        }
+        if let kart = entry.kart, kart.kind == .kart {
+            NavigationLink { KartDestination.archive(kart).screen } label: {
+                Text("Карт №\(kart.id)").font(.subheadline)
+            }
+        }
+    }
+
+    @ViewBuilder private var controls: some View {
+        if !entries.isEmpty { LabeledContent("Заездов в списке", value: String(entries.count)) }
+        if loader.searching {
+            LoadingIndicator("Поиск в архиве по датам…")
+            if request != nil { Button("Остановить поиск") { request = nil } }
+        } else if loader.history.hasMore {
+            if loader.incomplete { Text("Не удалось загрузить часть протоколов.").foregroundStyle(.secondary) }
+            Button("Найти больше заездов") { request = UUID() }
+        }
+    }
+}
+
+struct PilotArchiveHistorySection: View {
+    let pilot: Pilot
+    @Environment(\.appServices) private var services
+    @Environment(PilotLibrary.self) private var library
+    @State private var loader = PilotArchiveLoader()
+    @State private var retry = 0
+
+    var body: some View {
+        Group {
+            if let error = loader.error {
+                LoadErrorView(message: error) { retry += 1 }
+            } else if loader.profile == nil {
+                LoadingIndicator("Загрузка заездов пилота…")
+            } else {
+                PilotHistorySection(archive: pilot, box: nil, loader: loader, entries: loader.history.entries(victories: [], appearances: []),
+                                    isPersonal: true, hasDetails: false)
+            }
+        }
+        .task(id: retry) { await loader.load(pilot, services: services, library: library, preview: true) }
+    }
+}
+
+struct TimingProfileView: View {
+    let reference: TimingProfileReference
+    @Environment(\.appServices) private var services
     @State private var period: TimingPeriod
     @State private var profile: TimingProfile?
     @State private var error: String?
     @State private var retry = 0
 
-    init(reference: TimingProfileReference, initialPeriod: TimingPeriod = .day, knownPilot: Pilot? = nil,
-         isPersonalProfile: Bool = false, onMarkedAsMe: (() -> Void)? = nil,
-         onSelectPilot: ((Pilot) -> Void)? = nil, onUnavailable: (() -> Void)? = nil) {
+    init(reference: TimingProfileReference, initialPeriod: TimingPeriod = .day) {
         self.reference = reference
-        self.knownPilot = knownPilot
-        self.isPersonalProfile = isPersonalProfile
-        self.onMarkedAsMe = onMarkedAsMe
-        self.onSelectPilot = onSelectPilot
-        self.onUnavailable = onUnavailable
         _period = State(initialValue: initialPeriod)
     }
 
     var body: some View {
         List {
-            if reference.kind == .kart {
-                TimingPeriodPicker(period: $period)
-            }
-
+            TimingPeriodPicker(period: $period)
             if let profile {
-                if reference.kind == .driver, isPersonalProfile {
-                    let pilot = presentedPilot
-                    ProfileHeader(name: pilot.displayName, subtitle: pilot.nickname == pilot.displayName ? nil : pilot.nickname) { size in
-                        ActivityBoxPortrait(pilot: library.activityBoxPilot(for: reference), size: size,
-                                            fallbackName: pilot.displayName, allowsPreview: true)
+                Section(reference.track.name) {
+                    DataSourceNotice(reference.track.publicCatalogSource)
+                    if let best = profile.bestLap {
+                        LabeledContent("Лучший круг в списке", value: ArchiveTime.formatted(best)).monospacedDigit()
                     }
-                } else if reference.kind == .driver {
-                    pilotActions(presentedPilot)
+                    let sample = KartLapSample(results: profile.results)
+                    if let average = sample.averageLap {
+                        LabeledContent("Среднее по заездам", value: ArchiveTime.formatted(average)).monospacedDigit()
+                        LabeledContent("Заездов в выборке", value: String(sample.heatCount))
+                    }
                 }
-                profileSections(profile)
-                if reference.kind == .driver, isPersonalProfile { pilotActions(presentedPilot) }
+                Section("Результаты карта") {
+                    if profile.results.isEmpty { Text("Результатов пока нет").foregroundStyle(.secondary) }
+                    ForEach(profile.results) { result in
+                        RaceLink(item: .archived(result.heat, on: reference.track, description: result.displayDateAndTime, bestLap: result.lapTime))
+                        if let counterpart = result.counterpart, let name = result.counterpartName {
+                            NavigationLink {
+                                AnyView(PilotCardView(archive: Pilot(reference: counterpart, name: name)))
+                            } label: { Text(name).font(.subheadline) }
+                        }
+                    }
+                }
             } else if let error {
                 LoadErrorView(message: error) { retry += 1 }
             } else {
                 LoadingIndicator("Загрузка результатов…")
             }
-
-            Section {
-                Link(String(localized: "Открыть на сайте"), destination: services.pilots.profileURL(reference, period: period))
-            }
+            Link(String(localized: "Открыть на сайте"), destination: services.pilots.profileURL(reference, period: period))
         }
-        .navigationTitle(navigationTitle)
+        .navigationTitle(String(localized: "Карт №\(reference.id)"))
         .navigationBarTitleDisplayMode(.inline)
         .task(id: LoadID(period: period, retry: retry)) {
-            await load(period: period)
-        }
-    }
-
-    private var navigationTitle: String {
-        if isPersonalProfile { return String(localized: "Профиль") }
-        return reference.kind == .driver ? presentedPilot.displayName : String(localized: "Карт №\(reference.id)")
-    }
-
-    private var presentedPilot: Pilot {
-        let saved = library.isMe(reference) ? library.myProfile(on: reference.track) :
-            library.favorites.first { $0.reference == reference }
-        if let knownPilot, knownPilot.nickname != nil { return knownPilot }
-        if let saved, saved.nickname != nil { return saved }
-        return Pilot(reference: reference, name: profile?.name ?? knownPilot?.name ?? saved?.name)
-    }
-
-    @ViewBuilder private func profileSections(_ profile: TimingProfile) -> some View {
-        if reference.kind == .driver {
-            let points = profile.results.compactMap { result -> LapTrendPoint? in
-                guard let date = result.date else { return nil }
-                return LapTrendPoint(id: String(result.id), title: result.heat.name, date: date, milliseconds: result.lapTime)
-            }
-            if !points.isEmpty {
-                Section("Лучшие круги по заездам") {
-                    DataSourceNotice(reference.track.publicCatalogSource)
-                    let intervals = progressFilter.period.intervals(for: points.map(\.date))
-                    let interval = progressFilter.interval(in: intervals)
-                    ProgressPeriodPicker(filter: $progressFilter, intervals: intervals)
-                    LapTrendChart(trend: LapTrend(points: points.filter { progressFilter.includes($0.date, in: interval) }))
-                }
-            }
-        }
-        Section(reference.kind == .driver ? String(localized: "Статистика за 3 месяца") : reference.track.name) {
-            DataSourceNotice(reference.track.publicCatalogSource)
-            if let laps = profile.lapCount { LabeledContent("Кругов", value: String(laps)) }
-            if let heats = profile.heatCount { LabeledContent("Заездов", value: String(heats)) }
-            if let best = profile.bestLap {
-                LabeledContent("Лучший круг в списке", value: ArchiveTime.formatted(best))
-                    .monospacedDigit()
-            }
-            if reference.kind == .kart {
-                let sample = KartLapSample(results: profile.results)
-                if let average = sample.averageLap {
-                    LabeledContent("Среднее по заездам", value: ArchiveTime.formatted(average))
-                        .monospacedDigit()
-                    LabeledContent("Заездов в выборке", value: String(sample.heatCount))
-                }
-            }
-        }
-
-        let archiveTitle = reference.kind == .driver ? String(localized: "Заезды в источнике") : String(localized: "Результаты карта")
-        Section(isPersonalProfile ? String(localized: "Мои заезды") : archiveTitle) {
-            if profile.results.isEmpty {
-                Text("Результатов пока нет")
-                    .foregroundStyle(.secondary)
-            }
-            ForEach(profile.results) { result in
-                RaceLink(item: .archived(result.heat, on: reference.track, description: result.displayDateAndTime, bestLap: result.lapTime))
-                if let counterpart = result.counterpart, let name = result.counterpartName {
-                    NavigationLink {
-                        if counterpart.kind == .driver {
-                            AnyView(PilotCardView(archive: Pilot(reference: counterpart, name: name)))
-                        } else {
-                            KartDestination.archive(counterpart).screen
-                        }
-                    } label: {
-                        Text(counterpart.kind == .kart ? String(localized: "Карт №\(name)") : name)
-                            .font(.subheadline)
-                    }
-                }
-            }
-        }
-    }
-
-    private func pilotActions(_ pilot: Pilot) -> some View {
-        let me = library.isMe(pilot.reference)
-        return Section {
-            if let linked = library.activityBoxPilot(for: pilot.reference) {
-                if !isPersonalProfile {
-                    PilotHeading(name: pilot.displayName, portrait: linked, portraitSize: 56, allowsPortraitPreview: true)
-                }
-                LabeledContent("ID Activity Box", value: linked.id).textSelection(.enabled)
-            }
-            LabeledContent("ID пилота", value: String(pilot.reference.id))
-            if !isPersonalProfile, let nickname = pilot.nickname { LabeledContent("Никнейм", value: nickname) }
-            if let onSelectPilot {
-                Button("Связать этот профиль") { onSelectPilot(pilot) }
-            } else if !library.hasActivityBoxSession(on: reference.track) {
-                Button {
-                    library.toggleMe(pilot)
-                    if !me { onMarkedAsMe?() }
-                } label: {
-                    Label(me ? String(localized: "Убрать отметку «Это я»") : String(localized: "Это я"),
-                          systemImage: me ? "person.crop.circle.badge.checkmark" : "person.crop.circle")
-                }
-            }
-        }
-    }
-
-    private func load(period: TimingPeriod) async {
-        guard !Task.isCancelled else { return }
-        profile = nil
-        error = nil
-        do {
-            let loaded = try await services.pilots.profile(reference, period: period)
-            try Task.checkCancellation()
-            profile = loaded
-            if reference.kind == .driver {
-                let pilot = presentedPilot
-                library.updateName(pilot.displayName, for: reference, nickname: pilot.nickname)
-            }
-        } catch {
-            if !Task.isCancelled {
-                self.error = error.localizedDescription
-                onUnavailable?()
+            profile = nil
+            error = nil
+            do {
+                let value = try await services.pilots.profile(reference, period: period)
+                try Task.checkCancellation()
+                profile = value
+            } catch {
+                if !Task.isCancelled { self.error = error.localizedDescription }
             }
         }
     }
@@ -181,79 +324,5 @@ struct TimingProfileView: View {
     private struct LoadID: Equatable {
         let period: TimingPeriod
         let retry: Int
-    }
-}
-
-struct PilotArchiveHistorySection: View {
-    let pilot: Pilot
-    @Environment(\.appServices) private var services
-    @State private var profile: TimingProfile?
-    @State private var error: String?
-    @State private var retry = 0
-    @State private var moreResults: [HeatSummary] = []
-    @State private var scannedDays: Set<Date> = []
-    @State private var search = 0
-    @State private var searching = false
-    @State private var searchError: String?
-
-    var body: some View {
-        Section("Заезды из публичного архива") {
-            DataSourceNotice(pilot.reference.track.publicCatalogSource)
-            if let profile {
-                if let count = profile.heatCount { LabeledContent("Заездов за 3 месяца", value: String(count)) }
-                let protocolCount = Set(profile.results.map(\.heat.id)).count + moreResults.count
-                if protocolCount > 0 { LabeledContent("Протоколов в списке", value: String(protocolCount)) }
-                if profile.results.isEmpty {
-                    Text("В опубликованном списке пока нет заездов.").foregroundStyle(.secondary)
-                }
-                ForEach(profile.results) { result in
-                    RaceLink(item: .archived(result.heat, on: pilot.reference.track, description: result.displayDateAndTime, bestLap: result.lapTime))
-                }
-                ForEach(moreResults) { heat in
-                    RaceLink(item: .archived(heat, on: pilot.reference.track, description: "\(heat.date) · \(heat.time)"))
-                }
-                if searching {
-                    LoadingIndicator("Поиск в архиве по датам…")
-                } else if profile.activityDays.contains(where: { !scannedDays.contains($0) }) {
-                    if let searchError { Text(searchError).font(.footnote).foregroundStyle(.secondary) }
-                    Button("Найти больше заездов") { search += 1 }
-                }
-            } else if let error {
-                LoadErrorView(message: error) { retry += 1 }
-            } else {
-                LoadingIndicator("Загрузка заездов пилота…")
-            }
-        }
-        .task(id: retry) {
-            do {
-                let result = try await services.pilots.profile(pilot.reference, period: .day)
-                try Task.checkCancellation()
-                profile = result
-            } catch {
-                if !Task.isCancelled { self.error = error.localizedDescription }
-            }
-        }
-        .task(id: search) {
-            if search > 0 { await findMoreResults() }
-        }
-    }
-
-    private func findMoreResults() async {
-        guard let profile else { return }
-        searching = true
-        searchError = nil
-        defer { searching = false }
-        var seen = Set(profile.results.map(\.heat.id)).union(moreResults.map(\.id))
-        for day in profile.activityDays where !scannedDays.contains(day) {
-            do {
-                let results = try await services.pilots.listedHeats(for: pilot.reference, on: day)
-                try Task.checkCancellation()
-                moreResults.append(contentsOf: results.filter { seen.insert($0.id).inserted })
-                scannedDays.insert(day)
-            } catch {
-                if !Task.isCancelled { searchError = error.localizedDescription }
-                return
-            }
-        }
     }
 }

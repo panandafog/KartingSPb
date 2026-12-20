@@ -133,7 +133,7 @@ struct DriverResultsView: View {
             archiveMatch = (lookup, match)
             onArchiveMatch(match)
             if let activityBox = pilot.identity.activityBox, library.allowsAutoLink(activityBox) {
-                library.link(match, with: activityBox)
+                library.rememberConfirmed([PilotLink(archive: match, activityBox: activityBox)], on: activityBox.track)
             } else {
                 await PilotPresentation.linkVerifiedArchiveProfile(match, matchedBy: lookup, raceID: activityBoxRace?.id,
                                                                    services: services, library: library)

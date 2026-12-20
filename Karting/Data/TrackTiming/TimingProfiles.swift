@@ -137,24 +137,23 @@ struct TimingProfiles: PilotCatalog {
         return try Self.parse(await http.html(at: url), reference: reference)
     }
 
-    func listedHeats(for reference: TimingProfileReference, on day: Date) async throws -> [HeatSummary] {
-        guard reference.kind == .driver else { return [] }
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = ArchiveTime.moscow
-        let start = calendar.startOfDay(for: day)
-        guard let end = calendar.date(byAdding: .day, value: 1, to: start) else { return [] }
-        let date = start.formatted(ArchiveTime.archiveDate)
-        var cursor = Int(end.timeIntervalSince1970)
-        var heats: [HeatSummary] = []
-        var seen: Set<Int> = []
-        while cursor > Int(start.timeIntervalSince1970) {
+    func listedHeats(for drivers: Set<TimingProfileReference>, on day: Date) async throws -> [TimingProfileReference: [HeatSummary]] {
+        guard let track = drivers.first?.track, drivers.allSatisfy({ $0.kind == .driver && $0.track == track }),
+              let range = ArchiveTime.day(containing: day) else { return [:] }
+        let date = range.lowerBound.formatted(ArchiveTime.archiveDate)
+        var cursor = Int(range.upperBound.timeIntervalSince1970)
+        var heats: [TimingProfileReference: [HeatSummary]] = [:]
+        var seen = Set<Int>()
+        while cursor > Int(range.lowerBound.timeIntervalSince1970) {
             try Task.checkCancellation()
-            let url = TimingArchive.historyURL(for: reference.track, before: cursor)
+            let url = TimingArchive.historyURL(for: track, before: cursor)
             let html = try await http.html(at: url)
-            let page = try TimingArchive.parseHistory(html, track: reference.track, before: cursor)
-            let ids = TimingArchive.listedHeatIDs(containing: reference, in: html, url: url)
-            heats += page.days.filter { $0.id == date }.flatMap(\.heats).filter { ids.contains($0.id) && seen.insert($0.id).inserted }
-            guard let next = page.nextCursor else { break }
+            let page = try TimingArchive.parseHistory(html, track: track, before: cursor)
+            let rosters = TimingArchive.listedDrivers(on: track, in: html, url: url)
+            for heat in page.days.filter({ $0.id == date }).flatMap(\.heats) where seen.insert(heat.id).inserted {
+                for driver in drivers.intersection(rosters[heat.id] ?? []) { heats[driver, default: []].append(heat) }
+            }
+            guard let next = page.nextCursor, next < cursor else { break }
             cursor = next
         }
         return heats

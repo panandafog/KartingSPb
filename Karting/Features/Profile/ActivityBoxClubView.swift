@@ -4,6 +4,8 @@ import UniformTypeIdentifiers
 
 struct ActivityBoxClubLinks: View {
     let track: RaceTrack
+    let memberships: [ResultFact]
+    let saved: Bool
 
     var body: some View {
         Section {
@@ -13,50 +15,80 @@ struct ActivityBoxClubLinks: View {
                 Label("Заказы и чеки", systemImage: "receipt")
             }
             NavigationLink {
-                ActivityBoxClubView(track: track)
+                ClubMembershipView(track: track, memberships: memberships, saved: saved)
             } label: {
-                Label("Клуб и сообщения", systemImage: "building.2")
+                Label("Членство", systemImage: "person.text.rectangle")
+            }
+            NavigationLink {
+                ClubInboxView(track: track)
+            } label: {
+                Label("Входящие", systemImage: "tray")
             }
         }
     }
 }
 
-private struct ActivityBoxClubView: View {
+private struct ClubMembershipView: View {
     let track: RaceTrack
+    let memberships: [ResultFact]
+    let saved: Bool
     @Environment(\.appServices) private var services
-    @State private var membership: ClubMembershipStatus?
-    @State private var hours: ClubDashboardItem.Schedule?
-    @State private var messages: [ClubMessage]?
-    @State private var failedHours = false
-    @State private var failedInbox = false
+    @State private var status: ClubMembershipStatus?
+    @State private var failure: String?
 
     var body: some View {
         List {
-            if let membership {
-                Section("Членство") {
-                    DataSourceNotice(.activityBoxClub)
-                    if membership.hasMembership {
+            Section {
+                DataSourceNotice(.activityBoxClub)
+                if let failure {
+                    LoadErrorView(message: failure) { Task { await load() } }
+                } else if let status {
+                    if status.hasMembership {
                         Label("Есть действующее членство", systemImage: "checkmark.seal")
                     } else {
                         Text("Нет действующего членства")
-                    }
-                }
-            }
-            Section("Часы работы") {
-                DataSourceNotice(.activityBoxClub)
-                if failedHours {
-                    Text("Не удалось загрузить часы работы.")
-                } else if let hours {
-                    if hours.days.isEmpty { Text("Нет расписания") }
-                    ForEach(Array(hours.days.enumerated()), id: \.offset) { _, day in
-                        LabeledContent(day.day, value: day.value ?? hours.closed ?? "—")
-                            .fontWeight(day.isCurrent == true ? .bold : .regular)
                     }
                 } else {
                     LoadingIndicator("Загрузка…")
                 }
             }
-            Section("Входящие") {
+            if !memberships.isEmpty {
+                Section {
+                    DataSourceNotice(saved ? .onDevice : .activityBoxProfile)
+                    ForEach(Array(memberships.enumerated()), id: \.offset) { _, membership in
+                        if membership.value.isEmpty {
+                            Text(membership.label)
+                        } else {
+                            LabeledContent(membership.label, value: membership.value)
+                        }
+                    }
+                }
+            }
+        }
+        .navigationTitle("Членство")
+        .task(id: track) { await load() }
+        .refreshable { await load() }
+    }
+
+    private func load() async {
+        failure = nil
+        do {
+            status = try await services.activityBoxAccounts.membershipStatus(on: track)
+        } catch {
+            if !Task.isCancelled { failure = error.localizedDescription }
+        }
+    }
+}
+
+private struct ClubInboxView: View {
+    let track: RaceTrack
+    @Environment(\.appServices) private var services
+    @State private var messages: [ClubMessage]?
+    @State private var failedInbox = false
+
+    var body: some View {
+        List {
+            Section {
                 DataSourceNotice(.activityBoxClub)
                 if failedInbox {
                     Text("Не удалось загрузить сообщения.")
@@ -76,24 +108,16 @@ private struct ActivityBoxClubView: View {
                 }
             }
         }
-        .navigationTitle(track.clubName)
+        .navigationTitle("Входящие")
         .task(id: track) { await load() }
         .refreshable { await load() }
     }
 
     private func load() async {
-        async let status = services.activityBoxAccounts.membershipStatus(on: track)
-        async let schedule = services.activityBoxAccounts.schedule(on: track)
-        async let inbox = services.activityBoxAccounts.messages(on: track)
         do {
-            hours = try await schedule ?? .init(closed: nil, days: [])
-            failedHours = false
-        } catch { failedHours = !Task.isCancelled }
-        do {
-            messages = try await inbox
+            messages = try await services.activityBoxAccounts.messages(on: track)
             failedInbox = false
         } catch { failedInbox = !Task.isCancelled }
-        membership = try? await status
     }
 }
 
@@ -141,7 +165,6 @@ struct ActivityBoxProfileHistory: View {
                 }
             }
         }
-        RaceWinnersSection(track: track, races: selected)
     }
 
     private func statistics(_ selected: [ActivityBoxRaceSummary]) -> some View {
@@ -179,7 +202,7 @@ struct ActivityBoxProfileHistory: View {
     }
 }
 
-private struct RaceWinnersSection: View {
+struct RaceWinnersSection: View {
     let track: RaceTrack
     let races: [ActivityBoxRaceSummary]
 

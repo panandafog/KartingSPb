@@ -229,8 +229,7 @@ struct ActivityBoxRacePortraits: Sendable {
 }
 
 extension LiveRace {
-    func memberComparison(track: RaceTrack, records: [ActivityBoxPilotRanking], windows: [ClosedRange<Date>]) -> String {
-        guard let startedAt else { return "M check · start unavailable" }
+    func memberComparison(track: RaceTrack, startedAt: Date, records: [ActivityBoxPilotRanking], windows: [ClosedRange<Date>]) -> String {
         let finishes = drivers.compactMap { driver in
             PilotRaceMatch.Finish(name: driver.name ?? "", position: driver.position, bestLap: driver.bestLap, kart: driver.kart)
         }
@@ -442,6 +441,7 @@ protocol ActivityBoxAccounts: Sendable {
     func recentRaces(on track: RaceTrack) async throws -> [ActivityBoxRaceSummary]?
     func personalProtocols(on track: RaceTrack, limit: Int?) async throws -> [ActivityBoxProtocolEntry]?
     func enrichedProtocol(_ entry: ActivityBoxProtocolEntry, on track: RaceTrack) async throws -> ActivityBoxProtocolEntry?
+    func indexRankings(on track: RaceTrack, plan: PilotIndexPlan) async throws -> [ActivityBoxPilotRanking]?
     func pilotRankings(on track: RaceTrack, period: TimingPeriod?) async throws -> [ActivityBoxPilotRanking]?
     func publishedPilotRecords(on track: RaceTrack, during windows: [ClosedRange<Date>], raceID: String?) async throws -> [ActivityBoxPilotRanking]
     func racePortraits(on track: RaceTrack, startedAt: Date) async -> ActivityBoxRacePortraits?

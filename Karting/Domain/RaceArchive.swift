@@ -92,12 +92,7 @@ extension RaceArchive {
         for heat in candidates {
             try Task.checkCancellation()
             let details = try await results(track: track, heat: heat)
-            let matches = details.drivers.filter { driver in
-                ArchiveTime.milliseconds(driver.bestLap) == best && ActivityBoxKartRecord.kartNumber(driver.kartForBestLap) == kart
-                    && [driver.name, driver.nickname].compactMap { $0 }.contains {
-                        $0.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare(alias) == .orderedSame
-                    }
-            }
+            let matches = details.matchingRankingDrivers(alias: alias, kart: kart, best: best)
             if matches.isEmpty { continue }
             guard matches.count == 1, matches.first?.profile == pilot.reference else { return nil }
             if matchedHeat == nil { matchedHeat = heat }
@@ -123,7 +118,7 @@ extension RaceArchive {
             let details = try await results(track: track, heat: heat)
             if let publishedStart = details.startedAt, abs(publishedStart.timeIntervalSince(start)) >= 60 { continue }
             for (id, finish) in finishes where !ambiguous.contains(id) {
-                let matches = details.drivers.filter(finish.matches)
+                let matches = details.drivers.filter { finish.matches($0) || finish.matchesLaps($0) }
                 guard !matches.isEmpty else { continue }
                 guard found[id] == nil, matches.count == 1, let result = matches.first, let reference = result.profile,
                       reference.track == track, reference.kind == .driver else {
@@ -134,7 +129,11 @@ extension RaceArchive {
                 found[id] = result
             }
         }
-        return found
+        let counts = Dictionary(grouping: found.values.compactMap(\.profile), by: { $0 })
+        return found.filter { _, driver in
+            guard let reference = driver.profile else { return false }
+            return counts[reference]?.count == 1
+        }
     }
 }
 
@@ -157,5 +156,24 @@ enum ArchiveError: LocalizedError {
         case .server: String(localized: "Архив заездов временно недоступен.")
         case .format: String(localized: "Не удалось прочитать данные архива.")
         }
+    }
+}
+
+extension HeatDetails {
+    func matchingRankingDrivers(alias: String, kart: String, best: Int) -> [DriverResult] {
+        drivers.filter { driver in
+            ArchiveTime.milliseconds(driver.bestLap) == best && ActivityBoxKartRecord.kartNumber(driver.kartForBestLap) == kart
+                && [driver.name, driver.nickname].compactMap { $0 }.contains {
+                    $0.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare(alias) == .orderedSame
+                }
+        }
+    }
+
+    func confirms(_ record: ActivityBoxPilotRanking, for pilot: Pilot) -> Bool {
+        guard let start = startedAt, let stamp = record.recordedAt, (-3600...1800).contains(stamp.timeIntervalSince(start)),
+              let alias = record.participant, let best = record.lapTime,
+              let kart = ActivityBoxKartRecord.kartNumber(record.kart) else { return false }
+        let matches = matchingRankingDrivers(alias: alias, kart: kart, best: best)
+        return matches.count == 1 && matches.first?.profile == pilot.reference
     }
 }

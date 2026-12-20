@@ -15,12 +15,22 @@ final class PilotLibrary {
 
     private static let storageKey = "pilotLibrary"
     private let defaults: UserDefaults
+    let indexSchedule: PilotIndexSchedule
+    private let cache: PilotIndexCache
+    @ObservationIgnored private var activeIndex: (track: RaceTrack, index: PilotResultIndex)?
+    private var automaticLinks: [RaceTrack: [PilotLink]] = [:]
     private var saved: SavedPilots
     var portraitVersions: [RaceTrack: UUID] = [:]
     private var signedInTracks: Set<RaceTrack> = []
 
-    init(defaults: UserDefaults = .standard) {
+    convenience init() {
+        self.init(defaults: .standard, cacheDirectory: URL.cachesDirectory.appending(path: "PilotIndex"))
+    }
+
+    init(defaults: UserDefaults, cacheDirectory: URL? = nil) {
+        cache = PilotIndexCache(directory: cacheDirectory)
         self.defaults = defaults
+        indexSchedule = PilotIndexSchedule(defaults: defaults)
         if let data = defaults.data(forKey: Self.storageKey),
            let previous = try? JSONDecoder().decode(SavedPilots.self, from: data) {
             saved = previous
@@ -32,6 +42,13 @@ final class PilotLibrary {
             }
             saved = SavedPilots(favorites: favorites)
             persist()
+        }
+        for track in RaceTrack.allCases where track.usesActivityBox {
+            let links = cache.loadLinks(on: track)
+            automaticLinks[track] = links.filter { pair in
+                pair.archive.reference.track == track && pair.activityBox.track == track && allowsAutoLink(pair.activityBox)
+                    && archivePilot(for: pair.activityBox) == nil && activityBoxPilot(for: pair.archive.reference) == nil
+            }
         }
     }
 
@@ -128,14 +145,16 @@ final class PilotLibrary {
 
     func activityBoxPilot(for reference: TimingProfileReference) -> ActivityBoxFavoritePilot? {
         saved.links?.first { $0.archive.reference == reference }?.activityBox
+            ?? automaticLinks[reference.track]?.first { $0.archive.reference == reference }?.activityBox
     }
 
     func archivePilot(for pilot: ActivityBoxFavoritePilot) -> Pilot? {
         saved.links?.first { $0.activityBox.track == pilot.track && $0.activityBox.id == pilot.id }?.archive
+            ?? automaticLinks[pilot.track]?.first { $0.activityBox.id == pilot.id }?.archive
     }
 
     func linkedArchivePilots(on track: RaceTrack, matching query: String) -> [Pilot] {
-        (saved.links ?? []).compactMap { link in
+        ((saved.links ?? []) + (automaticLinks[track] ?? [])).compactMap { link in
             guard link.activityBox.track == track, PilotIdentity(archive: link.archive, activityBox: link.activityBox).matches(query) else {
                 return nil
             }
@@ -153,11 +172,13 @@ final class PilotLibrary {
         links.removeAll { $0.archive.reference == archive.reference }
         links.append(PilotLink(archive: archive, activityBox: pilot))
         saved.links = links
+        automaticLinks[pilot.track]?.removeAll { $0.activityBox.id == pilot.id }
         persist()
         return true
     }
 
     func unlink(_ pilot: ActivityBoxFavoritePilot) {
+        automaticLinks[pilot.track]?.removeAll { $0.activityBox.id == pilot.id }
         saved.links?.removeAll { $0.activityBox.track == pilot.track && $0.activityBox.id == pilot.id }
         if allowsAutoLink(pilot) {
             saved.autoLinkDeclined = (saved.autoLinkDeclined ?? []) + [pilot]
@@ -199,9 +220,177 @@ final class PilotLibrary {
         if updated { persist() }
     }
 
+    private func isProtected(_ link: PilotLink) -> Bool {
+        let ref = link.archive.reference
+        let box = link.activityBox
+        return isArchiveFavorite(ref) || legacyProfile(on: box.track)?.reference == ref
+            || saved.activityBoxFavorites?.contains { $0.track == box.track && $0.id == box.id } == true
+            || saved.accounts?.contains { $0.track == box.track && $0.id == box.id } == true
+    }
+
     private func persist() {
+        for (track, links) in automaticLinks {
+            let pinned = links.filter { isProtected($0) }
+            guard !pinned.isEmpty else { continue }
+            saved.links = (saved.links ?? []) + pinned
+            automaticLinks[track] = links.filter { !isProtected($0) }
+        }
         if let data = try? JSONEncoder().encode(saved) {
             defaults.set(data, forKey: Self.storageKey)
+        }
+    }
+}
+
+extension PilotLibrary {
+    func indexResults(on track: RaceTrack, archive: [PilotResultIndex.Result] = [], rankings: [ActivityBoxPilotRanking] = []) {
+        guard track.usesActivityBox, hasActivityBoxSession(on: track), !archive.isEmpty || !rankings.isEmpty else { return }
+        let key = "pilotResultIndex.v1.\(track.rawValue)"
+        let legacy = defaults.data(forKey: key)
+        let index = activeIndex?.track == track ? activeIndex?.index : nil
+        var current = index ?? cache.loadIndex(on: track)
+            ?? legacy.flatMap { try? JSONDecoder().decode(PilotResultIndex.self, from: $0) } ?? PilotResultIndex()
+        let changed = current.add(archive, records: rankings, on: track)
+        if changed || legacy != nil {
+            if cache.saveIndex(&current, on: track), legacy != nil { defaults.removeObject(forKey: key) }
+        }
+        activeIndex = (track, current)
+        guard changed else { return }
+        rememberConfirmed(current.candidates(on: track), on: track)
+    }
+
+    func releaseIndex() { activeIndex = nil }
+
+    func rememberConfirmed(_ pairs: [PilotLink], on track: RaceTrack) {
+        guard hasActivityBoxSession(on: track), !pairs.isEmpty else { return }
+        let candidates = pairs.filter {
+            $0.archive.reference.track == track && $0.archive.reference.kind == .driver && $0.activityBox.track == track
+                && ActivityBoxPilotIdentity.id($0.activityBox.id) == $0.activityBox.id
+        }
+        let byDriver = Dictionary(grouping: candidates, by: \.archive.reference).mapValues { Set($0.map(\.activityBox.id)) }
+        let byPerson = Dictionary(grouping: candidates, by: \.activityBox.id).mapValues { Set($0.map(\.archive.reference)) }
+        let existing = (saved.links ?? []) + (automaticLinks[track] ?? [])
+        var links: [PilotLink] = []
+        var drivers = Set(existing.map(\.archive.reference))
+        var people = Set(existing.filter { $0.activityBox.track == track }.map(\.activityBox.id))
+        for pair in candidates {
+            let driver = pair.archive.reference
+            let person = pair.activityBox.id
+            guard byDriver[driver]?.count == 1, byPerson[person]?.count == 1, allowsAutoLink(pair.activityBox),
+                  !drivers.contains(driver), !people.contains(person) else { continue }
+            drivers.insert(driver)
+            people.insert(person)
+            links.append(pair)
+        }
+        guard !links.isEmpty else { return }
+        let pinned = links.filter { isProtected($0) }
+        if !pinned.isEmpty {
+            saved.links = (saved.links ?? []) + pinned
+            persist()
+        }
+        var pending = (automaticLinks[track] ?? []) + links.filter { !isProtected($0) }
+        cache.saveLinks(&pending, on: track)
+        automaticLinks[track] = pending
+    }
+}
+
+@MainActor
+final class PilotIndexSchedule {
+    nonisolated static let setting = "backgroundPilotIndexEnabled"
+    private struct Window: Codable {
+        var started: Date
+        var retryAfter: Date
+        var remaining = 36
+        var processed: [String]
+        var nextPlan: PilotIndexPlan? // Absent in schedules saved before rotation.
+    }
+
+    private let defaults: UserDefaults
+    private var running: Set<RaceTrack> = []
+
+    init(defaults: UserDefaults) { self.defaults = defaults }
+
+    func run(on track: RaceTrack, now: Date = .now, operation: (Set<String>, PilotIndexPlan) async -> [String]?) async {
+        guard track.usesActivityBox, !Task.isCancelled, running.insert(track).inserted else { return }
+        defer { running.remove(track) }
+        let key = "pilotIndexSchedule.v1.\(track.rawValue)"
+        let prior = defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(Window.self, from: $0) }
+        var window = Window(started: now, retryAfter: now, processed: prior?.processed ?? [], nextPlan: prior?.nextPlan)
+        if let prior, (0..<86_400).contains(now.timeIntervalSince(prior.started)) {
+            guard now >= prior.retryAfter, prior.remaining > 0 else { return }
+            window = prior
+        }
+        let budget = HTTPRequestBudget(limit: window.remaining)
+        // Reserve the allowance before suspending so relaunching cannot reset the limit.
+        window.remaining = 0
+        save(window, key: key)
+        let plan = window.nextPlan ?? .weeklyPoints
+        let processed = await HTTPRequestBudget.$current.withValue(budget) {
+            await operation(Set(window.processed), plan)
+        }
+        if let processed, !Task.isCancelled {
+            window.nextPlan = plan.next
+            window.processed = Array((processed + window.processed.filter { !processed.contains($0) }).prefix(32))
+        } else {
+            window.remaining = await budget.remaining
+            window.retryAfter = now.addingTimeInterval(900)
+        }
+        save(window, key: key)
+    }
+
+    private func save(_ window: Window, key: String) {
+        if let data = try? JSONEncoder().encode(window) { defaults.set(data, forKey: key) }
+    }
+}
+
+/// Only rebuildable results and automatic matches live in Caches.
+struct PilotIndexCache {
+    static let resultLimit = 512 * 1024
+    static let linkLimit = 128 * 1024
+    let directory: URL?
+
+    func loadIndex(on track: RaceTrack) -> PilotResultIndex? {
+        read("results", track: track, limit: Self.resultLimit)
+    }
+
+    func loadLinks(on track: RaceTrack) -> [PilotLink] {
+        read("links", track: track, limit: Self.linkLimit) ?? []
+    }
+
+    func saveIndex(_ index: inout PilotResultIndex, on track: RaceTrack) -> Bool {
+        while let data = try? JSONEncoder().encode(index) {
+            if data.count <= Self.resultLimit { return write(data, name: "results", track: track) }
+            index.discardOldestQuarter()
+        }
+        return false
+    }
+
+    func saveLinks(_ links: inout [PilotLink], on track: RaceTrack) {
+        links = Array(links.suffix(512))
+        while let data = try? JSONEncoder().encode(links) {
+            if data.count <= Self.linkLimit {
+                _ = write(data, name: "links", track: track)
+                return
+            }
+            links.removeFirst(max(1, links.count / 4))
+        }
+    }
+
+    private func read<Value: Decodable>(_ name: String, track: RaceTrack, limit: Int) -> Value? {
+        guard let file = directory?.appending(path: "\(track.rawValue)-\(name).json"),
+              let size = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= limit,
+              let data = try? Data(contentsOf: file) else { return nil }
+        return try? JSONDecoder().decode(Value.self, from: data)
+    }
+
+    private func write(_ data: Data, name: String, track: RaceTrack) -> Bool {
+        guard let directory else { return false }
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try data.write(to: directory.appending(path: "\(track.rawValue)-\(name).json"), options: .atomic)
+            return true
+        } catch {
+            // Keep the in-memory snapshot usable if storage is unavailable or full.
+            return false
         }
     }
 }

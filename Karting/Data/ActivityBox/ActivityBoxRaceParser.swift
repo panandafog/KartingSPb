@@ -2,9 +2,9 @@ import Foundation
 
 enum ActivityBoxRaceParser {
     static func details(_ summary: ActivityBoxRaceSummary, results: Data, laps: Data?, includeBestLapGaps: Bool = false,
-                        additionalPersonIDs: [String: String] = [:]) throws -> HeatDetails {
+                        history: Data? = nil) throws -> HeatDetails {
         let decoder = JSONDecoder()
-        let participants = try participants(in: results, decoder: decoder)
+        let participants = try mergedParticipants(in: results, history: history, raceID: summary.id)
         let allLaps = laps.flatMap { try? decoder.decode([Lap].self, from: $0) }
         let lapsByDriver = Dictionary(grouping: allLaps ?? [], by: \.participantId)
         let usesPoints = participants.contains { ($0.totalPoints ?? 0) != 0 }
@@ -25,7 +25,7 @@ enum ActivityBoxRaceParser {
         let drivers = unique.enumerated().map { index, participant in
             var result = driver(participant, id: index, laps: lapsByDriver[participant.id] ?? [], usesPoints: usesPoints)
             let winnerID = participant.id == winnerParticipantID ? summary.winnerPilotID : nil
-            result.activityBoxPersonID = participant.personId?.value ?? winnerID ?? additionalPersonIDs[participant.id]
+            result.activityBoxPersonID = participant.personId?.value ?? winnerID ?? participant.supplementalID
             return result
         }
         let highlights = winner.map { [ResultFact(label: "Победитель", value: $0)] } ?? []
@@ -38,38 +38,48 @@ enum ActivityBoxRaceParser {
         (try? participants(in: data, decoder: JSONDecoder()))?.isEmpty == false
     }
 
-    static func roster(in data: Data, additionalPersonIDs: [String: String] = [:]) throws -> [ActivityBoxProtocolPilot] {
-        try participants(in: data, decoder: JSONDecoder()).compactMap { participant in
+    static func roster(in data: Data, history: Data? = nil, raceID: String? = nil) throws -> [ActivityBoxProtocolPilot] {
+        try roster(from: mergedParticipants(in: data, history: history, raceID: raceID))
+    }
+
+    static func historyRoster(in data: Data, raceID: String) -> [ActivityBoxProtocolPilot]? {
+        guard let details = try? JSONDecoder().decode(HistoryDetails.self, from: data),
+              details.id == nil || details.id == raceID else { return nil }
+        return roster(from: details.participants)
+    }
+
+    private static func roster(from participants: [Participant]) -> [ActivityBoxProtocolPilot] {
+        participants.compactMap { participant in
             guard let name = participant.displayName else { return nil }
             return ActivityBoxProtocolPilot(
-                name: name, personID: participant.personId?.value ?? additionalPersonIDs[participant.id],
+                name: name, personID: participant.personId?.value ?? participant.supplementalID,
                 finish: .init(name: name, position: participant.position, bestLap: participant.bestTime)
             )
         }
     }
 
-    static func hasUnidentifiedPilots(in data: Data) -> Bool {
-        guard let roster = try? roster(in: data) else { return false }
-        return roster.contains { $0.personID == nil }
-    }
-
-    static func additionalPersonIDs(in results: Data, from history: Data) -> [String: String] {
+    // Session rows own the results. History can also list entrants who never recorded a lap.
+    private static func mergedParticipants(in data: Data, history: Data?, raceID: String?) throws -> [Participant] {
         let decoder = JSONDecoder()
-        guard let primary = try? participants(in: results, decoder: decoder),
-              let supplemental = try? participants(in: history, decoder: decoder) else { return [:] }
-        let primaryByRow = Dictionary(grouping: primary, by: \.id)
-        let historyByRow = Dictionary(grouping: supplemental, by: \.id)
-        var matches: [String: String] = [:]
-        for (row, entries) in primaryByRow {
-            guard !row.isEmpty, entries.count == 1, let participant = entries.first, participant.personId?.value == nil,
-                  let duplicates = historyByRow[row], duplicates.count == 1, let candidate = duplicates.first,
-                  let alias = participant.displayName, let candidateAlias = candidate.displayName,
-                  alias.caseInsensitiveCompare(candidateAlias) == .orderedSame,
-                  let personID = candidate.personId?.value else { continue }
-            if let position = participant.position, let otherPosition = candidate.position, position != otherPosition { continue }
-            matches[row] = personID
+        var primary = try participants(in: data, decoder: decoder)
+        guard let history, let raceID, let details = try? decoder.decode(HistoryDetails.self, from: history),
+              details.id == nil || details.id == raceID else { return primary }
+        let primaryByID = Dictionary(grouping: primary.indices, by: { primary[$0].id })
+        let byID = Dictionary(grouping: details.participants, by: \.id)
+        for candidate in details.participants {
+            let id = candidate.id
+            guard !id.isEmpty, byID[id]?.count == 1 else { continue }
+            guard let indices = primaryByID[id] else {
+                primary.append(candidate)
+                continue
+            }
+            guard indices.count == 1, let index = indices.first, primary[index].personId?.value == nil,
+                  let alias = primary[index].displayName, let other = candidate.displayName,
+                  alias.caseInsensitiveCompare(other) == .orderedSame else { continue }
+            if let position = primary[index].position, let other = candidate.position, position != other { continue }
+            primary[index].supplementalID = candidate.personId?.value
         }
-        return matches
+        return primary
     }
 
     struct ProbeRoster {
@@ -234,6 +244,11 @@ enum ActivityBoxRaceParser {
     }
 
     private struct Participant: Decodable {
+        private enum CodingKeys: String, CodingKey {
+            case id, personId, ivId, personID, PersonId, alias, name, position, totalPoints, scoreDefault, score
+        }
+
+        var supplementalID: String?
         let id: String
         let personId: ActivityBoxPilotIdentity.PersonID?
         let ivId: ActivityBoxPilotIdentity.PersonID?
@@ -260,6 +275,7 @@ enum ActivityBoxRaceParser {
     }
 
     private struct HistoryDetails: Decodable {
+        let id: String?
         let participants: [Participant]
     }
 

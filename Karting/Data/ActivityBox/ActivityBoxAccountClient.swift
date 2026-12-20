@@ -9,6 +9,7 @@ actor ActivityBoxAccountClient: ActivityBoxAccounts {
     private let keychain: any ActivityBoxTrackStorage
     private let profileCache: any ActivityBoxTrackStorage
     private let signInCodeStore: any ActivityBoxTrackStorage
+    private var historicalRankings = HistoricalRankingCache()
     private var pending: [RaceTrack: PendingLogin] = [:]
     private var signingIn: Set<RaceTrack> = []
     private var renewals: [RaceTrack: Renewal] = [:]
@@ -118,9 +119,7 @@ actor ActivityBoxAccountClient: ActivityBoxAccounts {
             await withTaskGroup(of: ActivityBoxProtocolEntry.self) { group in
                 for race in batch {
                     group.addTask {
-                        let query = [URLQueryItem(name: "sessionId", value: race.id)]
-                        let data = try? await self.personalResults(query: query, session: session, on: track)
-                        let roster = data.flatMap { try? ActivityBoxRaceParser.roster(in: $0.data) }
+                        let roster = try? await self.searchRoster(race.id, session: session, on: track)
                         return ActivityBoxProtocolEntry(race: race, roster: roster)
                     }
                 }
@@ -130,6 +129,21 @@ actor ActivityBoxAccountClient: ActivityBoxAccounts {
         try Task.checkCancellation()
         guard try savedSession(on: track)?.matchesAuthorization(session) == true else { return nil }
         return races.compactMap { indexed[$0.id] }
+    }
+
+    // Bulk search needs the complete entry list, including non-starters. Fetch both sources only for individual results.
+    private func searchRoster(_ raceID: String, session: ActivityBoxSession, on track: RaceTrack) async throws -> [ActivityBoxProtocolPilot] {
+        let query = [URLQueryItem(name: "sessionId", value: raceID)]
+        do {
+            let history = try await get("activity-history.details", session: session, on: track, query: query, retry: false)
+            if let roster = ActivityBoxRaceParser.historyRoster(in: history, raceID: raceID), !roster.isEmpty { return roster }
+        } catch let error as HTTPResponseError where error.status == 401 || error.status == 403 {
+            throw error
+        } catch {
+            try Task.checkCancellation()
+        }
+        let data = try await get("racestatistics.session", session: session, on: track, query: query)
+        return try ActivityBoxRaceParser.roster(in: data)
     }
 
     func liveEndpoint(on track: RaceTrack) async throws -> ActivityBoxLiveEndpoint {
@@ -258,29 +272,29 @@ extension ActivityBoxAccountClient {
         let query = [URLQueryItem(name: "sessionId", value: summary.id)]
         async let laps = get("racestatistics.laps", session: session, on: track, query: query)
         let results = try await personalResults(query: query, session: session, on: track)
-        let ids = try await additionalPersonIDs(in: results, query: query, session: session, on: track)
+        let history = try await supplementalHistory(in: results, query: query, session: session, on: track)
         let lapData = try? await laps
         try Task.checkCancellation()
         guard try savedSession(on: track)?.matchesAuthorization(session) == true else { throw ActivityBoxAccountError.signInRequired }
-        return try ActivityBoxRaceParser.details(summary, results: results.data, laps: lapData, includeBestLapGaps: true, additionalPersonIDs: ids)
+        return try ActivityBoxRaceParser.details(summary, results: results.data, laps: lapData, includeBestLapGaps: true, history: history)
     }
 
     func enrichedProtocol(_ entry: ActivityBoxProtocolEntry, on track: RaceTrack) async throws -> ActivityBoxProtocolEntry? {
         guard let session = try savedSession(on: track), session.deviceToken != nil else { return nil }
         let query = [URLQueryItem(name: "sessionId", value: entry.id)]
         let results = try await personalResults(query: query, session: session, on: track)
-        let ids = try await additionalPersonIDs(in: results, query: query, session: session, on: track)
+        let history = try await supplementalHistory(in: results, query: query, session: session, on: track)
         try Task.checkCancellation()
-        guard try savedSession(on: track)?.matchesAuthorization(session) == true, !ids.isEmpty else { return nil }
-        return ActivityBoxProtocolEntry(race: entry.race, roster: try ActivityBoxRaceParser.roster(in: results.data, additionalPersonIDs: ids))
+        guard try savedSession(on: track)?.matchesAuthorization(session) == true else { return nil }
+        let roster = try ActivityBoxRaceParser.roster(in: results.data, history: history, raceID: entry.id)
+        guard roster != entry.roster else { return nil }
+        return ActivityBoxProtocolEntry(race: entry.race, roster: roster)
     }
 
-    private func additionalPersonIDs(in results: (data: Data, isHistory: Bool), query: [URLQueryItem],
-                                     session: ActivityBoxSession, on track: RaceTrack) async throws -> [String: String] {
-        guard !results.isHistory, ActivityBoxRaceParser.hasUnidentifiedPilots(in: results.data),
-              try savedSession(on: track)?.matchesAuthorization(session) == true,
-              let history = try? await readWithCurrentRoutes("activity-history.details", on: track, query: query, retry: false) else { return [:] }
-        return ActivityBoxRaceParser.additionalPersonIDs(in: results.data, from: history.data)
+    private func supplementalHistory(in results: (data: Data, isHistory: Bool), query: [URLQueryItem],
+                                     session: ActivityBoxSession, on track: RaceTrack) async throws -> Data? {
+        guard !results.isHistory, try savedSession(on: track)?.matchesAuthorization(session) == true else { return nil }
+        return try? await readWithCurrentRoutes("activity-history.details", on: track, query: query, retry: false)?.data
     }
 
     private func personalResults(query: [URLQueryItem], session: ActivityBoxSession, on track: RaceTrack) async throws
@@ -315,6 +329,7 @@ extension ActivityBoxAccountClient {
 
     private func clearAuthorization(on track: RaceTrack) throws {
         try keychain.remove(for: track)
+        historicalRankings = HistoricalRankingCache()
         try? profileCache.remove(for: track)
         portraits.removeAllObjects()
     }
@@ -357,7 +372,8 @@ extension ActivityBoxAccountClient {
         var matches: Set<ActivityBoxPilotRanking> = []
         for (query, dates) in queries.flatMap({ query in windows.map { (query, $0) } }) {
             guard !Task.isCancelled, try savedSession(on: track)?.matchesAuthorization(session) == true else { throw CancellationError() }
-            if let records = await bothOrders(on: track, query: query, dates: dates) { matches.formUnion(records) }
+            let key = session.authorizationID.map { HistoricalRankingCache.Key(track: track, authorization: $0, query: query, dates: dates) }
+            if let records = await bothOrders(on: track, query: query, dates: dates, cacheKey: key) { matches.formUnion(records) }
         }
         guard try savedSession(on: track)?.matchesAuthorization(session) == true else { throw CancellationError() }
         return Array(matches)
@@ -549,6 +565,8 @@ extension ActivityBoxAccountClient {
         guard current.matchesAuthorization(rejected) else { throw CancellationError() }
         if !current.matchesTokens(rejected) { return current }
         if let renewal = renewals[track] { return try await renewal.task.value }
+        // Only interactive reads should start a shared login outside the refresh budget.
+        guard HTTPRequestBudget.current == nil else { throw ActivityBoxAccountError.signInRequired }
         guard !signingIn.contains(track) else { throw ActivityBoxAccountError.busy }
         guard let email = current.signInAddress?.email, let code = try savedSignInCodes(on: track)[email]?.code else {
             try clearAuthorization(on: track)
@@ -764,6 +782,31 @@ extension ActivityBoxAccountClient {
 }
 
 extension ActivityBoxAccountClient {
+    // One settings read and three rankings share the same cutoff and background request budget.
+    func indexRankings(on track: RaceTrack, plan: PilotIndexPlan) async throws -> [ActivityBoxPilotRanking]? {
+        guard let session = try savedSession(on: track), let query = try await rankingQuery(on: track) else { return nil }
+        let now = Date.now
+        // Day offsets are relative to one cutoff so adjacent periods have no gaps.
+        let requests: [(daysAgo: ClosedRange<Int>, order: RankingOrder)] = switch plan {
+        case .weeklyLaps: [(0...7, .lapTime), (7...14, .lapTime), (0...7, .points)]
+        case .shortPeriods: [(0...4, .points), (4...9, .points), (9...14, .points)]
+        case .weeklyPoints: [(0...7, .lapTime), (0...7, .points), (7...14, .points)]
+        }
+        var records: Set<ActivityBoxPilotRanking>?
+        for request in requests {
+            try Task.checkCancellation()
+            guard try savedSession(on: track)?.matchesAuthorization(session) == true else { throw CancellationError() }
+            let start = now.addingTimeInterval(-Double(request.daysAgo.upperBound * 86_400))
+            let end = now.addingTimeInterval(-Double(request.daysAgo.lowerBound * 86_400))
+            if let rows = try? await rankingRecords(on: track, query: query, dates: start...end, sorting: request.order, retry: false) {
+                records = (records ?? []).union(rows)
+            }
+        }
+        try Task.checkCancellation()
+        guard try savedSession(on: track)?.matchesAuthorization(session) == true else { throw CancellationError() }
+        return records.map(Array.init)
+    }
+
     func pilotRankings(on track: RaceTrack, period: TimingPeriod?) async throws -> [ActivityBoxPilotRanking]? {
         guard let query = try await rankingQuery(on: track) else { return nil }
         let now = Date.now
@@ -795,12 +838,19 @@ extension ActivityBoxAccountClient {
         return ActivityBoxPilotDirectory(rankings: rankings, otherRecords: additional, races: races)
     }
 
-    private func bothOrders(on track: RaceTrack, query: [URLQueryItem], dates: ClosedRange<Date>) async -> [ActivityBoxPilotRanking]? {
+    private func bothOrders(on track: RaceTrack, query: [URLQueryItem], dates: ClosedRange<Date>,
+                            cacheKey: HistoricalRankingCache.Key? = nil) async -> [ActivityBoxPilotRanking]? {
+        if let cacheKey, let rows = historicalRankings.records(for: cacheKey) { return rows }
         async let laps = try? rankingRecords(on: track, query: query, dates: dates, retry: false)
         async let points = try? rankingRecords(on: track, query: query, dates: dates, sorting: .points, retry: false)
         let (first, second) = await (laps, points)
         guard first != nil || second != nil else { return nil }
-        return (first ?? []) + (second ?? [])
+        let rows = (first ?? []) + (second ?? [])
+        if let cacheKey, first != nil, second != nil, !Task.isCancelled,
+           (try? savedSession(on: track)?.authorizationID) == cacheKey.authorization {
+            historicalRankings.save(rows, for: cacheKey)
+        }
+        return rows
     }
 
     private struct DirectoryRequest: Sendable {

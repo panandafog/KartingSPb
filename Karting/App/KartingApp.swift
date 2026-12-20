@@ -31,6 +31,7 @@ private struct MainTabs: View {
     @Environment(\.archiveAPI) private var effectiveAPI
     @Environment(PilotLibrary.self) private var library
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(PilotIndexSchedule.setting) private var refreshPilotIndex = true
     @SceneStorage("selectedMainTab") private var tab = MainTab.archive
     @State private var pilotRankings: [TimingRankingScope: [PilotRanking]] = [:]
     @State private var liveTiming = LiveTimingModel()
@@ -39,6 +40,10 @@ private struct MainTabs: View {
 
     private var liveScope: LiveTimingModel.Scope {
         .init(track: track, api: effectiveAPI, signedIntoActivityBox: effectiveAPI == .activityBox && library.hasActivityBoxSession(on: track))
+    }
+
+    private var indexTrack: RaceTrack? {
+        refreshPilotIndex && scenePhase == .active && liveScope.signedIntoActivityBox ? track : nil
     }
 
     var body: some View {
@@ -60,6 +65,14 @@ private struct MainTabs: View {
                 guard scenePhase == .active else { return }
                 let source = scope.api == .activityBox ? services.activityBoxLiveTiming : services.liveTiming
                 await liveTiming.watch(scope: scope, source: source)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
+                library.releaseIndex()
+            }
+            .task(id: indexTrack, priority: .background) { [indexTrack] in
+                guard let indexTrack else { return }
+                do { try await Task.sleep(for: .seconds(4)) } catch { return }
+                await services.refreshPilotIndex(on: indexTrack, library: library)
             }
             .task(id: track) { [track] in
                 guard track.usesActivityBox else { return }

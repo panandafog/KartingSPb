@@ -174,8 +174,7 @@ extension ActivityBoxProfileView {
             if pilot.historyUnavailable && !loading {
                 Button("Повторить загрузку заездов") { action = .reload }
             }
-            ActivityBoxClubLinks(track: track)
-            memberships(pilot.memberships)
+            ActivityBoxClubLinks(track: track, memberships: pilot.memberships, saved: showingSavedProfile)
             linkedProfile
             Section {
                 if let error { Text(error).font(.footnote).foregroundStyle(.secondary) }
@@ -202,26 +201,10 @@ extension ActivityBoxProfileView {
                 if let archive = library.archivePilot(for: pilot) {
                     NavigationLink(archive.displayName) {
                         AnyView(PilotCardView(identity: PilotIdentity(archive: archive, activityBox: pilot),
-                                               isPersonalProfile: true, initialSource: .standard))
+                                               isPersonalProfile: true))
                     }
                 } else {
                     Button("Связать с публичным профилем") { linking = pilot }
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func memberships(_ memberships: [ResultFact]) -> some View {
-        if !memberships.isEmpty {
-            Section("Членство") {
-                DataSourceNotice(showingSavedProfile ? .onDevice : .activityBoxProfile)
-                ForEach(Array(memberships.enumerated()), id: \.offset) { _, membership in
-                    if membership.value.isEmpty {
-                        Text(membership.label)
-                    } else {
-                        LabeledContent(membership.label, value: membership.value)
-                    }
                 }
             }
         }

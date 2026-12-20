@@ -1,6 +1,83 @@
 {
   "sourceLanguage" : "ru",
   "strings" : {
+    "Остановить поиск" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop search"
+          }
+        }
+      }
+    },
+    "Ваш общий заезд" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Raced together"
+          }
+        }
+      }
+    },
+    "Победа в вашем заезде" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Won a race you entered"
+          }
+        }
+      }
+    },
+    "Не удалось загрузить часть протоколов." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Some race results could not be loaded."
+          }
+        }
+      }
+    },
+    "Заездов в списке" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Races listed"
+          }
+        }
+      }
+    },
+    "Фоновое обновление профилей" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Background profile updates"
+          }
+        }
+      }
+    },
+    "Раз в сутки, пока приложение открыто, сверяем рейтинги Activity Box и ваши заезды, чтобы чаще находить профили пилотов." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Once a day while the app is open, we compare Activity Box rankings with your races to find more driver profiles."
+          }
+        }
+      }
+    },
     "Неделя" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2985,17 +3062,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Club"
-          }
-        }
-      }
-    },
-    "Клуб и сообщения" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Club and messages"
           }
         }
       }
@@ -7664,17 +7730,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Opening hours"
-          }
-        }
-      }
-    },
-    "Часы работы и сообщения" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Opening hours and messages"
           }
         }
       }

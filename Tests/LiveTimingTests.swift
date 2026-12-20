@@ -481,7 +481,7 @@ struct ActivityBoxLiveTimingTests {
     func memberComparisonUsesIndependentRecordsAndRedactsIDs() throws {
         let start = try #require(ActivityBoxDate.parse("2026-12-02T18:17:00+03:00"))
         let frame = """
-        {"S":4,"T":\(Int(start.timeIntervalSince1970)),"D":[
+        {"S":4,"T":\(Int(start.timeIntervalSince1970) + 10800),"D":[
           {"D":1,"P":1,"N":"Alex","K":"17","B":32100,"M":"112233"},
           {"D":2,"P":2,"N":"Ben","K":"18","B":32200,"M":445566},
           {"D":3,"P":3,"N":"Cal","K":"19","B":32300,"M":778899},
@@ -496,10 +496,23 @@ struct ActivityBoxLiveTimingTests {
         ]
         """.utf8))
         let window = ActivityBoxRacePortraits.window(around: start)
-        let report = race.memberComparison(track: .revo, records: rows, windows: [window])
+        #expect(race.startedAt == nil)
+        let slot = try #require(race.rankingSlot)
+        let report = race.memberComparison(track: .revo, startedAt: slot, records: rows, windows: [window])
         #expect(report == "M values=4 duplicate groups=1 ranking rows=3 comparable=2 equal=1 different=1")
         #expect(race.drivers.allSatisfy { $0.activityBoxPersonID == nil })
-        #expect(race.memberComparison(track: .revo, records: [], windows: [window]).contains("comparable=0"))
+        #expect(race.memberComparison(track: .revo, startedAt: start, records: [], windows: [window]).contains("comparable=0"))
+    }
+
+    @Test
+    func memberDiagnosticSeparatesZerosFromMissingAndInvalidValues() throws {
+        let data = Data("""
+        {"S":1,"D":[{"D":1,"M":0},{"D":2,"M":"0"},{"D":3},{"D":4,"M":null},{"D":5,"M":""}]}
+        """.utf8)
+        let snapshot = try #require(ActivityBoxLiveSnapshot.decode(data))
+        let report = try #require(snapshot.identityDiagnostic(owner: nil))
+        #expect(report.contains("M=0 distinct=0 zero=2 missingOrNull=2 invalid=1"))
+        #expect(snapshot.race(at: .now).drivers.allSatisfy { $0.diagnosticWebMemberID == nil })
     }
 
     @Test
