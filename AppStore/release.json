@@ -1,0 +1,54 @@
+{
+  "metadataSource": "AppStore/app-store-metadata.md",
+  "reviewLocale": "en-US",
+  "processingTimeoutSeconds": 1800,
+  "assetTimeoutSeconds": 600,
+  "appInfoCategories": {
+    "primaryCategory": "SPORTS"
+  },
+  "ageRating": {
+    "advertising": false,
+    "ageAssurance": false,
+    "alcoholTobaccoOrDrugUseOrReferences": "NONE",
+    "contests": null,
+    "gambling": false,
+    "gamblingSimulated": "NONE",
+    "gunsOrOtherWeapons": "NONE",
+    "healthOrWellnessTopics": false,
+    "horrorOrFearThemes": "NONE",
+    "lootBox": false,
+    "matureOrSuggestiveThemes": "NONE",
+    "medicalOrTreatmentInformation": "NONE",
+    "messagingAndChat": null,
+    "parentalControls": false,
+    "profanityOrCrudeHumor": "NONE",
+    "sexualContentGraphicAndNudity": "NONE",
+    "sexualContentOrNudity": "NONE",
+    "socialMedia": false,
+    "unrestrictedWebAccess": false,
+    "userGeneratedContent": null,
+    "violenceCartoonOrFantasy": "NONE",
+    "violenceRealistic": "NONE",
+    "violenceRealisticProlongedGraphicOrSadistic": "NONE"
+  },
+  "screenshotGroups": [
+    {
+      "platform": "IOS",
+      "folder": "iPhone",
+      "displayType": "APP_IPHONE_67",
+      "size": [
+        1320,
+        2868
+      ]
+    },
+    {
+      "platform": "IOS",
+      "folder": "iPad",
+      "displayType": "APP_IPAD_PRO_3GEN_129",
+      "size": [
+        2064,
+        2752
+      ]
+    }
+  ]
+}
