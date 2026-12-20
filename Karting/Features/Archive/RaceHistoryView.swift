@@ -9,7 +9,7 @@ struct RaceHistoryView: View {
         NavigationStack {
             ClubView(track: track, isSelected: isSelected)
                 .clubPickerInset(track: $track)
-                .navigationTitle("Клуб")
+                .navigationTitle(track.clubName)
         }
         .id(track)
         .id(api)
@@ -21,6 +21,9 @@ private struct ClubView: View {
     let isSelected: Bool
     @Environment(\.appServices) private var services
     @Environment(\.archiveAPI) private var api
+    @Environment(PilotLibrary.self) private var library
+    @State private var hours: ClubDashboardItem.Schedule?
+    @State private var failedHours = false
     @State private var recent: [HeatSummary]?
     @State private var failure: String?
 
@@ -28,7 +31,6 @@ private struct ClubView: View {
         List {
             Section {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(track.clubName).font(.title2.bold())
                     Text(track.clubAddress).foregroundStyle(.secondary).textSelection(.enabled)
                     DataSourceNotice(.onDevice)
                 }
@@ -46,6 +48,24 @@ private struct ClubView: View {
                     Link(destination: track.clubWebsite) { Label("Сайт клуба", systemImage: "safari") }
                 }
                 .buttonStyle(.borderless)
+                if showsHours {
+                    DisclosureGroup {
+                        DataSourceNotice(.activityBoxClub)
+                        if failedHours {
+                            Text("Не удалось загрузить часы работы.")
+                        } else if let hours {
+                            if hours.days.isEmpty { Text("Нет расписания") }
+                            ForEach(Array(hours.days.enumerated()), id: \.offset) { _, day in
+                                LabeledContent(day.day, value: day.value ?? hours.closed ?? "—")
+                                    .fontWeight(day.isCurrent == true ? .bold : .regular)
+                            }
+                        } else {
+                            LoadingIndicator("Загрузка…")
+                        }
+                    } label: {
+                        LabeledContent("Часы работы", value: todayHours)
+                    }
+                }
             }
             Section {
                 NavigationLink {
@@ -76,7 +96,34 @@ private struct ClubView: View {
             }
         }
         .task(id: isSelected) { if isSelected { await reload() } }
-        .refreshable { await reload() }
+        .task(id: showsHours && isSelected) {
+            if showsHours && isSelected { await loadHours() }
+        }
+        .refreshable {
+            async let history: Void = reload()
+            if showsHours { await loadHours() }
+            await history
+        }
+    }
+
+    private var showsHours: Bool {
+        api.effective(on: track) == .activityBox && library.hasActivityBoxSession(on: track)
+    }
+
+    private var todayHours: String {
+        guard !failedHours, let hours, let today = hours.days.first(where: { $0.isCurrent == true }) else { return "" }
+        return today.value ?? hours.closed ?? "—"
+    }
+
+    private func loadHours() async {
+        do {
+            let schedule = try await services.activityBoxAccounts.schedule(on: track)
+            try Task.checkCancellation()
+            hours = schedule ?? .init(closed: nil, days: [])
+            failedHours = false
+        } catch {
+            if !Task.isCancelled { failedHours = true }
+        }
     }
 
     private func reload() async {
@@ -98,6 +145,7 @@ private struct MyRacesView: View {
     @Environment(\.openPersonalProfile) private var openProfile
     @Environment(PilotLibrary.self) private var library
     @Environment(PrimoSession.self) private var primo
+    @State private var filter = ProgressFilter()
     @State private var races: [ActivityBoxRaceSummary]?
     @State private var pageSize: Int?
     @State private var failure: String?
@@ -108,9 +156,19 @@ private struct MyRacesView: View {
             if let failure {
                 LoadErrorView(message: failure) { Task { await load() } }
             } else if let races {
-                DataSourceNotice(.activityBoxHistory)
-                if races.isEmpty { Text("Заездов пока нет") }
-                ForEach(races) { race in RaceLink(item: .personal(race, on: track)) }
+                let dates = races.compactMap(\.startedAt)
+                let intervals = filter.period.intervals(for: dates)
+                let interval = filter.interval(in: intervals)
+                let selected = races.filter { filter.includes($0.startedAt, in: interval) }
+                if !dates.isEmpty {
+                    ProgressPeriodPicker(filter: $filter, intervals: intervals)
+                }
+                RaceWinnersSection(track: track, races: selected)
+                Section {
+                    DataSourceNotice(.activityBoxHistory)
+                    if selected.isEmpty { Text("Заездов пока нет") }
+                    ForEach(selected) { race in RaceLink(item: .personal(race, on: track)) }
+                }
             } else if let pageSize {
                 DataSourceNotice(.apexMemberProfile)
                 PrimoPersonalRaceHistory(pageSize: pageSize)

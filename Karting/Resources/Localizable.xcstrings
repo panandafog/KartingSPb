@@ -2989,17 +2989,6 @@
         }
       }
     },
-    "Клуб и сообщения" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Club and messages"
-          }
-        }
-      }
-    },
     "Код из письма" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7664,17 +7653,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Opening hours"
-          }
-        }
-      }
-    },
-    "Часы работы и сообщения" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Opening hours and messages"
           }
         }
       }
