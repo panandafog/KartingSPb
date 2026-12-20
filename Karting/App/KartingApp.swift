@@ -1,11 +1,28 @@
 import SwiftUI
 
+#if DEBUG && targetEnvironment(simulator)
+enum StoreScene: String {
+    case live, race, profile, rankings
+
+    static let replayTime = Date.now
+    static let selected = ProcessInfo.processInfo.arguments.lazy.compactMap { argument -> StoreScene? in
+        let prefix = "--screenshot-scene="
+        guard argument.hasPrefix(prefix) else { return nil }
+        return StoreScene(rawValue: String(argument.dropFirst(prefix.count)))
+    }.first
+}
+#endif
+
 @main
 struct KartingApp: App {
     @AppStorage("raceTrack") private var track = RaceTrack.drive
     @AppStorage("archiveAPI") private var archiveAPI = ArchiveAPI.activityBox
     @State private var services = AppServices.live
+    #if DEBUG && targetEnvironment(simulator)
+    @State private var demoSession: DemoSession? = StoreScene.selected == nil ? nil : DemoSession()
+    #else
     @State private var demoSession: DemoSession?
+    #endif
     @State private var resetting = false
     @State private var resetFailed = false
     @State private var pilots = PilotLibrary()
@@ -80,7 +97,11 @@ private struct MainTabs: View {
     @AppStorage(PilotIndexSchedule.setting) private var refreshPilotIndex = false
     @Environment(\.demo) private var demo
     @SceneStorage("selectedMainTab") private var selectedTab = MainTab.archive
+    #if DEBUG && targetEnvironment(simulator)
+    @State private var demoTab = MainTab(rawValue: StoreScene.selected?.rawValue ?? "") ?? .archive
+    #else
     @State private var demoTab = MainTab.archive
+    #endif
 
     private var tab: MainTab {
         get { demo.active ? demoTab : selectedTab }
@@ -146,9 +167,24 @@ private struct MainTabs: View {
         }
     }
 
+    @ViewBuilder private var clubTab: some View {
+        #if DEBUG && targetEnvironment(simulator)
+        if demo.active, StoreScene.selected == .race, let heat = DemoCircuit().races.first?.heat {
+            // Start at the finished race without waiting for a navigation animation.
+            NavigationStack {
+                HeatResultsView(destination: .archive(track, heat))
+            }
+        } else {
+            RaceHistoryView(track: $track, isSelected: tab == .archive)
+        }
+        #else
+        RaceHistoryView(track: $track, isSelected: tab == .archive)
+        #endif
+    }
+
     private var tabs: some View {
         TabView(selection: demo.active ? $demoTab : $selectedTab) {
-            RaceHistoryView(track: $track, isSelected: tab == .archive)
+            clubTab
                 .tabItem { Label("Клуб", systemImage: "building.2") }
                 .tag(MainTab.archive)
             NavigationStack {

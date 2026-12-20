@@ -1,0 +1,51 @@
+name: Prepare App Store listing
+run-name: App Store · ${{ inputs.mode }} · ${{ github.ref_name }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "status checks the draft, metadata uploads text, upload includes screenshots"
+        type: choice
+        options: [status, metadata, upload]
+        default: status
+        required: true
+      review_details:
+        description: Include review contact, demo credentials and notes when uploading
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: karting-app-store
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: github.repository == 'panandafog/KartingSPb' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
+    environment: app-store
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python3 -m Scripts.release.cli check
+      - run: python3 -m pip install -r Scripts/release/requirements.txt
+      - name: Check or update the editable iOS version
+        env:
+          MODE: ${{ inputs.mode }}
+          REVIEW: ${{ inputs.review_details }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY_P8_BASE64: ${{ secrets.ASC_PRIVATE_KEY_P8_BASE64 }}
+          ASC_REVIEW_CONTACT_PHONE: ${{ inputs.review_details && secrets.ASC_REVIEW_CONTACT_PHONE || '' }}
+        run: |
+          args=("$MODE")
+          if [[ "$REVIEW" == true ]]; then args+=(--review-details); fi
+          python3 -m Scripts.release.cli "${args[@]}"

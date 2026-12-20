@@ -42,3 +42,5 @@ The Xcode project is checked into Git. After adding, moving, or removing source 
 | `Karting/Domain` | Race and driver models and data interfaces |
 | `Karting/Data` | Source adapters, parsers, networking, and local storage |
 | `Tests` | Tests for parsing, race data, and app behavior |
+
+See the [App Store workflow](AppStore/README.md) for FramePilot captures, offline checks and manual listing updates.
