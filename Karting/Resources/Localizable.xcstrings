@@ -620,13 +620,68 @@
         }
       }
     },
-    "Apex Timing · профиль и личные заезды" : {
+    "Apex Timing · история заездов" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Apex Timing · profile and personal sessions"
+            "value" : "Apex Timing · race history"
+          }
+        }
+      }
+    },
+    "Apex Timing · результаты заезда" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apex Timing · race results"
+          }
+        }
+      }
+    },
+    "Apex Timing · карта участника" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apex Timing · member card"
+          }
+        }
+      }
+    },
+    "Apex Timing · фотография" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apex Timing · photo"
+          }
+        }
+      }
+    },
+    "Apex Timing · лучшие круги" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apex Timing · Best Times"
+          }
+        }
+      }
+    },
+    "Apex Timing · профиль" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apex Timing · profile"
           }
         }
       }
@@ -837,13 +892,13 @@
         }
       }
     },
-    "Primo Karting: табло и рекорды из Apex Timing, заезды из Kart-Center." : {
+    "Primo — табло, рекорды, профили и история из Apex Timing, прогресс и круги с app.primokarting.ru, архив из Kart-Center." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Primo Karting uses Apex Timing for live timing and records, and Kart-Center for race results."
+            "value" : "Primo Karting uses Apex Timing for live timing, records, profiles and personal race history. Progress and personal race laps come from app.primokarting.ru, and the public archive comes from Kart-Center."
           }
         }
       }

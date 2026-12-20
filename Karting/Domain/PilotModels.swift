@@ -131,13 +131,13 @@ enum PilotRaceMatch {
         init?(_ result: DriverResult) {
             self.init(name: result.name, position: result.position.flatMap(Int.init),
                       bestLap: ArchiveTime.milliseconds(result.bestLap), kart: result.kartForBestLap)
-            sequence = Self.lapSequence(result)
+            sequence = Self.lapSequence(result.lapResults)
         }
 
-        private static func lapSequence(_ result: DriverResult) -> [Int] {
+        private static func lapSequence(_ laps: [LapResult]) -> [Int] {
             var sequence: [Int] = []
             var previous: Int?
-            for lap in result.lapResults {
+            for lap in laps {
                 if let previous, let number = lap.number, number <= previous || previous + 1 != number {
                     sequence.append(0)
                 }
@@ -153,7 +153,12 @@ enum PilotRaceMatch {
                   ArchiveTime.milliseconds(result.bestLap) == bestLap else { return false }
             if let kart = ActivityBoxKartRecord.kartNumber(kart),
                let other = ActivityBoxKartRecord.kartNumber(result.kartForBestLap), kart != other { return false }
-            let other = Self.lapSequence(result)
+            return matchesSequence(result.lapResults)
+        }
+
+        func matchesSequence(_ laps: [LapResult]) -> Bool {
+            guard sequence.count >= 4, laps.count >= 4 else { return false }
+            let other = Self.lapSequence(laps)
             let starts = Dictionary(grouping: other.indices, by: { other[$0] })
             for index in 0...(sequence.count - 4) {
                 let laps = sequence[index..<(index + 4)]

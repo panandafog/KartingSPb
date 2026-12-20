@@ -2275,3 +2275,52 @@ struct PilotHistoryTests {
         #expect(history.archive[3]?.point == nil)
     }
 }
+
+struct PrimoPortraitTests {
+    @Test func searchRequiresOneExactLinkedResult() {
+        typealias Page = PrimoBestTimesClient.Page
+        let first = Page.Row(rank: 1, name: "Racer", time: "28.100", kart: nil, linkedMemberID: "12")
+        let other = Page.Row(rank: 2, name: "RACER", time: "29.200", kart: nil, linkedMemberID: "23")
+        func match(_ rows: [Page.Row], found: Bool = true) -> String? {
+            Page(rows: rows, total: rows.count, nextStart: nil, memberFound: found).uniqueMember(named: "racer")
+        }
+        #expect(match([first]) == "12")
+        #expect(match([first, other]) == nil)
+        #expect(match([first], found: false) == nil)
+        #expect(match([]) == nil)
+    }
+
+    @Test func archiveRequiresBestLapAndPositionOrConsecutiveLaps() throws {
+        let times = [28_000, 28_100, 28_200, 28_300]
+        var driver = DriverResult(id: 1, position: "2", name: "Racer", kart: nil, laps: 4, bestLap: "28.000")
+        driver.lapResults = times.enumerated().map { LapResult(id: $0.offset, number: $0.offset + 1, time: $0.element) }
+        let finish = try #require(PilotRaceMatch.Finish(driver))
+        func profile(_ rank: String?, _ best: Int?, _ laps: [Int] = []) -> PrimoMemberProfile {
+            .init(nickname: "Racer", portrait: nil, skill: nil, skillPoints: nil, distance: nil, lapCount: nil,
+                  sessions: nil, races: nil, lastRank: rank, lastBestLap: best,
+                  lastLaps: laps.enumerated().map { .init(number: $0.offset + 1, milliseconds: $0.element) }, historyPageSize: nil)
+        }
+        #expect(profile("2", 28_000).confirms(finish))
+        #expect(profile(nil, 28_000, times).confirms(finish))
+        #expect(!profile("1", 28_000).confirms(finish))
+        #expect(!profile("2", 29_000, times).confirms(finish))
+        #expect(!profile(nil, 28_000, times.reversed()).confirms(finish))
+    }
+}
+
+struct PrimoLatestRaceTests {
+    @Test func onlyLinksTheNewestRaceWithMatchingRankAndLap() {
+        let profile = PrimoMemberProfile(nickname: nil, portrait: nil, skill: nil, skillPoints: nil, distance: nil,
+                                         lapCount: nil, sessions: nil, races: nil, lastRank: "2", lastBestLap: 28_123,
+                                         lastLaps: [], historyPageSize: 10)
+        func race(_ id: String, rank: String?, lap: String?) -> PrimoPersonalRace {
+            .init(id: id, name: "Race", date: nil, track: nil, kart: nil, rank: rank, bestLap: lap)
+        }
+        let match = race("1", rank: "2", lap: "28.123")
+        #expect(profile.latestRace(in: [match])?.id == "1")
+        #expect(profile.latestRace(in: []) == nil)
+        #expect(profile.latestRace(in: [race("2", rank: "2", lap: "28.124"), match]) == nil)
+        #expect(profile.latestRace(in: [race("2", rank: "1", lap: "28.123"), match]) == nil)
+        #expect(profile.latestRace(in: [race("2", rank: nil, lap: nil)]) == nil)
+    }
+}

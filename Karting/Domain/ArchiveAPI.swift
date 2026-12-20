@@ -20,7 +20,8 @@ enum ArchiveAPI: String, CaseIterable, Identifiable, Sendable {
 
 enum DataSource: Hashable, Sendable {
     case kartChronoArchive, kartChronoLive, publicArchive, publicLive
-    case apexLive, apexRecords, apexMemberProfile, primoMobile, kartCenterArchive
+    case apexPhoto, apexMemberHistory, apexMemberStandings, apexMemberCard
+    case apexLive, apexRecords, apexBestTimes, apexMemberProfile, primoMobile, kartCenterArchive
     case activityBoxProfile, activityBoxPhoto, activityBoxHistory, activityBoxProtocol, activityBoxRanking
     case activityBoxClub, activityBoxLive, activityBoxSaved, activityBoxCatalogue, onDevice
 
@@ -45,8 +46,13 @@ enum DataSource: Hashable, Sendable {
         case .activityBoxSaved: String(localized: "Табло Activity Box · записи на устройстве")
         case .activityBoxCatalogue: String(localized: "Activity Box API · каталог методов")
         case .apexLive: String(localized: "Табло Apex Timing")
+        case .apexPhoto: String(localized: "Apex Timing · фотография")
+        case .apexBestTimes: String(localized: "Apex Timing · лучшие круги")
         case .apexRecords: String(localized: "Рекорды Apex Timing")
-        case .apexMemberProfile: String(localized: "Apex Timing · профиль и личные заезды")
+        case .apexMemberProfile: String(localized: "Apex Timing · профиль")
+        case .apexMemberHistory: String(localized: "Apex Timing · история заездов")
+        case .apexMemberStandings: String(localized: "Apex Timing · результаты заезда")
+        case .apexMemberCard: String(localized: "Apex Timing · карта участника")
         case .primoMobile: "app.primokarting.ru"
         case .kartCenterArchive: String(localized: "Архив Kart-Center")
         case .onDevice: String(localized: "На этом устройстве")

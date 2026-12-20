@@ -190,3 +190,94 @@ private struct ZoomablePhoto: UIViewRepresentable {
         }
     }
 }
+
+struct PrimoPortraitVisible: PreferenceKey {
+    static let defaultValue = false
+
+    static func reduce(value: inout Bool, nextValue: () -> Bool) {
+        value = value || nextValue()
+    }
+}
+
+struct PrimoMemberPortrait: View {
+    @Environment(PrimoSession.self) private var session
+    let name: String
+    var memberID: String?
+    var finish: PilotRaceMatch.Finish?
+    var isMe = false
+    var isSelected = true
+    var size: CGFloat = 32
+    @State private var portrait: (request: Request, image: UIImage)?
+
+    private struct Request: Equatable {
+        let owner: String
+        let member: String?
+        let finish: PilotRaceMatch.Finish?
+    }
+
+    private var request: Request? {
+        guard isSelected, case .signedIn(let ranking) = session.status else { return nil }
+        let id = isMe ? ranking.memberID : memberID
+        guard id != nil || finish != nil else { return nil }
+        return Request(owner: ranking.memberID, member: id, finish: finish)
+    }
+
+    var body: some View {
+        let key = request
+        Group {
+            if let portrait, portrait.request == key {
+                Image(uiImage: portrait.image).resizable().scaledToFill()
+                    .preference(key: PrimoPortraitVisible.self, value: true)
+                    .frame(width: size, height: size).clipShape(Circle()).accessibilityHidden(true)
+            } else {
+                PilotPlaceholder(name: name, size: size)
+            }
+        }
+        .task(id: key) {
+            guard let key, portrait?.request != key else { return }
+            // Avoid requests for rows scrolled past quickly.
+            guard (try? await Task.sleep(for: .milliseconds(250))) != nil,
+                  let image = try? await session.thumbnail(memberID: key.member, finish: key.finish), !Task.isCancelled else { return }
+            portrait = (key, image)
+        }
+    }
+}
+
+@MainActor
+final class PrimoThumbnails {
+    private let portraits = NSCache<NSString, UIImage>()
+
+    init() { portraits.countLimit = 96 }
+
+    func thumbnail(session: PrimoSession, memberID: String?, finish: PilotRaceMatch.Finish? = nil) async throws -> UIImage? {
+        guard case .signedIn(let ranking) = session.status else { return nil }
+        let id: String
+        if let memberID {
+            id = memberID
+        } else if let finish {
+            var selection = PrimoBestTimesClient.Selection(ranking)
+            selection.search = finish.name
+            let page = try await session.page(selection: selection, start: 1)
+            guard let match = page.uniqueMember(named: finish.name) else { return nil }
+            id = match
+        } else {
+            return nil
+        }
+        let key = id as NSString
+        if finish == nil, let image = portraits.object(forKey: key) { return image }
+        let own = ranking.memberID == id
+        let profile = try await session.memberProfile(linkedMemberID: own ? nil : id)
+        if let finish, !profile.confirms(finish) { return nil }
+        if let image = portraits.object(forKey: key) { return image }
+        var url = profile.portrait
+        if own, url == nil { url = try await session.memberCard().portrait }
+        guard let url else { return nil }
+        let data = try await session.portrait(at: url)
+        guard let image = UIImage(data: data) else { return nil }
+        let thumbnail = await image.byPreparingThumbnail(ofSize: CGSize(width: 128, height: 128)) ?? image
+        try Task.checkCancellation()
+        guard session.thumbnails === self else { return nil }
+        portraits.setObject(thumbnail, forKey: key)
+        return thumbnail
+    }
+}

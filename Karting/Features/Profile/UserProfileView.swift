@@ -223,6 +223,7 @@ final class PrimoSession {
     @ObservationIgnored private let client: PrimoBestTimesClient
     @ObservationIgnored private var account: PrimoBestTimesClient.Account?
     @ObservationIgnored private var credentials: PrimoBestTimesClient.Credentials?
+    @ObservationIgnored private(set) var thumbnails = PrimoThumbnails()
     @ObservationIgnored private var mobileCookies = PrimoCookies()
     @ObservationIgnored private var mobileLogin: Task<PrimoCookies, Error>?
     @ObservationIgnored private var restoration: Task<Void, Never>?
@@ -309,6 +310,10 @@ final class PrimoSession {
 
     func portrait(at url: URL) async throws -> Data {
         try await withAccount { try await client.portrait(at: url, cookies: $0.cookies) }
+    }
+
+    func thumbnail(memberID: String?, finish: PilotRaceMatch.Finish? = nil) async throws -> UIImage? {
+        try await thumbnails.thumbnail(session: self, memberID: memberID, finish: finish)
     }
 
     func mobileProgress() async throws -> [PrimoProgressSeries] {
@@ -449,6 +454,7 @@ final class PrimoSession {
 
     private func cancelPendingConnections() {
         revision += 1
+        thumbnails = PrimoThumbnails()
         mobileCookies = PrimoCookies()
         mobileLogin?.cancel()
         mobileLogin = nil
