@@ -93,7 +93,7 @@ struct ArchivedPilotSearchView: View {
 
     private func destination(for pilot: Pilot) -> AnyView {
         if let onSelectPilot {
-            return AnyView(TimingProfileView(reference: pilot.reference, knownPilot: pilot, onSelectPilot: onSelectPilot))
+            return AnyView(PilotDetailsView(archive: pilot, onSelect: { onSelectPilot(pilot) }))
         }
         return AnyView(PilotCardView(archive: pilot, onMarkedAsMe: onMarkedAsMe))
     }

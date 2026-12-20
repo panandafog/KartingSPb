@@ -1,6 +1,61 @@
 {
   "sourceLanguage" : "ru",
   "strings" : {
+    "Остановить поиск" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop search"
+          }
+        }
+      }
+    },
+    "Ваш общий заезд" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Raced together"
+          }
+        }
+      }
+    },
+    "Победа в вашем заезде" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Won a race you entered"
+          }
+        }
+      }
+    },
+    "Не удалось загрузить часть протоколов." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Some race results could not be loaded."
+          }
+        }
+      }
+    },
+    "Заездов в списке" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Races listed"
+          }
+        }
+      }
+    },
     "Фоновое обновление профилей" : {
       "extractionState" : "manual",
       "localizations" : {

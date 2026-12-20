@@ -182,7 +182,7 @@ struct ActivityBoxPilotSearchSupplement: View {
                 let details = PilotCardDetails(protocols: match, on: track)
                 NavigationLink {
                     if let onSelect {
-                        AnyView(ActivityBoxPilotDetailsView(pilot: details.pilot, initialDetails: details,
+                        AnyView(PilotDetailsView(box: details.pilot, initialDetails: details,
                                                            selectionTitle: selectionTitle, onSelect: { onSelect(details.pilot) }))
                     } else {
                         AnyView(PilotCardView(identity: PilotIdentity(archive: nil, activityBox: details.pilot), details: details))
@@ -351,7 +351,7 @@ struct ActivityBoxDirectoryPilotLink: View {
         let details = PilotCardDetails(directory: pilot, on: track)
         NavigationLink {
             if let onSelectPilot {
-                AnyView(ActivityBoxPilotDetailsView(pilot: reference, initialDetails: details,
+                AnyView(PilotDetailsView(box: reference, initialDetails: details,
                                                     selectionTitle: selectionTitle, onSelect: { onSelectPilot(reference) }))
             } else {
                 AnyView(PilotCardView(identity: PilotIdentity(archive: nil, activityBox: reference), details: details))

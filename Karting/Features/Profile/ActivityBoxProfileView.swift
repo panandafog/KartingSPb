@@ -201,7 +201,7 @@ extension ActivityBoxProfileView {
                 if let archive = library.archivePilot(for: pilot) {
                     NavigationLink(archive.displayName) {
                         AnyView(PilotCardView(identity: PilotIdentity(archive: archive, activityBox: pilot),
-                                               isPersonalProfile: true, initialSource: .standard))
+                                               isPersonalProfile: true))
                     }
                 } else {
                     Button("Связать с публичным профилем") { linking = pilot }

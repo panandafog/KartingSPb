@@ -5,7 +5,6 @@ struct PilotPresentation {
     let name: String
     let track: RaceTrack
     let identity: PilotIdentity
-    let preferredSource: ArchiveAPI?
     let isMe: Bool
 
     @MainActor
@@ -31,7 +30,7 @@ struct PilotPresentation {
         let activityBox = matched ?? linked
         let isMe = matched.map(library.isMe) ?? (archive.map { library.isMe($0.reference) } ?? matchingPersonalResult)
         return Self(name: name, track: track, identity: PilotIdentity(archive: archive, activityBox: activityBox),
-                    preferredSource: matched == nil ? nil : .activityBox, isMe: isMe)
+                    isMe: isMe)
     }
 
     var canOpenProfile: Bool { identity.archive != nil || identity.activityBox != nil }
@@ -370,5 +369,87 @@ extension RacePilotEvidence {
             let box = ActivityBoxFavoritePilot(track: portraits.track, id: id, name: driver.name)
             return PilotLink(archive: archive, activityBox: box)
         }
+    }
+}
+
+@MainActor @Observable
+final class PilotArchiveLoader {
+    private(set) var profile: TimingProfile?
+    private(set) var history = PilotHistory()
+    private(set) var error: String?
+    private(set) var searching = false
+    private(set) var incomplete = false
+
+    func load(_ pilot: Pilot, services: AppServices, library: PilotLibrary, preview: Bool) async {
+        guard profile == nil else { return }
+        error = nil
+        do {
+            let value = try await services.pilots.profile(pilot.reference, period: .fortnight)
+            try Task.checkCancellation()
+            profile = value
+            history = PilotHistory(profile: value)
+            library.updateName(value.name, for: pilot.reference, nickname: pilot.nickname)
+            index(pilot, library: library)
+            if preview { await expand(pilot, services: services, library: library, firstDayOnly: true) }
+        } catch {
+            if !Task.isCancelled { self.error = error.localizedDescription }
+        }
+    }
+
+    func expand(_ pilot: Pilot, services: AppServices, library: PilotLibrary, firstDayOnly: Bool = false) async {
+        guard !searching, history.hasMore else { return }
+        searching = true
+        incomplete = false
+        defer { searching = false }
+        let reference = pilot.reference
+        do {
+            // Resume unfinished protocols before scanning another day.
+            let days = firstDayOnly ? Array(history.pendingDays.prefix(1)) : history.pendingDays
+            var attempted = Set<Int>()
+            var failures = 0
+            for day in [nil] + days.map(Optional.some) {
+                try Task.checkCancellation()
+                if let day {
+                    do {
+                        let heats = try await services.pilots.listedHeats(for: reference, on: day)
+                        try Task.checkCancellation()
+                        history.add(heats, on: day)
+                        failures = 0
+                    } catch {
+                        try Task.checkCancellation()
+                        incomplete = true
+                        failures += 1
+                        if failures >= 3 { break }
+                        continue
+                    }
+                }
+                let pending = history.pendingHeats.values.filter { attempted.insert($0.id).inserted }
+                for offset in stride(from: 0, to: pending.count, by: 3) {
+                    try Task.checkCancellation()
+                    await withTaskGroup(of: (Int, HeatDetails?).self) { group in
+                        for heat in pending.dropFirst(offset).prefix(3) {
+                            group.addTask { (heat.id, try? await services.archive.results(track: reference.track, heat: heat)) }
+                        }
+                        for await (id, details) in group where !Task.isCancelled {
+                            if let details { history.apply(details, heatID: id, driver: reference) }
+                        }
+                    }
+                }
+                try Task.checkCancellation()
+                if !pending.isEmpty { index(pilot, library: library) }
+                if !history.pendingHeats.isEmpty { incomplete = true }
+            }
+        } catch {
+            if !Task.isCancelled { incomplete = true }
+        }
+    }
+
+    private func index(_ pilot: Pilot, library: PilotLibrary) {
+        let rows = history.archive.values.compactMap { row -> PilotResultIndex.Result? in
+            guard let kart = row.kart, kart.kind == .kart, kart.track == pilot.reference.track else { return nil }
+            return PilotResultIndex.Result(name: profile?.name ?? pilot.displayName, date: row.date,
+                                           kart: String(kart.id), lap: row.bestLap, reference: pilot.reference)
+        }
+        library.indexResults(on: pilot.reference.track, archive: rows)
     }
 }

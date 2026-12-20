@@ -89,11 +89,9 @@ struct PresentationTests {
 
         let publicPilot = PilotPresentation.resolve(name: "Андрей", on: .premium, library: library, archive: archived)
         #expect(publicPilot.identity.activityBox?.id == "linked")
-        #expect(publicPilot.preferredSource == nil)
         #expect(publicPilot.isMe)
         let explicit = PilotPresentation.resolve(name: "Андрей", on: .premium, library: library, personID: "different", confirmed: linked)
         #expect(explicit.identity.activityBox?.id == "different")
-        #expect(explicit.preferredSource == .activityBox)
         #expect(!explicit.isMe)
         let unidentified = PilotPresentation.resolve(name: "Андрей", on: .premium, library: library)
         #expect(!unidentified.canOpenProfile)
@@ -2154,5 +2152,55 @@ struct PilotCacheTests {
         library.indexResults(on: .premium, archive: [result])
         #expect(library.activityBoxPilot(for: candidate.archive.reference) == candidate.activityBox)
         #expect(try Data(contentsOf: blocked).isEmpty)
+    }
+}
+
+struct PilotHistoryTests {
+    private func heat(_ id: Int) -> HeatSummary {
+        HeatSummary(id: id, name: "Heat", date: "02.12.2026", time: "18:17", driverCount: 2)
+    }
+
+    private func race() throws -> ActivityBoxRaceSummary {
+        let json = #"{"id":"race","date":"2026-12-02T18:17:12+03:00","bestTimeMs":"29999"}"#
+        return try JSONDecoder().decode(ActivityBoxRaceSummary.self, from: Data(json.utf8))
+    }
+
+    @Test func partialDayExpandsWithoutDuplicatingResults() throws {
+        let race = try race()
+        let date = try #require(race.startedAt)
+        let rows = [33_000, 32_000, 34_000].map {
+            TimingProfileResult(id: $0, heat: heat(1), lapTime: $0, date: date, when: "", counterpart: nil, counterpartName: nil)
+        }
+        let profile = TimingProfile(name: "A", lapCount: nil, heatCount: 2, results: rows, activityDays: [date, date])
+        var history = PilotHistory(profile: profile)
+        #expect(history.pendingDays == [date])
+        let combined = history.entries(victories: [race], appearances: [race])
+        #expect(combined.count == 1)
+        #expect(combined.first?.victory == true)
+        #expect(combined.first?.point?.milliseconds == 32_000)
+        history.add([heat(1), heat(2), heat(2)], on: date)
+        #expect(history.archive.count == 2)
+        #expect(history.pendingDays.isEmpty)
+        #expect(Array(history.pendingHeats.keys) == [2])
+        let ambiguous = history.entries(victories: [race], appearances: [race])
+        #expect(ambiguous.count == 3)
+        #expect(ambiguous.first { $0.race != nil }?.bestLap == nil)
+    }
+
+    @Test func onlyUniqueDriverOnSameTrackAddsPoint() throws {
+        let ref = try #require(TimingProfileReference(track: .premium, kind: .driver, id: 8))
+        var driver = DriverResult(id: 1, position: "2", name: "A", kart: "7", laps: 10, bestLap: "32.100")
+        driver.profile = ref
+        var other = DriverResult(id: 2, position: "1", name: "A", kart: "6", laps: 10, bestLap: "31.100")
+        other.profile = TimingProfileReference(track: .narvskaya, kind: .driver, id: 8)
+        var history = PilotHistory()
+        history.add([heat(1), heat(2), heat(3)], on: Date())
+        history.apply(HeatDetails(drivers: [driver, other]), heatID: 1, driver: ref)
+        history.apply(HeatDetails(drivers: [other]), heatID: 2, driver: ref)
+        history.apply(HeatDetails(drivers: [driver, driver]), heatID: 3, driver: ref)
+        #expect(!history.hasMore)
+        #expect(history.archive[1]?.point?.milliseconds == 32_100)
+        #expect(history.archive[2]?.point == nil)
+        #expect(history.archive[3]?.point == nil)
     }
 }
