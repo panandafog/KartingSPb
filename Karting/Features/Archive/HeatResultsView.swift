@@ -106,12 +106,7 @@ struct HeatResultsView: View {
         archiveKarts = evidence.karts
         racePortraits = evidence.portraits
         let records = evidence.records
-        let results = race.drivers.compactMap { driver -> PilotResultIndex.Result? in
-            guard let reference = driver.profile ?? evidence.pilots[driver.id]?.reference,
-                  driver.activityBoxPersonID == nil, driver.id != race.personalDriverID else { return nil }
-            return PilotResultIndex.Result(name: driver.name, date: lookup.start, kart: bestKart(driver),
-                                           lap: ArchiveTime.milliseconds(driver.bestLap), reference: reference)
-        }
+        let results = evidence.archiveResults(in: race, start: lookup.start)
         library.indexResults(on: lookup.track, archive: results, rankings: records)
         if !records.isEmpty { loadedLookup = lookup }
         await linkRacePilots(lookup, race: race, records: records, searchHistory: !fromDriver)
@@ -125,7 +120,7 @@ struct HeatResultsView: View {
             let identity = pilot(for: result, in: race).identity
             guard let archive = identity.archive, library.activityBoxPilot(for: archive.reference) == nil else { continue }
             if let known = identity.activityBox, library.allowsAutoLink(known) {
-                library.link(archive, with: known)
+                library.rememberConfirmed([PilotLink(archive: archive, activityBox: known)], on: known.track)
                 continue
             }
             guard searchHistory, let finish = PilotRaceMatch.Finish(result) else { continue }

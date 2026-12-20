@@ -25,6 +25,20 @@ struct HTTPResponseError: LocalizedError {
     var errorDescription: String? { String(localized: "Сервер данных временно недоступен.") }
 }
 
+// Shared by the child tasks of one refresh. Interactive requests have no budget.
+actor HTTPRequestBudget {
+    @TaskLocal static var current: HTTPRequestBudget?
+    private(set) var remaining: Int
+
+    init(limit: Int) { remaining = limit }
+
+    func consume() throws {
+        try Task.checkCancellation()
+        guard remaining > 0 else { throw CancellationError() }
+        remaining -= 1
+    }
+}
+
 struct URLSessionHTTPTransport: HTTPTransport {
     private let session: URLSession
 
@@ -51,6 +65,7 @@ struct URLSessionHTTPTransport: HTTPTransport {
 
     func response(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         try Task.checkCancellation()
+        try await HTTPRequestBudget.current?.consume()
         let (data, response) = try await session.data(for: request)
         try Task.checkCancellation()
         guard let response = response as? HTTPURLResponse else { throw HTTPResponseError(status: nil) }

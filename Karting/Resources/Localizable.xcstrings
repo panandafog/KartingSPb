@@ -1,6 +1,28 @@
 {
   "sourceLanguage" : "ru",
   "strings" : {
+    "Фоновое обновление профилей" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Background profile updates"
+          }
+        }
+      }
+    },
+    "Раз в сутки, пока приложение открыто, сверяем рейтинги Activity Box и ваши заезды, чтобы чаще находить профили пилотов." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Once a day while the app is open, we compare Activity Box rankings with your races to find more driver profiles."
+          }
+        }
+      }
+    },
     "Неделя" : {
       "extractionState" : "manual",
       "localizations" : {

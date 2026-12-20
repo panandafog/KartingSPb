@@ -62,8 +62,12 @@ struct PilotArchiveLinkResolver {
         }
         var ids = try await verifiedIDs(in: records, for: pilot, names: names)
         if ids.isEmpty, searchOtherRaces {
-            let other = try await otherRaceRecords(for: pilot, near: lookup.startedAt, raceID: raceID)
+            let profile = try await catalog.profile(pilot.reference, period: .fortnight)
+            let other = try await otherRaceRecords(for: pilot, profile: profile, near: lookup.startedAt, raceID: raceID)
             ids = try await verifiedIDs(in: other, for: pilot, names: names)
+            if ids.isEmpty, published == nil {
+                ids = try await historicalIDs(for: pilot, profile: profile, excluding: lookup.startedAt)
+            }
         }
         guard ids.count == 1, let id = ids.first else { return nil }
         return ActivityBoxFavoritePilot(track: lookup.track, id: id, name: lookup.finish.name)
@@ -88,8 +92,8 @@ struct PilotArchiveLinkResolver {
         return ids
     }
 
-    private func otherRaceRecords(for pilot: Pilot, near start: Date, raceID: String?) async throws -> [ActivityBoxPilotRanking] {
-        let profile = try await catalog.profile(pilot.reference, period: .fortnight)
+    private func otherRaceRecords(for pilot: Pilot, profile: TimingProfile, near start: Date,
+                                  raceID: String?) async throws -> [ActivityBoxPilotRanking] {
         let track = pilot.reference.track
         var seen: Set<Int> = []
         let eligible = profile.results.filter { result in
@@ -212,5 +216,63 @@ extension PilotArchiveLinkResolver {
         let all = groups.values.flatMap { $0 }
         guard Set(all.map(\.pilotID)).count == 1, all.first?.pilotID != nil else { return [:] }
         return groups.compactMapValues(\.first)
+    }
+}
+
+extension PilotArchiveLinkResolver {
+    // The profile table can be empty even when the calendar lists many race days.
+    static func unlistedDays(in profile: TimingProfile, excluding start: Date) -> [Date] {
+        let dates = profile.results.compactMap(\.date)
+        let current = ArchiveTime.day(containing: start)?.lowerBound
+        var seen = Set(dates.compactMap { ArchiveTime.day(containing: $0)?.lowerBound })
+        let days = profile.activityDays.sorted(by: >).compactMap { date -> Date? in
+            guard let day = ArchiveTime.day(containing: date)?.lowerBound, seen.insert(day).inserted else { return nil }
+            return day
+        }
+        // A pilot may have several heats on their only visit.
+        return days.filter { $0 != current } + days.filter { $0 == current }
+    }
+
+    // Only on a single pilot lookup. Avoid scanning the calendar for every driver on a grid.
+    private func historicalIDs(for pilot: Pilot, profile: TimingProfile, excluding start: Date) async throws -> Set<String> {
+        let track = pilot.reference.track
+        var heats: [HeatSummary] = []
+        var seen = Set<Int>()
+        for day in Self.unlistedDays(in: profile, excluding: start).prefix(2) {
+            try Task.checkCancellation()
+            let listed = try await catalog.listedHeats(for: pilot.reference, on: day)
+            for heat in listed where seen.insert(heat.id).inserted {
+                guard let date = ArchiveTime.date("\(heat.date) \(heat.time)", format: "dd.MM.yyyy HH:mm"),
+                      abs(date.timeIntervalSince(start)) >= 120 else { continue }
+                heats.append(heat)
+                break
+            }
+        }
+        var proofs: [HeatDetails] = []
+        var windows: [ClosedRange<Date>] = []
+        for heat in heats {
+            try Task.checkCancellation()
+            let details = try await archive.results(track: track, heat: heat)
+            guard let date = details.startedAt, abs(date.timeIntervalSince(start)) >= 120,
+                  details.drivers.contains(where: { $0.profile == pilot.reference }) else { continue }
+            proofs.append(details)
+            windows += ActivityBoxRankingTime.raceWindows(start: date, end: date.addingTimeInterval(600))
+        }
+        guard !windows.isEmpty else { return [] }
+        let rows = try await accounts.publishedPilotRecords(on: track, during: windows, raceID: nil)
+        return Self.historicalIDs(for: pilot, heats: proofs, records: rows)
+    }
+
+    static func historicalIDs(for pilot: Pilot, heats: [HeatDetails], records: [ActivityBoxPilotRanking]) -> Set<String> {
+        var ids = Set<String>()
+        for heat in heats {
+            let matches = records.filter { heat.confirms($0, for: pilot) }
+            guard !matches.isEmpty else { continue }
+            let candidates = Set(matches.map(\.pilotID))
+            guard candidates.count == 1, let id = matches.first?.pilotID,
+                  matches.allSatisfy({ row in heats.count { $0.confirms(row, for: pilot) } == 1 }) else { return [] }
+            ids.insert(id)
+        }
+        return ids.count == 1 ? ids : []
     }
 }

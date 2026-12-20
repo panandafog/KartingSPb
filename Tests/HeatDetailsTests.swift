@@ -19,6 +19,9 @@ struct PresentationTests {
         #expect(!finish.matchesLaps(result("B", laps, kart: "6")))
         #expect(!finish.matchesLaps(result("B", [32110, 31450, 31100, 32889])))
         #expect(!finish.matchesLaps(result("B", [32110, 31450, 0, 31100, 32888])))
+        var gap = result("B", laps)
+        gap.lapResults[3] = LapResult(id: 3, number: 5, time: laps[3])
+        #expect(!finish.matchesLaps(gap))
         let repeated = result("A", Array(repeating: 31100, count: 6))
         #expect(PilotRaceMatch.Finish(repeated)?.matchesLaps(repeated) == false)
     }
@@ -690,6 +693,13 @@ struct ActivityBoxVenueRoutingTests {
         #expect(protocols.filter { $0.matches("  вТоРоЙ ") }.map(\.id) == ["race"])
         #expect(ActivityBoxProtocolPilotMatch.find("второй", in: protocols).first?.id == "250")
         #expect(try await client.personalProtocols(on: track, limit: 1)?.map(\.id) == ["race"])
+        if track == .revo {
+            #expect(protocols.first?.matches("Без кругов") == true)
+            let race = try #require(history?.first)
+            let results = try await client.race(race, on: track)
+            #expect(results.drivers.map(\.name) == ["Второй пилот", "Без кругов"])
+            #expect(results.drivers.first?.activityBoxPersonID == "250")
+        }
         #expect(protocols.last?.participants == nil)
         #expect(protocols.last?.matches("Старый заезд") == true)
         let endpoint = try await client.liveEndpoint(on: track)
@@ -707,6 +717,53 @@ struct ActivityBoxVenueRoutingTests {
             #expect(extra.lapTimes.isEmpty)
         }
         #expect(try await client.recentRaces(on: .premium) == nil)
+    }
+
+    @Test
+    func indexSharesSettingsAndSurvivesOneFailedWindow() async throws {
+        let routes = ["ranking.settingsV2": "rank-settings", "ranking.recordsV2": "records"]
+            .mapValues { ActivityBoxSession.Route(method: "GET", url: "api/\($0)/{clientKey}") }
+        let session = ActivityBoxSession(host: "mobile-api8.sms-timing.com", venue: "revo", accessToken: "fixture",
+                                         version: "fixture", routes: routes, deviceToken: "device-revo")
+        let storage = ReadOnlySessionStorage(sessions: [.revo: try JSONEncoder().encode(session)])
+        let transport = IndexTransport()
+        let client = ActivityBoxAccountClient(http: transport, keychain: storage)
+        let rows = try #require(try await client.indexRankings(on: .revo, plan: .weeklyLaps))
+        #expect(Set(rows.compactMap(\.personId)) == ["21", "23"])
+        #expect(await transport.calls == ["settings", "0:7", "0:7", "1:7"])
+        _ = try await client.indexRankings(on: .revo, plan: .shortPeriods)
+        #expect(await transport.calls.suffix(4) == ["settings", "1:4", "1:5", "1:5"])
+        _ = try await client.indexRankings(on: .revo, plan: .weeklyPoints)
+        #expect(await transport.calls.suffix(4) == ["settings", "0:7", "1:7", "1:7"])
+        let intervals = await transport.intervals
+        try #require(intervals.count == 9)
+        #expect(intervals[0].lowerBound == intervals[1].upperBound)
+        #expect(intervals[3].lowerBound == intervals[4].upperBound)
+        #expect(intervals[4].lowerBound == intervals[5].upperBound)
+        #expect(intervals[6] == intervals[7])
+        #expect(intervals[7].lowerBound == intervals[8].upperBound)
+    }
+
+    private actor IndexTransport: HTTPTransport {
+        var calls: [String] = []
+        var intervals: [ClosedRange<Date>] = []
+
+        func data(for request: URLRequest, retry: Bool) async throws -> Data {
+            let url = try #require(request.url)
+            if url.path.contains("rank-settings") {
+                calls.append("settings")
+            } else {
+                let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+                let parameters = Dictionary(uniqueKeysWithValues: items.map { ($0.name, $0.value ?? "") })
+                let start = try #require(ActivityBoxDate.parse(parameters["startDate"]))
+                let end = try #require(ActivityBoxDate.parse(parameters["endDate"]))
+                intervals.append(start...end)
+                let days = Int(end.timeIntervalSince(start) / 86_400)
+                calls.append("\(parameters["sorting"] ?? "-"):\(days)")
+                if calls.count == 3 { throw HTTPResponseError(status: 503) }
+            }
+            return try await VenueTransport(venue: "revo", includesRankings: true).data(for: request, retry: retry)
+        }
     }
 
     private struct ReadOnlySessionStorage: ActivityBoxTrackStorage {
@@ -733,6 +790,11 @@ struct ActivityBoxVenueRoutingTests {
                 payload = """
                 [{"id":"race","date":"2026-12-01","winner":"Победитель","winnerPersonId":"15"},
                  {"id":"older","date":"2026-11-01","name":"Старый заезд"}]
+                """
+            case "details" where venue == "revo" && request.url?.query == "sessionId=race":
+                payload = """
+                {"id":"race","participants":[{"id":"entrant-1","alias":"Второй пилот","position":2,"personId":250},
+                                             {"id":"entrant-2","alias":"Без кругов","position":6}]}
                 """
             case "session" where request.url?.query == "sessionId=race":
                 payload = #"[{"id":"entrant-1","alias":"Второй пилот","position":2,"personId":250}]"#
@@ -1520,6 +1582,31 @@ struct ActivityBoxPilotSearchRecordsTests {
 
 struct ActivityBoxPersonalProtocolTests {
     @Test
+    func supplementsByRowIDWithoutMixingNamesakesOrConflictingPositions() throws {
+        let summary = try JSONDecoder().decode(ActivityBoxRaceSummary.self, from: Data(#"{"id":"race"}"#.utf8))
+        let session = Data("""
+        [{"id":"a","alias":"Sam","position":1},{"id":"b","alias":"Ben","position":2}]
+        """.utf8)
+        let history = Data("""
+        {"id":"race","participants":[
+          {"id":"a","alias":"Sam","position":1,"personId":"11"},
+          {"id":"b","alias":"Ben","position":3,"personId":"22"},
+          {"id":"c","alias":"Sam","position":6,"personId":"33"},
+          {"id":"x","alias":"Duplicated"},{"id":"x","alias":"Other"},{"id":"","alias":"Empty"}]}
+        """.utf8)
+        let roster = try ActivityBoxRaceParser.roster(in: session, history: history, raceID: "race")
+        #expect(roster.map(\.name) == ["Sam", "Ben", "Sam"])
+        #expect(roster.map(\.personID) == ["11", nil, "33"])
+        let details = try ActivityBoxRaceParser.details(summary, results: session, laps: Data("[]".utf8), history: history)
+        #expect(details.drivers.map(\.position) == ["1", "2", "6"])
+        #expect(details.drivers.map(\.activityBoxPersonID) == ["11", nil, "33"])
+        #expect(details.drivers.last?.lapResults.isEmpty == true)
+        #expect(details.drivers.last?.bestLap == nil)
+        #expect(try ActivityBoxRaceParser.roster(in: session, history: history, raceID: "other").count == 2)
+        #expect(try ActivityBoxRaceParser.roster(in: session, history: Data(), raceID: "race").count == 2)
+    }
+
+    @Test
     func personalHistoryProtocolCanRecoverResultsAndIdentifyOneMatchingDriver() throws {
         let summary = try JSONDecoder().decode(ActivityBoxRaceSummary.self, from: Data("""
         {"id":"race","finishPosition":6,"bestTimeMs":"32666"}
@@ -1711,21 +1798,23 @@ struct PilotResultIndexTests {
         let suite = UUID().uuidString
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
+        let directory = URL.temporaryDirectory.appending(path: suite)
+        defer { try? FileManager.default.removeItem(at: directory) }
         let row = try ranking("123")
         let ref = try #require(TimingProfileReference(track: .premium, kind: .driver, id: 8))
         let result = try #require(PilotResultIndex.Result(name: "racer", date: row.recordedAt, kart: "7", lap: 32100, reference: ref))
-        let first = PilotLibrary(defaults: defaults)
+        let first = PilotLibrary(defaults: defaults, cacheDirectory: directory)
         first.setActivityBoxSession(true, on: .premium)
         first.indexResults(on: .premium, archive: rankingFirst ? [] : [result], rankings: rankingFirst ? [row] : [])
         #expect(first.activityBoxPilot(for: ref) == nil)
-        let second = PilotLibrary(defaults: defaults)
+        let second = PilotLibrary(defaults: defaults, cacheDirectory: directory)
         second.setActivityBoxSession(true, on: .premium)
         second.indexResults(on: .premium, archive: rankingFirst ? [result] : [], rankings: rankingFirst ? [] : [row])
-        let linked = try #require(PilotLibrary(defaults: defaults).activityBoxPilot(for: ref))
+        let linked = try #require(PilotLibrary(defaults: defaults, cacheDirectory: directory).activityBoxPilot(for: ref))
         #expect(linked.id == "123")
         #expect(second.linkedArchivePilots(on: .premium, matching: "123").map(\.reference) == [ref])
         second.unlink(linked)
-        let third = PilotLibrary(defaults: defaults)
+        let third = PilotLibrary(defaults: defaults, cacheDirectory: directory)
         third.setActivityBoxSession(true, on: .premium)
         let another = try #require(PilotResultIndex.Result(name: "Other", date: row.recordedAt, kart: "9", lap: 32500, reference: ref))
         third.indexResults(on: .premium, archive: [another])
@@ -1835,6 +1924,34 @@ struct PilotCalendarTests {
         #expect(!heat.confirms(row, for: pilot))
     }
 
+    @Test func calendarUsesUnlistedDaysAndLeavesTheCurrentVisitUntilLast() throws {
+        let start = try #require(ActivityBoxDate.parse("2026-12-02T18:17:00+03:00"))
+        let day = try #require(ArchiveTime.day(containing: start)?.lowerBound)
+        let previous = day.addingTimeInterval(-86_400)
+        let listed = day.addingTimeInterval(-172_800)
+        let heat = HeatSummary(id: 1, name: "Heat", date: "", time: "", driverCount: nil)
+        let row = TimingProfileResult(id: 1, heat: heat, lapTime: 32100, date: listed, when: "", counterpart: nil, counterpartName: nil)
+        let profile = TimingProfile(name: "Racer", lapCount: nil, heatCount: 6, results: [row],
+                                    activityDays: [day, previous, listed, previous])
+        #expect(PilotArchiveLinkResolver.unlistedDays(in: profile, excluding: start) == [previous, day])
+    }
+
+    @Test func historicalProofRequiresOneHeatAndUnambiguousID() throws {
+        let row = try record(id: "123")
+        let ref = try #require(TimingProfileReference(track: .premium, kind: .driver, id: 8))
+        let pilot = Pilot(reference: ref, name: "New alias")
+        var driver = DriverResult(id: 1, position: "2", name: "Racer", kart: "7", laps: 10, bestLap: "32.100")
+        driver.profile = ref
+        let heat = HeatDetails(startedAt: row.recordedAt, drivers: [driver])
+        let conflicting = try record(id: "456")
+        let missing = try record(id: "0")
+        #expect(PilotArchiveLinkResolver.historicalIDs(for: pilot, heats: [heat], records: [row, row]) == ["123"])
+        #expect(PilotArchiveLinkResolver.historicalIDs(for: pilot, heats: [heat, heat], records: [row]).isEmpty)
+        #expect(PilotArchiveLinkResolver.historicalIDs(for: pilot, heats: [heat], records: [row, conflicting]).isEmpty)
+        #expect(PilotArchiveLinkResolver.historicalIDs(for: pilot, heats: [heat], records: [missing, row]).isEmpty)
+        #expect(PilotArchiveLinkResolver.historicalIDs(for: pilot, heats: [heat], records: [missing]).isEmpty)
+    }
+
     @Test func rejectsMultipleHeatsAndInconsistentIDs() throws {
         let row = try record(id: "123")
         let start = try #require(row.recordedAt).addingTimeInterval(600)
@@ -1850,5 +1967,192 @@ struct PilotCalendarTests {
         #expect(PilotArchiveLinkResolver.calendarMatches([row, other], results: [result(1)]).isEmpty)
         #expect(PilotArchiveLinkResolver.calendarMatches([row, missing], results: [result(1)]).isEmpty)
         #expect(PilotArchiveLinkResolver.calendarMatches([missing], results: [result(1)]).isEmpty)
+    }
+}
+
+@MainActor
+struct PilotIndexScheduleTests {
+    @Test func rotationPersistsAcrossSkippedDaysAndRetries() async throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let start = Date.now
+        var plans: [PilotIndexPlan] = []
+        for day in [0, 3, 5, 6, 8] {
+            let schedule = PilotIndexSchedule(defaults: defaults)
+            await schedule.run(on: .revo, now: start.addingTimeInterval(Double(day * 86_400))) { _, plan in
+                plans.append(plan)
+                return day == 3 ? nil : []
+            }
+        }
+        #expect(plans == [.weeklyPoints, .shortPeriods, .shortPeriods, .weeklyLaps, .weeklyPoints])
+    }
+
+    @Test func dailyRefreshSurvivesRelaunchAndIsScopedToVenue() async throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let start = Date.now
+        let schedule = PilotIndexSchedule(defaults: defaults)
+        var calls = 0
+        await schedule.run(on: .premium, now: start) { processed, plan in
+            #expect(plan == .weeklyPoints)
+            #expect(processed.isEmpty)
+            calls += 1
+            await schedule.run(on: .premium, now: start) { _, _ in
+                Issue.record("Concurrent refresh")
+                return []
+            }
+            return ["a"]
+        }
+        let restored = PilotIndexSchedule(defaults: defaults)
+        await restored.run(on: .premium, now: start.addingTimeInterval(86_399)) { _, _ in
+            Issue.record("Refreshed too early")
+            return []
+        }
+        await restored.run(on: .narvskaya, now: start) { processed, plan in
+            #expect(plan == .weeklyPoints)
+            #expect(processed.isEmpty)
+            calls += 1
+            return ["b"]
+        }
+        await restored.run(on: .premium, now: start.addingTimeInterval(86_400)) { processed, plan in
+            #expect(plan == .shortPeriods)
+            #expect(processed == ["a"])
+            calls += 1
+            return []
+        }
+        await restored.run(on: .drive) { _, _ in
+            Issue.record("Unsupported track")
+            return []
+        }
+        #expect(calls == 3)
+    }
+
+    @Test func interruptedRefreshRetainsOnlyUnusedRequests() async throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let start = Date.now
+        let schedule = PilotIndexSchedule(defaults: defaults)
+        await schedule.run(on: .premium, now: start) { _, _ in
+            try? await HTTPRequestBudget.current?.consume()
+            return nil
+        }
+        #expect(HTTPRequestBudget.current == nil)
+        await schedule.run(on: .premium, now: start.addingTimeInterval(60)) { _, _ in
+            Issue.record("Retried too early")
+            return []
+        }
+        var allowed = 0
+        await PilotIndexSchedule(defaults: defaults).run(on: .premium, now: start.addingTimeInterval(900)) { _, _ in
+            allowed = await withTaskGroup(of: Int.self) { group in
+                for _ in 0..<45 {
+                    group.addTask {
+                        guard let budget = HTTPRequestBudget.current else { return 0 }
+                        do { try await budget.consume(); return 1 } catch { return 0 }
+                    }
+                }
+                var total = 0
+                for await count in group { total += count }
+                return total
+            }
+            return nil
+        }
+        #expect(allowed == 35)
+        await schedule.run(on: .premium, now: start.addingTimeInterval(3600)) { _, _ in
+            Issue.record("Budget exhausted")
+            return []
+        }
+    }
+
+    @Test func selectsTwoNewestUnseenDistinctRaces() throws {
+        let races = try JSONDecoder().decode([ActivityBoxRaceSummary].self, from: Data("""
+        [
+          {"id":"a","date":"2026-12-01T10:00:00+03:00"},
+          {"id":"b","date":"2026-12-02T10:00:00+03:00"},
+          {"id":"c","date":"2026-12-03T10:00:00+03:00"},
+          {"id":"d","date":"2026-12-04T10:00:00+03:00"},
+          {"id":"d","date":"2026-12-04T10:00:00+03:00"},
+          {"id":"e"}
+        ]
+        """.utf8))
+        #expect(AppServices.indexRaces(races, excluding: ["c"]).map(\.id) == ["d", "b"])
+    }
+}
+
+@MainActor
+struct PilotCacheTests {
+    private func pair(_ id: Int, name: String = "Racer") throws -> PilotLink {
+        let ref = try #require(TimingProfileReference(track: .premium, kind: .driver, id: id))
+        return PilotLink(archive: Pilot(reference: ref, name: name),
+                         activityBox: ActivityBoxFavoritePilot(track: .premium, id: String(id), name: name))
+    }
+
+    @Test func boundsBothFilesAndKeepsRecentEntries() throws {
+        let dir = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let cache = PilotIndexCache(directory: dir)
+        let longName = String(repeating: "Я", count: 200)
+        var links = try (1...700).map { try pair($0, name: longName) }
+        let rows = links.map { pair in
+            PilotResultIndex.Result(name: longName, date: Date(timeIntervalSince1970: Double(pair.archive.id.id)),
+                                    kart: "5", lap: 31234, reference: pair.archive.reference)!
+        }
+        var index = PilotResultIndex()
+        _ = index.add(rows + rows.map { row in
+            PilotResultIndex.Result(name: longName, date: row.date, kart: "6", lap: 31235, reference: row.reference)!
+        }, records: [], on: .premium)
+        let saved = cache.saveIndex(&index, on: .premium)
+        #expect(saved)
+        let restored = try #require(cache.loadIndex(on: .premium))
+        #expect(try JSONEncoder().encode(restored).count <= PilotIndexCache.resultLimit)
+        cache.saveLinks(&links, on: .premium)
+        let cached = cache.loadLinks(on: .premium)
+        #expect(try JSONEncoder().encode(cached).count <= PilotIndexCache.linkLimit)
+        #expect(cached.count < 512)
+        #expect(cached.last?.activityBox.id == "700")
+    }
+
+    @Test func clearingCacheKeepsManualAndFavoriteLinks() throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let dir = URL.temporaryDirectory.appending(path: suite)
+        let library = PilotLibrary(defaults: defaults, cacheDirectory: dir)
+        library.setActivityBoxSession(true, on: .premium)
+        let manual = try pair(1)
+        let favorite = try pair(2)
+        let automatic = try pair(3)
+        library.link(manual.archive, with: manual.activityBox)
+        library.rememberConfirmed([favorite, automatic], on: .premium)
+        library.toggleFavorite(favorite.archive)
+        try FileManager.default.removeItem(at: dir)
+        let restored = PilotLibrary(defaults: defaults, cacheDirectory: dir)
+        #expect(restored.activityBoxPilot(for: manual.archive.reference) == manual.activityBox)
+        #expect(restored.activityBoxPilot(for: favorite.archive.reference) == favorite.activityBox)
+        #expect(restored.isFavorite(favorite.activityBox))
+        #expect(restored.activityBoxPilot(for: automatic.archive.reference) == nil)
+    }
+
+    @Test func failedWriteStillAllowsInMemoryMatching() throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let blocked = URL.temporaryDirectory.appending(path: suite)
+        try Data().write(to: blocked)
+        defer { try? FileManager.default.removeItem(at: blocked) }
+        let library = PilotLibrary(defaults: defaults, cacheDirectory: blocked)
+        library.setActivityBoxSession(true, on: .premium)
+        let candidate = try pair(7)
+        let row = try JSONDecoder().decode(ActivityBoxPilotRanking.self, from: Data("""
+        {"position":1,"participant":"Racer","personId":"7","kart":"7","date":"2026-12-02T18:17:00+03:00","score":"32.100"}
+        """.utf8))
+        let result = try #require(PilotResultIndex.Result(name: "Racer", date: row.recordedAt, kart: "7", lap: 32100,
+                                                          reference: candidate.archive.reference))
+        library.indexResults(on: .premium, rankings: [row])
+        library.indexResults(on: .premium, archive: [result])
+        #expect(library.activityBoxPilot(for: candidate.archive.reference) == candidate.activityBox)
+        #expect(try Data(contentsOf: blocked).isEmpty)
     }
 }

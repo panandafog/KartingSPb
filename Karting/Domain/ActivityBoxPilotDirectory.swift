@@ -186,6 +186,18 @@ struct ActivityBoxProtocolPilotMatch: Identifiable {
     }
 }
 
+enum PilotIndexPlan: String, Codable, Sendable {
+    case weeklyPoints, shortPeriods, weeklyLaps
+
+    var next: Self {
+        switch self {
+        case .weeklyPoints: .shortPeriods
+        case .shortPeriods: .weeklyLaps
+        case .weeklyLaps: .weeklyPoints
+        }
+    }
+}
+
 /// Only race facts are retained. The two sources may be seen in either order.
 struct PilotResultIndex: Codable {
     struct Result: Codable, Hashable {
@@ -242,6 +254,11 @@ struct PilotResultIndex: Codable {
         guard latest != saved else { return false }
         saved = latest
         return true
+    }
+
+    mutating func discardOldestQuarter() {
+        if !archive.isEmpty { archive.removeLast(max(1, archive.count / 4)) }
+        if !rankings.isEmpty { rankings.removeLast(max(1, rankings.count / 4)) }
     }
 
     func candidates(on track: RaceTrack) -> [PilotLink] {

@@ -144,7 +144,7 @@ struct PilotCardDetails {
         guard victories.count >= 2, library.archivePilot(for: pilot) == nil, library.allowsAutoLink(pilot) else { return }
         let resolver = PilotArchiveLinkResolver(archive: services.archive, accounts: services.activityBoxAccounts, catalog: services.pilots)
         if let archive = await resolver.resolve(pilot, victories: victories), !Task.isCancelled, library.allowsAutoLink(pilot) {
-            library.link(archive, with: pilot)
+            library.rememberConfirmed([PilotLink(archive: archive, activityBox: pilot)], on: pilot.track)
         }
     }
 }
@@ -212,6 +212,16 @@ struct RacePilotEvidence {
     let archiveFailed: Bool
     let rankingFailed: Bool
     let lapMatches: Int
+
+    func archiveResults(in race: RaceResultPresentation, start: Date) -> [PilotResultIndex.Result] {
+        race.drivers.compactMap { driver in
+            guard let reference = driver.profile ?? pilots[driver.id]?.reference,
+                  driver.activityBoxPersonID == nil, driver.id != race.personalDriverID else { return nil }
+            let kart = ActivityBoxKartRecord.kartNumber(driver.kartForBestLap) ?? karts[driver.id]
+            return PilotResultIndex.Result(name: driver.name, date: start, kart: kart,
+                                           lap: ArchiveTime.milliseconds(driver.bestLap), reference: reference)
+        }
+    }
 
     static func load(_ race: RaceResultPresentation, start: Date, raceID: String?, services: AppServices) async -> Self {
         let track = race.summary.track

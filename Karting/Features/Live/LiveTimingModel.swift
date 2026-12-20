@@ -178,7 +178,7 @@ final class LiveTimingModel {
         let day = ArchiveTime.day(containing: start).map { [$0] } ?? []
         guard let records = try? await accounts.publishedPilotRecords(on: scope.track, during: windows + day, raceID: nil),
               scope == self.scope, !Task.isCancelled else { return header + " · ranking unavailable" }
-        return header + "\n" + race.memberComparison(track: scope.track, records: records, windows: windows)
+        return header + "\n" + race.memberComparison(track: scope.track, startedAt: start, records: records, windows: windows)
     }
 
     private func resetRace() {

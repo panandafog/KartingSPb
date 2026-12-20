@@ -135,10 +135,16 @@ enum PilotRaceMatch {
         }
 
         private static func lapSequence(_ result: DriverResult) -> [Int] {
-            result.lapResults.map { lap in
-                guard lap.countsForRace, let time = lap.time, time > 0 else { return 0 }
-                return time
+            var sequence: [Int] = []
+            var previous: Int?
+            for lap in result.lapResults {
+                if let previous, let number = lap.number, number <= previous || previous + 1 != number {
+                    sequence.append(0)
+                }
+                previous = lap.number
+                sequence.append(lap.countsForRace ? max(0, lap.time ?? 0) : 0)
             }
+            return sequence
         }
 
         // Match consecutive timed laps even when the feeds disagree about the out lap.
