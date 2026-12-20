@@ -1,10 +1,10 @@
-# Roadmap
+# Archived roadmap
 
-These are areas to investigate. The approach and scope are open.
+Use [GitHub Issues](https://github.com/panandafog/KartingSPb/issues) to track bugs, feature requests, and research. The notes below are retained for context.
 
 ## Driver profiles and search
 
-Find out why some drivers are missing from search results or fail to open from race results and live timing. Check which sources expose stable driver IDs, where profiles or photos are missing, and how the app handles incomplete or slow responses. Explore ways to improve coverage and reliability while keeping drivers with the same name or nickname distinct.
+See [#12](https://github.com/panandafog/KartingSPb/issues/12) for missing Activity Box profiles in race results.
 
 ## More tracks and venues
 

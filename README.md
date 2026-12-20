@@ -14,6 +14,8 @@ Supported tracks include Drive, Narvskaya, Premium, Pulkovo, and Revo. Data cove
 
 ## Development
 
+Use [GitHub Issues](https://github.com/panandafog/KartingSPb/issues) to report bugs, suggest features, and follow planned work.
+
 The app uses Swift 6, SwiftUI, and Swift Charts and requires iOS 17 or later. Open `Karting.xcodeproj` in Xcode and run the `Karting` scheme on an iOS simulator. Select your own development team in Xcode to build for a physical device.
 
 ```sh
