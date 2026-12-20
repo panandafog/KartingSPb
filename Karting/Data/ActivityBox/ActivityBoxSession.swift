@@ -161,3 +161,29 @@ extension ActivityBoxSession {
         }
     }
 }
+
+// Short-lived, in-memory results for repeated lookups of the same completed session.
+struct HistoricalRankingCache {
+    struct Key: Hashable {
+        let track: RaceTrack
+        let authorization: UUID
+        let query: [URLQueryItem]
+        let dates: ClosedRange<Date>
+    }
+
+    private var entries: [Key: (expires: Date, rows: [ActivityBoxPilotRanking])] = [:]
+
+    func records(for key: Key, now: Date = .now) -> [ActivityBoxPilotRanking]? {
+        guard let entry = entries[key], entry.expires > now else { return nil }
+        return entry.rows
+    }
+
+    mutating func save(_ rows: [ActivityBoxPilotRanking], for key: Key, now: Date = .now) {
+        guard key.dates.upperBound < now.addingTimeInterval(-3600), (1...64).contains(rows.count) else { return }
+        entries = entries.filter { $0.value.expires > now }
+        if entries.count >= 48, let oldest = entries.min(by: { $0.value.expires < $1.value.expires }) {
+            entries[oldest.key] = nil
+        }
+        entries[key] = (now.addingTimeInterval(300), rows)
+    }
+}

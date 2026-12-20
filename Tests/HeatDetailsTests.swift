@@ -665,7 +665,11 @@ struct HeatDetailsTests {
         <a href="/tracks/premium/heats/10"><strong>Тренировка</strong></a>
         <a href="/tracks/narvskaya/drivers/21">Пилот</a>
         """
-        #expect(TimingArchive.listedHeatIDs(containing: pilot, in: archive, url: TimingArchive.archiveURL(for: .premium)) == [11])
+        let rosters = TimingArchive.listedDrivers(on: .premium, in: archive, url: TimingArchive.archiveURL(for: .premium))
+        #expect(rosters[11] == [pilot])
+        #expect(rosters[12]?.map(\.id) == [121])
+        #expect(rosters[10]?.isEmpty == true)
+        #expect(rosters.filter { $0.value.contains(pilot) }.count == 1)
     }
 }
 
@@ -1903,6 +1907,55 @@ struct PilotCalendarTests {
         """.utf8))
     }
 
+    private actor LimitedArchive: HTTPTransport {
+        var count = 0
+
+        func data(for request: URLRequest, retry: Bool) async throws -> Data {
+            count += 1
+            if count == 1 { return Data("profile".utf8) }
+            throw HTTPResponseError(status: 429)
+        }
+    }
+
+    @Test func calendarAndProfileShareRateLimitAndCachedPages() async throws {
+        let upstream = LimitedArchive()
+        let transport = PublicArchiveTransport(upstream: upstream)
+        let profile = TimingArchive.baseURL.appending(path: "premium/drivers/1")
+        let page = TimingArchive.historyURL(for: .premium, before: 123)
+        let initial = try await transport.html(at: profile)
+        #expect(initial == "profile")
+        for _ in 0..<2 {
+            do {
+                _ = try await transport.html(at: page)
+                Issue.record("Expected rate limiting")
+            } catch let error as HTTPResponseError {
+                #expect(error.status == 429)
+            }
+        }
+        let cached = try await transport.html(at: profile)
+        #expect(cached == initial)
+        #expect(await upstream.count == 2)
+    }
+
+    @Test func historicalRankingsExpireAndStayWithinOneAccountAndTrack() throws {
+        let start = try #require(ActivityBoxDate.parse("2026-12-02T18:17:00+03:00"))
+        let now = start.addingTimeInterval(7200)
+        let account = UUID()
+        func key(_ track: RaceTrack, _ owner: UUID) -> HistoricalRankingCache.Key {
+            .init(track: track, authorization: owner, query: [], dates: start...start.addingTimeInterval(900))
+        }
+        let rows = [try record(id: "123")]
+        var cache = HistoricalRankingCache()
+        let request = key(.premium, account)
+        cache.save(rows, for: request, now: start)
+        #expect(cache.records(for: request, now: start) == nil)
+        cache.save(rows, for: request, now: now)
+        #expect(cache.records(for: request, now: now) == rows)
+        #expect(cache.records(for: key(.premium, UUID()), now: now) == nil)
+        #expect(cache.records(for: key(.revo, account), now: now) == nil)
+        #expect(cache.records(for: request, now: now.addingTimeInterval(300)) == nil)
+    }
+
     @Test func scheduledResultMustAlsoMatchThePublishedProtocol() throws {
         let row = try record(id: "123")
         let start = try #require(row.recordedAt).addingTimeInterval(1200)
@@ -1932,6 +1985,24 @@ struct PilotCalendarTests {
         let profile = TimingProfile(name: "Racer", lapCount: nil, heatCount: 6, results: [row],
                                     activityDays: [day, previous, listed, previous])
         #expect(PilotArchiveLinkResolver.unlistedDays(in: profile, excluding: start) == [previous, day])
+    }
+
+    @Test func gridSearchSharesDaysAndSkipsUnneededOlderDates() throws {
+        let start = try #require(ActivityBoxDate.parse("2026-12-02T18:17:00+03:00"))
+        let today = try #require(ArchiveTime.day(containing: start)?.lowerBound)
+        let first = try #require(TimingProfileReference(track: .premium, kind: .driver, id: 8))
+        let second = try #require(TimingProfileReference(track: .premium, kind: .driver, id: 9))
+        let third = try #require(TimingProfileReference(track: .premium, kind: .driver, id: 10))
+        func day(_ offset: Int) -> Date { today.addingTimeInterval(-86_400 * Double(offset)) }
+        func profile(_ days: [Int]) -> TimingProfile {
+            TimingProfile(name: "Same", lapCount: nil, heatCount: nil, results: [], activityDays: days.map(day))
+        }
+        let plan = PilotArchiveLinkResolver.visitPlan([
+            first: profile([0, 1, 2, 3]), second: profile([2, 2]), third: profile([4, 5])
+        ], excluding: start)
+        #expect(plan.map { $0.0 } == [day(2), day(1), day(4)])
+        #expect(plan.first?.1 == [first, second])
+        #expect(plan.last?.1 == [third])
     }
 
     @Test func historicalProofRequiresOneHeatAndUnambiguousID() throws {

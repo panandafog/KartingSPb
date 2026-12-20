@@ -21,6 +21,7 @@ extension HTTPTransport {
 
 struct HTTPResponseError: LocalizedError {
     let status: Int?
+    var retryDelay: TimeInterval?
 
     var errorDescription: String? { String(localized: "Сервер данных временно недоступен.") }
 }
@@ -74,7 +75,10 @@ struct URLSessionHTTPTransport: HTTPTransport {
 
     private func perform(_ request: URLRequest) async throws -> Data {
         let (data, response) = try await self.response(for: request)
-        guard (200..<300).contains(response.statusCode) else { throw HTTPResponseError(status: response.statusCode) }
+        guard (200..<300).contains(response.statusCode) else {
+            let delay = response.value(forHTTPHeaderField: "Retry-After").flatMap(TimeInterval.init)
+            throw HTTPResponseError(status: response.statusCode, retryDelay: delay)
+        }
         return data
     }
 
@@ -90,6 +94,44 @@ struct URLSessionHTTPTransport: HTTPTransport {
         func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                         newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
             completionHandler(nil)
+        }
+    }
+}
+
+// Share public profile and calendar pages between the race screen and individual driver lookups.
+actor PublicArchiveTransport: HTTPTransport {
+    private let upstream: any HTTPTransport
+    private let pages = NSCache<NSURL, Page>()
+    private var resumeAt = Date.distantPast
+
+    private final class Page {
+        let data: Data
+        let expires = Date.now.addingTimeInterval(120)
+        init(_ data: Data) { self.data = data }
+    }
+
+    init(upstream: any HTTPTransport) {
+        self.upstream = upstream
+        pages.countLimit = 32
+        pages.totalCostLimit = 4 * 1024 * 1024
+    }
+
+    func data(for request: URLRequest, retry: Bool) async throws -> Data {
+        guard let url = request.url, url.host == TimingArchive.baseURL.host, request.httpMethod == "GET" else {
+            return try await upstream.data(for: request, retry: retry)
+        }
+        try Task.checkCancellation()
+        let key = url as NSURL
+        let reusable = url.path.contains("/drivers/") || (url.lastPathComponent == "heats" && url.query != nil)
+        if reusable, let page = pages.object(forKey: key), page.expires > .now { return page.data }
+        guard resumeAt <= .now else { throw HTTPResponseError(status: 429) }
+        do {
+            let data = try await upstream.data(for: request, retry: retry)
+            if reusable, !data.isEmpty { pages.setObject(Page(data), forKey: key, cost: data.count) }
+            return data
+        } catch let error as HTTPResponseError where error.status == 429 {
+            resumeAt = max(resumeAt, Date.now.addingTimeInterval(max(error.retryDelay ?? 60, 60)))
+            throw error
         }
     }
 }

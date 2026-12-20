@@ -14,6 +14,7 @@ struct AppServices: Sendable {
 
     static let live: Self = {
         let http = URLSessionHTTPTransport()
+        let publicArchive = PublicArchiveTransport(upstream: http)
         let webSocket = URLSessionWebSocketTransport()
         let liveTiming = LiveTimingClient(http: http, webSocket: webSocket)
         let activityBoxHTTP = URLSessionHTTPTransport.privateRequests()
@@ -21,9 +22,9 @@ struct AppServices: Sendable {
         let kartLaps = ActivityBoxKartLapStore()
         let raceArchive = ActivityBoxLiveArchiveStore()
         return Self(
-            archive: RaceArchiveRepository(http: http),
+            archive: RaceArchiveRepository(http: publicArchive),
             primoResults: { try await PrimoRecords(http: http).results() },
-            pilots: TimingProfiles(http: http),
+            pilots: TimingProfiles(http: publicArchive),
             liveTiming: liveTiming,
             primoLiveDetails: PrimoLiveDetailsClient(http: http),
             activityBoxLiveTiming: ActivityBoxLiveTimingSource(

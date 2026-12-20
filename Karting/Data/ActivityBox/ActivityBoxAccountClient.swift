@@ -9,6 +9,7 @@ actor ActivityBoxAccountClient: ActivityBoxAccounts {
     private let keychain: any ActivityBoxTrackStorage
     private let profileCache: any ActivityBoxTrackStorage
     private let signInCodeStore: any ActivityBoxTrackStorage
+    private var historicalRankings = HistoricalRankingCache()
     private var pending: [RaceTrack: PendingLogin] = [:]
     private var signingIn: Set<RaceTrack> = []
     private var renewals: [RaceTrack: Renewal] = [:]
@@ -328,6 +329,7 @@ extension ActivityBoxAccountClient {
 
     private func clearAuthorization(on track: RaceTrack) throws {
         try keychain.remove(for: track)
+        historicalRankings = HistoricalRankingCache()
         try? profileCache.remove(for: track)
         portraits.removeAllObjects()
     }
@@ -370,7 +372,8 @@ extension ActivityBoxAccountClient {
         var matches: Set<ActivityBoxPilotRanking> = []
         for (query, dates) in queries.flatMap({ query in windows.map { (query, $0) } }) {
             guard !Task.isCancelled, try savedSession(on: track)?.matchesAuthorization(session) == true else { throw CancellationError() }
-            if let records = await bothOrders(on: track, query: query, dates: dates) { matches.formUnion(records) }
+            let key = session.authorizationID.map { HistoricalRankingCache.Key(track: track, authorization: $0, query: query, dates: dates) }
+            if let records = await bothOrders(on: track, query: query, dates: dates, cacheKey: key) { matches.formUnion(records) }
         }
         guard try savedSession(on: track)?.matchesAuthorization(session) == true else { throw CancellationError() }
         return Array(matches)
@@ -835,12 +838,19 @@ extension ActivityBoxAccountClient {
         return ActivityBoxPilotDirectory(rankings: rankings, otherRecords: additional, races: races)
     }
 
-    private func bothOrders(on track: RaceTrack, query: [URLQueryItem], dates: ClosedRange<Date>) async -> [ActivityBoxPilotRanking]? {
+    private func bothOrders(on track: RaceTrack, query: [URLQueryItem], dates: ClosedRange<Date>,
+                            cacheKey: HistoricalRankingCache.Key? = nil) async -> [ActivityBoxPilotRanking]? {
+        if let cacheKey, let rows = historicalRankings.records(for: cacheKey) { return rows }
         async let laps = try? rankingRecords(on: track, query: query, dates: dates, retry: false)
         async let points = try? rankingRecords(on: track, query: query, dates: dates, sorting: .points, retry: false)
         let (first, second) = await (laps, points)
         guard first != nil || second != nil else { return nil }
-        return (first ?? []) + (second ?? [])
+        let rows = (first ?? []) + (second ?? [])
+        if let cacheKey, first != nil, second != nil, !Task.isCancelled,
+           (try? savedSession(on: track)?.authorizationID) == cacheKey.authorization {
+            historicalRankings.save(rows, for: cacheKey)
+        }
+        return rows
     }
 
     private struct DirectoryRequest: Sendable {

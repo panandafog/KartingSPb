@@ -202,8 +202,14 @@ protocol PilotCatalog: Sendable {
     func pilotRankings(for scope: TimingRankingScope) async throws -> [PilotRanking]
     func kartRankings(for scope: TimingRankingScope) async throws -> [KartRanking]
     func profile(_ reference: TimingProfileReference, period: TimingPeriod) async throws -> TimingProfile
-    func listedHeats(for reference: TimingProfileReference, on day: Date) async throws -> [HeatSummary]
+    func listedHeats(for drivers: Set<TimingProfileReference>, on day: Date) async throws -> [TimingProfileReference: [HeatSummary]]
     func profileURL(_ reference: TimingProfileReference, period: TimingPeriod) -> URL
+}
+
+extension PilotCatalog {
+    func listedHeats(for reference: TimingProfileReference, on day: Date) async throws -> [HeatSummary] {
+        try await listedHeats(for: [reference], on: day)[reference] ?? []
+    }
 }
 
 struct PublicRecordGroup: Identifiable, Sendable {

@@ -256,6 +256,7 @@ extension PilotArchiveLinkResolver {
             guard let date = details.startedAt, abs(date.timeIntervalSince(start)) >= 120,
                   details.drivers.contains(where: { $0.profile == pilot.reference }) else { continue }
             proofs.append(details)
+            windows += Self.visitWindows(date)
             windows += ActivityBoxRankingTime.raceWindows(start: date, end: date.addingTimeInterval(600))
         }
         guard !windows.isEmpty else { return [] }
@@ -274,5 +275,84 @@ extension PilotArchiveLinkResolver {
             ids.insert(id)
         }
         return ids.count == 1 ? ids : []
+    }
+}
+
+extension PilotArchiveLinkResolver {
+    // Check one unlisted visit per driver. Reuse those dates for other drivers on the grid.
+    static func visitPlan(_ profiles: [TimingProfileReference: TimingProfile], excluding start: Date) -> [(Date, Set<TimingProfileReference>)] {
+        let current = ArchiveTime.day(containing: start)?.lowerBound
+        var days: [Date: Set<TimingProfileReference>] = [:]
+        var priority = Set<Date>()
+        for (reference, profile) in profiles {
+            let visits = unlistedDays(in: profile, excluding: start).filter { $0 != current }.prefix(2)
+            if let first = visits.first { priority.insert(first) }
+            for day in visits { days[day, default: []].insert(reference) }
+        }
+        return days.filter { priority.contains($0.key) }.sorted {
+            return ($0.value.count, $0.key) > ($1.value.count, $1.key)
+        }.map { ($0.key, $0.value) }
+    }
+
+    func calendarLinks(for pilots: [Pilot], on track: RaceTrack, excluding start: Date) async -> [PilotLink] {
+        let budget = HTTPRequestBudget.current ?? HTTPRequestBudget(limit: 48)
+        return await HTTPRequestBudget.$current.withValue(budget) {
+            await searchCalendar(for: pilots, on: track, excluding: start)
+        }
+    }
+
+    private func searchCalendar(for pilots: [Pilot], on track: RaceTrack, excluding start: Date) async -> [PilotLink] {
+        var targets: [TimingProfileReference: Pilot] = [:]
+        for pilot in pilots where pilot.reference.track == track && pilot.reference.kind == .driver {
+            targets[pilot.reference] = pilot
+        }
+        guard !targets.isEmpty, !Task.isCancelled else { return [] }
+        var profiles: [TimingProfileReference: TimingProfile] = [:]
+        let references = targets.keys.sorted { $0.id < $1.id }.prefix(12)
+        for offset in stride(from: 0, to: references.count, by: 3) {
+            guard !Task.isCancelled else { return [] }
+            await withTaskGroup(of: (TimingProfileReference, TimingProfile?).self) { group in
+                for ref in references.dropFirst(offset).prefix(3) {
+                    group.addTask { (ref, try? await catalog.profile(ref, period: .fortnight)) }
+                }
+                for await (ref, profile) in group { profiles[ref] = profile }
+            }
+        }
+        var proofs: [HeatDetails] = []
+        var records = Set<ActivityBoxPilotRanking>()
+        var seen = Set<Int>()
+        var budget = 8
+        for (day, refs) in Self.visitPlan(profiles, excluding: start).prefix(8) {
+            guard !Task.isCancelled, budget > 0 else { break }
+            guard let listed = try? await catalog.listedHeats(for: refs, on: day) else { continue }
+            let names = Set(refs.flatMap { [targets[$0]?.name, targets[$0]?.nickname, profiles[$0]?.name] }
+                .compactMap { $0 }.map(Self.normalizedName))
+            let heats = listed.values.compactMap(\.first).sorted { $0.id > $1.id }
+            for heat in heats where seen.insert(heat.id).inserted {
+                guard !Task.isCancelled, budget > 0 else { break }
+                budget -= 1
+                guard let time = ArchiveTime.date("\(heat.date) \(heat.time)", format: "dd.MM.yyyy HH:mm"),
+                      let rows = try? await accounts.publishedPilotRecords(on: track, during: Self.visitWindows(time), raceID: nil)
+                else { continue }
+                let candidates = rows.filter { names.contains(Self.normalizedName($0.displayName)) }
+                records.formUnion(candidates)
+                guard candidates.contains(where: { $0.pilotID != nil }), !Task.isCancelled,
+                      let details = try? await archive.results(track: track, heat: heat) else { continue }
+                proofs.append(details)
+            }
+        }
+        guard !Task.isCancelled else { return [] }
+        return targets.values.compactMap { pilot in
+            guard let id = Self.historicalIDs(for: pilot, heats: proofs, records: Array(records)).first else { return nil }
+            let box = ActivityBoxFavoritePilot(track: track, id: id, name: pilot.nickname ?? pilot.displayName)
+            return PilotLink(archive: pilot, activityBox: box)
+        }
+    }
+
+    private static func visitWindows(_ start: Date) -> [ClosedRange<Date>] {
+        [-3600.0, -1800, 0].map { offset in
+            let from = start.addingTimeInterval(offset)
+            return from...from.addingTimeInterval(1800)
+        }
     }
 }

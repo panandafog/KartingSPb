@@ -146,6 +146,12 @@ struct HeatResultsView: View {
                                                          excluding: lookup.raceID, services: services)
         guard !Task.isCancelled, lookup == portraitLookup else { return }
         library.rememberConfirmed(links, on: lookup.track)
+        guard case .archive = destination else { return }
+        let remaining = targets.filter { library.activityBoxPilot(for: $0.reference) == nil }
+        let resolver = PilotArchiveLinkResolver(archive: services.archive, accounts: services.activityBoxAccounts, catalog: services.pilots)
+        let calendar = await resolver.calendarLinks(for: remaining, on: lookup.track, excluding: lookup.start)
+        guard !Task.isCancelled, lookup == portraitLookup else { return }
+        library.rememberConfirmed(calendar, on: lookup.track)
     }
 
     private func resultsList(_ details: RaceResultPresentation) -> some View {
