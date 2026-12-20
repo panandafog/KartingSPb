@@ -170,7 +170,6 @@ private struct MyRacesView: View {
                     ForEach(selected) { race in RaceLink(item: .personal(race, on: track)) }
                 }
             } else if let pageSize {
-                DataSourceNotice(.apexMemberProfile)
                 PrimoPersonalRaceHistory(pageSize: pageSize)
             } else if !loaded {
                 LoadingIndicator("Загрузка ваших заездов…")

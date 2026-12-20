@@ -31,6 +31,7 @@ struct PrimoPersonalResults: View {
             if linkedMemberID == nil, card == nil { await loadCard() }
         }
         .task(id: portraitURL) { await loadPortrait() }
+        DataSourceNotice(sources: card == nil ? [.apexMemberProfile] : [.apexMemberProfile, .apexMemberCard])
         if cardFailed {
             Button("Повторить загрузку карты") { cardAttempt += 1 }
         }
@@ -51,26 +52,10 @@ struct PrimoPersonalResults: View {
             }
         }
         if let profile {
-            if profile.lastBestLap != nil || profile.lastRank != nil || !profile.lastLaps.isEmpty {
-                Section("Последний заезд") {
-                    value("Место", profile.lastRank)
-                    value("Лучший круг", profile.lastBestLap.map(ArchiveTime.formatted))
-                    if !profile.lastLaps.isEmpty {
-                        LapPaceChart(laps: profile.lastLaps.map {
-                            LapResult(id: $0.number, number: $0.number, time: $0.milliseconds)
-                        })
-                        .frame(height: 180)
-                        DisclosureGroup("Круги последнего заезда") {
-                            ForEach(profile.lastLaps) { lap in
-                                LabeledContent(lap.number.formatted(), value: ArchiveTime.formatted(lap.milliseconds))
-                                    .monospacedDigit()
-                            }
-                        }
-                    }
-                }
-            }
-            if let pageSize = profile.historyPageSize {
-                PrimoPersonalRaceHistory(pageSize: pageSize)
+            if linkedMemberID == nil, let pageSize = profile.historyPageSize {
+                PrimoPersonalRaceHistory(pageSize: pageSize, latestProfile: profile)
+            } else {
+                PrimoLatestRace(profile: profile)
             }
         }
     }
@@ -160,6 +145,7 @@ private struct PrimoMemberCardSheet: View {
             .padding(28)
             .background(.white, in: RoundedRectangle(cornerRadius: 22))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .safeAreaInset(edge: .bottom) { DataSourceNotice(.apexMemberCard) }
             .privacySensitive()
             .navigationTitle("Карта участника")
             .navigationBarTitleDisplayMode(.inline)
@@ -172,6 +158,62 @@ private struct PrimoMemberCardSheet: View {
     }
 }
 
+private struct PrimoRaceLink: View {
+    let race: PrimoPersonalRace
+    var showsBestLap = true
+
+    var body: some View {
+        NavigationLink {
+            PrimoPersonalRaceDetails(race: race)
+        } label: {
+            LabeledContent {
+                if showsBestLap, let bestLap = race.bestLap {
+                    Text(verbatim: bestLap).monospacedDigit()
+                }
+            } label: {
+                VStack(alignment: .leading) {
+                    Text(verbatim: race.name)
+                    let subtitle = [race.date, race.track, race.kart].compactMap { $0 }.joined(separator: " · ")
+                    if !subtitle.isEmpty {
+                        Text(verbatim: subtitle).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct PrimoLatestRace: View {
+    let profile: PrimoMemberProfile
+    var race: PrimoPersonalRace?
+    var onAppear: (() async -> Void)?
+
+    var body: some View {
+        if profile.lastBestLap != nil || profile.lastRank != nil || !profile.lastLaps.isEmpty {
+            Section {
+                DataSourceNotice(sources: race == nil ? [.apexMemberProfile] : [.apexMemberProfile, .apexMemberHistory])
+                if let race { PrimoRaceLink(race: race, showsBestLap: false) }
+                if let rank = profile.lastRank { LabeledContent("Место", value: rank) }
+                if let best = profile.lastBestLap { LabeledContent("Лучший круг", value: ArchiveTime.formatted(best)) }
+                if !profile.lastLaps.isEmpty {
+                    LapPaceChart(laps: profile.lastLaps.map {
+                        LapResult(id: $0.number, number: $0.number, time: $0.milliseconds)
+                    })
+                    .frame(height: 180)
+                    DisclosureGroup("Круги последнего заезда") {
+                        ForEach(profile.lastLaps) { lap in
+                            LabeledContent(lap.number.formatted(), value: ArchiveTime.formatted(lap.milliseconds))
+                                .monospacedDigit()
+                        }
+                    }
+                }
+            } header: {
+                Text("Последний заезд").task { await onAppear?() }
+            }
+        }
+    }
+}
+
 struct PrimoPersonalRaceHistory: View {
     @Environment(PrimoSession.self) private var session
     @State private var races: [PrimoPersonalRace] = []
@@ -179,27 +221,18 @@ struct PrimoPersonalRaceHistory: View {
     @State private var loading = false
     @State private var failure: String?
     let pageSize: Int
+    var latestProfile: PrimoMemberProfile?
 
     var body: some View {
+        if let latestProfile {
+            PrimoLatestRace(profile: latestProfile, race: latestProfile.latestRace(in: races)) {
+                if nextStart == 1, failure == nil { await loadPage() }
+            }
+        }
         Section("Мои заезды") {
+            DataSourceNotice(.apexMemberHistory)
             ForEach(races) { race in
-                NavigationLink {
-                    PrimoPersonalRaceDetails(race: race)
-                } label: {
-                    LabeledContent {
-                        if let bestLap = race.bestLap {
-                            Text(verbatim: bestLap).monospacedDigit()
-                        }
-                    } label: {
-                        VStack(alignment: .leading) {
-                            Text(verbatim: race.name)
-                            let subtitle = [race.date, race.track, race.kart].compactMap { $0 }.joined(separator: " · ")
-                            if !subtitle.isEmpty {
-                                Text(verbatim: subtitle).font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                }
+                PrimoRaceLink(race: race)
             }
             if let failure {
                 LoadErrorView(message: failure) { Task { await loadPage() } }
@@ -239,19 +272,20 @@ private struct PrimoPersonalRaceDetails: View {
     var body: some View {
         List {
             Section {
-                DataSourceNotice(.apexMemberProfile)
+                DataSourceNotice(.apexMemberHistory)
                 if let date = race.date { LabeledContent("Дата", value: date) }
                 if let track = race.track { LabeledContent("Трасса", value: track) }
                 if let kart = race.kart { LabeledContent("Карт", value: kart) }
                 if let rank = race.rank { LabeledContent("Место", value: rank) }
                 if let bestLap = race.bestLap { LabeledContent("Лучший круг", value: bestLap) }
                 NavigationLink {
-                    PrimoPersonalRaceLapsView(race: race)
+                    PrimoPersonalRaceLapsView(race: race, standings: standings ?? [])
                 } label: {
                     Label("Круги и секторы", systemImage: "chart.xyaxis.line")
                 }
             }
             Section("Участники") {
+                DataSourceNotice(.apexMemberStandings)
                 if let standings {
                     if standings.isEmpty { Text("Результатов пока нет").foregroundStyle(.secondary) }
                     ForEach(standings.indices, id: \.self) { index in
@@ -291,12 +325,15 @@ private struct PrimoPersonalRaceDetails: View {
                 Text(verbatim: bestLap).monospacedDigit()
             }
         } label: {
-            VStack(alignment: .leading) {
-                let name = standing.rank.map { "\($0). \(standing.name)" } ?? standing.name
-                Text(verbatim: name)
-                    .foregroundStyle(standing.isMe ? Color.accentColor : Color.primary)
-                if let kart = standing.kart {
-                    Text(verbatim: kart).font(.caption).foregroundStyle(.secondary)
+            HStack(spacing: 10) {
+                PrimoMemberPortrait(name: standing.name, memberID: standing.linkedMemberID, isMe: standing.isMe)
+                VStack(alignment: .leading) {
+                    let name = standing.rank.map { "\($0). \(standing.name)" } ?? standing.name
+                    Text(verbatim: name)
+                        .foregroundStyle(standing.isMe ? Color.accentColor : Color.primary)
+                    if let kart = standing.kart {
+                        Text(verbatim: kart).font(.caption).foregroundStyle(.secondary)
+                    }
                 }
             }
         }
@@ -362,12 +399,11 @@ private struct PrimoProgressView: View {
     @ViewBuilder
     private func progress(for points: [PrimoProgressSeries.Point]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            let recent = points
             ProgressSummary(times: points.map(\.milliseconds))
-            let seconds = recent.map { Double($0.milliseconds) / 1000 }
+            let seconds = points.map { Double($0.milliseconds) / 1000 }
             if let low = seconds.min(), let high = seconds.max() {
                 Chart {
-                    ForEach(recent.indices, id: \.self) { index in
+                    ForEach(points.indices, id: \.self) { index in
                         AreaMark(x: .value(String(localized: "Заезд"), index + 1),
                                  yStart: .value(String(localized: "Секунды"), low - 0.1),
                                  yEnd: .value(String(localized: "Секунды"), seconds[index]))
@@ -376,8 +412,8 @@ private struct PrimoProgressView: View {
                             .lineStyle(StrokeStyle(lineWidth: 2.5, lineJoin: .round))
                         PointMark(x: .value(String(localized: "Заезд"), index + 1), y: .value(String(localized: "Секунды"), seconds[index]))
                             .symbolSize(seconds[index] == low ? 72 : 20)
-                            .accessibilityLabel(recent[index].race ?? String(localized: "Заезд"))
-                            .accessibilityValue(ArchiveTime.formatted(recent[index].milliseconds))
+                            .accessibilityLabel(points[index].race ?? String(localized: "Заезд"))
+                            .accessibilityValue(ArchiveTime.formatted(points[index].milliseconds))
                     }
                 }
                 .chartYScale(domain: (low - 0.1)...(high + 0.1))
@@ -385,22 +421,6 @@ private struct PrimoProgressView: View {
                 .chartXAxisLabel(String(localized: "Заезд"))
                 .foregroundStyle(Color.accentColor)
                 .frame(height: 180)
-            }
-        }
-        DisclosureGroup("Заезды") {
-            ForEach(points.reversed()) { point in
-                LabeledContent {
-                    Text(ArchiveTime.formatted(point.milliseconds)).monospacedDigit()
-                } label: {
-                    VStack(alignment: .leading) {
-                        Text(verbatim: point.race ?? String(localized: "Заезд"))
-                        let place = point.rank.map { String(localized: "Место \($0)") }
-                        let detail = [point.date, place].compactMap { $0 }.joined(separator: " · ")
-                        if !detail.isEmpty {
-                            Text(verbatim: detail).font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                }
             }
         }
     }

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct PrimoPersonalRaceLapsView: View {
     let race: PrimoPersonalRace
+    let standings: [PrimoPersonalStanding]
     @Environment(PrimoSession.self) private var session
     @State private var roster: [PrimoPersonalLapDriver]?
     @State private var rosterFailure: String?
@@ -51,6 +52,7 @@ struct PrimoPersonalRaceLapsView: View {
             participants
             if !drivers.isEmpty {
                 Section("Круги") {
+                    DataSourceNotice(.primoMobile)
                     ForEach(drivers) { driver in
                         NavigationLink {
                             lapTable(for: driver)
@@ -86,6 +88,7 @@ struct PrimoPersonalRaceLapsView: View {
 
     private var participants: some View {
         Section("Пилоты") {
+            DataSourceNotice(sources: standings.isEmpty ? [.primoMobile] : [.primoMobile, .apexMemberStandings])
             if let roster {
                 let available = Set(roster.filter(\.canLoadLaps).map(\.id))
                 if available.count > 1 {
@@ -100,10 +103,14 @@ struct PrimoPersonalRaceLapsView: View {
                     Toggle(isOn: Binding(get: { selection.contains(participant.id) }, set: { selected in
                         if selected { selection.insert(participant.id) } else { selection.remove(participant.id) }
                     })) {
-                        VStack(alignment: .leading) {
-                            Text(driverName(participant.name, rank: participant.rank))
-                            if let lap = participant.bestLap {
-                                Text(verbatim: lap).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                        HStack(spacing: 10) {
+                            let linked = standings.first { participant.memberID != nil && $0.linkedMemberID == participant.memberID }
+                            PrimoMemberPortrait(name: participant.name, memberID: linked?.linkedMemberID)
+                            VStack(alignment: .leading) {
+                                Text(driverName(participant.name, rank: participant.rank))
+                                if let lap = participant.bestLap {
+                                    Text(verbatim: lap).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                                }
                             }
                         }
                     }

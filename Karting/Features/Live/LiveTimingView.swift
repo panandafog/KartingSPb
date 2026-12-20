@@ -66,6 +66,8 @@ struct LiveTimingView: View {
                 }
                 if model.scope == scope, let origin = model.origin {
                     DataSourceNotice(DataSource.live(on: track, origin: origin))
+                } else if track == .primo {
+                    DataSourceNotice(.apexLive)
                 }
             }
 

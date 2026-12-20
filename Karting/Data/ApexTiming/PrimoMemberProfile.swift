@@ -335,3 +335,28 @@ extension PrimoBestTimesClient {
         }
     }
 }
+
+extension PrimoBestTimesClient.Page {
+    func uniqueMember(named name: String) -> String? {
+        guard memberFound == true else { return nil }
+        let matches = rows.filter { $0.name.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare(name) == .orderedSame }
+        guard matches.count == 1 else { return nil }
+        return matches.first?.linkedMemberID
+    }
+}
+
+extension PrimoMemberProfile {
+    // Apex omits the session ID from last_race. Never search older races for a similar finish.
+    func latestRace(in history: [PrimoPersonalRace]) -> PrimoPersonalRace? {
+        guard let race = history.first, let lastRank, !lastRank.isEmpty, let lastBestLap, lastBestLap > 0,
+              race.rank == lastRank, ArchiveTime.milliseconds(race.bestLap) == lastBestLap else { return nil }
+        return race
+    }
+
+    // Kart Center publishes no Apex ID. A search result only supplies a candidate.
+    func confirms(_ finish: PilotRaceMatch.Finish) -> Bool {
+        guard lastBestLap == finish.bestLap else { return false }
+        if lastRank.flatMap(Int.init) == finish.position { return true }
+        return finish.matchesSequence(lastLaps.map { LapResult(id: $0.number, number: $0.number, time: $0.milliseconds) })
+    }
+}
