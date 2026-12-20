@@ -48,9 +48,9 @@ struct PrimoLiveDriverView: View {
                         Text("Кругов пока нет").foregroundStyle(.secondary)
                     } else {
                         LapPaceChart(laps: details.laps).frame(height: 180)
-                        let best = details.laps.compactMap(\.time).min()
+                        let table = LapTimeTable(details.laps)
                         ForEach(details.laps.reversed()) { lap in
-                            LapResultRow(lap: lap, best: lap.time == best)
+                            LapResultRow(lap: lap, table: table)
                         }
                         if let current, details.laps.count == lapLimit, current.laps.map({ $0 > lapLimit }) ?? true {
                             Button("Загрузить ещё") { lapLimit += 30 }

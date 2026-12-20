@@ -103,8 +103,9 @@ struct DriverResultsView: View {
             }
             if !result.lapResults.isEmpty {
                 Section("Покруговка") {
+                    let table = LapTimeTable(result.lapResults)
                     ForEach(result.lapResults) { lap in
-                        LapResultRow(lap: lap, best: lap.isPaceLap && lap.number == result.bestLapNumber)
+                        LapResultRow(lap: lap, table: table)
                     }
                 }
             }
@@ -144,7 +145,8 @@ struct DriverResultsView: View {
 
 struct LapResultRow: View {
     let lap: LapResult
-    let best: Bool
+    let table: LapTimeTable
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -153,7 +155,7 @@ struct LapResultRow: View {
                 Spacer()
                 if let time = lap.time {
                     Text(ArchiveTime.formatted(time))
-                        .fontWeight(best ? .semibold : .regular)
+                        .lapTint(lap.isPaceLap ? time : nil, in: table.laps)
                         .monospacedDigit()
                 }
             }
@@ -162,15 +164,30 @@ struct LapResultRow: View {
                 lap.gap.map { String(localized: "\($0) до лидера") },
                 lap.interval.map { String(localized: "\($0) до предыдущего") }
             ].compactMap { $0 }
-            let sectors = lap.sectors.enumerated().compactMap { index, value in
-                value.map { "S\(index + 1) \(ArchiveTime.formatted($0))" }
+            Group {
+                if !timing.isEmpty { Text(timing.joined(separator: " · ")) }
+                if !lap.sectors.isEmpty { Text(sectorTimes) }
+                if !markers.isEmpty { Text(markers.joined(separator: " · ")) }
             }
-            ForEach([timing, sectors, markers].filter { !$0.isEmpty }, id: \.self) { line in
-                Text(line.joined(separator: " · "))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
         }
+    }
+
+    private var sectorTimes: AttributedString {
+        var line = AttributedString()
+        for (index, time) in lap.sectors.enumerated() {
+            guard let time else { continue }
+            if !line.characters.isEmpty { line += AttributedString(" · ") }
+            line += AttributedString("S\(index + 1) ")
+            var value = AttributedString(ArchiveTime.formatted(time))
+            if lap.isPaceLap, table.sectors.indices.contains(index), let pace = table.sectors[index].fraction(time) {
+                value.foregroundColor = LapTimeScale.color(at: pace, scheme: scheme)
+                if pace == 0 { value.font = .caption.bold() }
+            }
+            line += value
+        }
+        return line
     }
 
     private var markers: [String] {

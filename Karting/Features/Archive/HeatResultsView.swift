@@ -160,10 +160,11 @@ struct HeatResultsView: View {
             guard let driver = details.drivers.first(where: { $0.id == id }) else { return nil }
             return pilot(for: driver, in: details).identity.activityBox
         }
+        let scale = LapTimeScale(details.drivers.compactMap { ArchiveTime.milliseconds($0.bestLap) })
         return List {
             raceHeader(details.summary)
             if let personal = details.personal { personalResult(personal) }
-            if activityBoxRace != nil { RacePodium(portrait: portrait, drivers: details.drivers) }
+            if activityBoxRace != nil { RacePodium(portrait: portrait, drivers: details.drivers, scale: scale) }
             if let error {
                 Section {
                     Text(error).font(.footnote).foregroundStyle(.secondary)
@@ -206,7 +207,7 @@ struct HeatResultsView: View {
                                           kartDestination: .forResult(result, race: details.summary, source: details.source),
                                           onArchiveMatch: { archivePilots[result.id] = $0 })
                     } label: {
-                        DriverResultRow(result: result, pilot: row.pilot)
+                        DriverResultRow(result: result, pilot: row.pilot, scale: scale)
                     }
                 }
             }

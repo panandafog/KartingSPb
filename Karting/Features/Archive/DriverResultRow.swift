@@ -4,6 +4,7 @@ struct DriverResultRow: View {
     @State private var showsPrimoPortrait = false
     let result: DriverResult
     let pilot: PilotPresentation
+    let scale: LapTimeScale
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
@@ -47,6 +48,7 @@ struct DriverResultRow: View {
             VStack(alignment: .trailing, spacing: 4) {
                 if let best = result.bestLap {
                     Text(best)
+                        .lapTint(ArchiveTime.milliseconds(best), in: scale)
                         .accessibilityLabel(String(localized: "Лучший круг \(best)"))
                         .accessibilityIdentifier("best-lap-\(result.id)")
                 }

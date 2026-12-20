@@ -155,8 +155,10 @@ struct ActivityBoxProfileHistory: View {
                 if pilot.races.isEmpty {
                     Text("В Activity Box пока нет заездов.").foregroundStyle(.secondary)
                 }
-                ForEach(selected.prefix(expanded ? selected.count : 5)) { race in
-                    RaceLink(item: .personal(race, on: track))
+                let visible = selected.prefix(expanded ? selected.count : 5)
+                let scale = LapTimeScale(visible.compactMap(\.personalBestLap))
+                ForEach(visible) { race in
+                    RaceLink(item: .personal(race, on: track), scale: scale)
                 }
                 if selected.count > 5 {
                     Button(expanded ? String(localized: "Свернуть") : String(localized: "Показать все заезды")) {
@@ -217,8 +219,9 @@ struct RaceWinnersSection: View {
                             List {
                                 ActivityBoxDirectoryPilotLink(track: track, pilot: winner)
                                 Section("Победы в выбранном периоде") {
+                                    let scale = LapTimeScale(winner.victories.compactMap(\.personalBestLap))
                                     ForEach(winner.victories) { race in
-                                        RaceLink(item: .personal(race, on: track))
+                                        RaceLink(item: .personal(race, on: track), scale: scale)
                                     }
                                 }
                             }

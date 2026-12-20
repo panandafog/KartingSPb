@@ -190,8 +190,9 @@ private struct PilotHistorySection: View {
                 if entries.isEmpty && !loader.searching {
                     Text("В опубликованном списке пока нет заездов.").foregroundStyle(.secondary)
                 }
+                let scale = LapTimeScale(entries.compactMap(\.bestLap))
                 ForEach(entries) { entry in
-                    row(entry, track: track)
+                    row(entry, track: track, scale: scale)
                 }
             }
             .task(id: request) {
@@ -202,7 +203,7 @@ private struct PilotHistorySection: View {
         }
     }
 
-    @ViewBuilder private func row(_ entry: PilotHistory.Entry, track: RaceTrack) -> some View {
+    @ViewBuilder private func row(_ entry: PilotHistory.Entry, track: RaceTrack, scale: LapTimeScale) -> some View {
         if let race = entry.race {
             let source: DataSource = entry.victory ? .activityBoxHistory : .activityBoxProtocol
             let label = entry.victory ? String(localized: "Победа в вашем заезде") : String(localized: "Ваш общий заезд")
@@ -210,13 +211,13 @@ private struct PilotHistorySection: View {
             VStack(alignment: .leading) {
                 DataSourceNotice(sources: entry.heat == nil ? [source] : [source, track.publicCatalogSource])
                 RaceLink(item: RaceListItem(destination: item.destination, details: item.details + [label],
-                                            bestLap: entry.bestLap.map(ArchiveTime.formatted)))
+                                            bestLap: entry.bestLap.map(ArchiveTime.formatted)), scale: scale)
             }
         } else if let heat = entry.heat {
             let date = entry.date.map { $0.formatted(ArchiveTime.displayDate) + " · " + $0.formatted(ArchiveTime.displayClock) }
             VStack(alignment: .leading) {
                 DataSourceNotice(track.publicCatalogSource)
-                RaceLink(item: .archived(heat, on: track, description: date ?? "\(heat.date) · \(heat.time)", bestLap: entry.bestLap))
+                RaceLink(item: .archived(heat, on: track, description: date ?? "\(heat.date) · \(heat.time)", bestLap: entry.bestLap), scale: scale)
             }
         }
         if let kart = entry.kart, kart.kind == .kart {
@@ -290,8 +291,10 @@ struct TimingProfileView: View {
                 }
                 Section("Результаты карта") {
                     if profile.results.isEmpty { Text("Результатов пока нет").foregroundStyle(.secondary) }
+                    let scale = LapTimeScale(profile.results.compactMap(\.lapTime))
                     ForEach(profile.results) { result in
-                        RaceLink(item: .archived(result.heat, on: reference.track, description: result.displayDateAndTime, bestLap: result.lapTime))
+                        RaceLink(item: .archived(result.heat, on: reference.track, description: result.displayDateAndTime,
+                                                 bestLap: result.lapTime), scale: scale)
                         if let counterpart = result.counterpart, let name = result.counterpartName {
                             NavigationLink {
                                 AnyView(PilotCardView(archive: Pilot(reference: counterpart, name: name)))

@@ -47,8 +47,9 @@ struct ActivityBoxPilotDirectoryView: View {
                     if matches.isEmpty && unidentified.isEmpty {
                         Text("Совпадений в рейтингах и среди победителей нет").foregroundStyle(.secondary)
                     }
+                    let scale = LapTimeScale(matches.compactMap(\.bestLap))
                     ForEach(matches) { pilot in
-                        ActivityBoxDirectoryPilotLink(track: track, pilot: pilot,
+                        ActivityBoxDirectoryPilotLink(track: track, pilot: pilot, scale: scale,
                                                       showsID: (opensFromTiming || onSelectPilot != nil) && matches.count > 1,
                                                       selectionTitle: selectionTitle,
                                                       onSelectPilot: onSelectPilot)
@@ -65,7 +66,8 @@ struct ActivityBoxPilotDirectoryView: View {
                 if !unidentified.isEmpty {
                     Section("Записи без ID пилота") {
                         DataSourceNotice(.activityBoxRanking)
-                        ForEach(unidentified, id: \.self) { ActivityBoxUnidentifiedRecordRow(record: $0) }
+                        let unknownScale = LapTimeScale(unidentified.compactMap(\.lapTime))
+                        ForEach(unidentified, id: \.self) { ActivityBoxUnidentifiedRecordRow(record: $0, scale: unknownScale) }
                     }
                 }
                 if directory.hasMissingSources {
@@ -322,10 +324,11 @@ struct ActivityBoxPilotSearchSupplement: View {
 
 struct ActivityBoxUnidentifiedRecordRow: View {
     let record: ActivityBoxPilotRanking
+    let scale: LapTimeScale
 
     var body: some View {
         LabeledContent {
-            if let time = record.lapTime { Text(ArchiveTime.formatted(time)).monospacedDigit() }
+            if let time = record.lapTime { Text(ArchiveTime.formatted(time)).monospacedDigit().lapTint(time, in: scale) }
         } label: {
             HStack(spacing: 12) {
                 PilotPlaceholder(name: record.displayName, size: 32)
@@ -341,6 +344,7 @@ struct ActivityBoxUnidentifiedRecordRow: View {
 struct ActivityBoxDirectoryPilotLink: View {
     let track: RaceTrack
     let pilot: ActivityBoxDirectoryPilot
+    var scale = LapTimeScale.empty
     var showsID = false
     var selectionTitle = String(localized: "Связать этот профиль")
     var onSelectPilot: ((ActivityBoxFavoritePilot) -> Void)?
@@ -374,7 +378,7 @@ struct ActivityBoxDirectoryPilotLink: View {
                 }
                 Spacer(minLength: 0)
                 if let time = pilot.bestLap {
-                    Text(ArchiveTime.formatted(time)).monospacedDigit()
+                    Text(ArchiveTime.formatted(time)).monospacedDigit().lapTint(time, in: scale)
                 }
             }
         }

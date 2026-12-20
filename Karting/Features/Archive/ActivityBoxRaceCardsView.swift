@@ -55,6 +55,7 @@ typealias RacePortraitLookup = @MainActor (Int) -> ActivityBoxFavoritePilot?
 struct RacePodium: View {
     let portrait: RacePortraitLookup
     let drivers: [DriverResult]
+    let scale: LapTimeScale
 
     var body: some View {
         let places = [2, 1, 3].map { place in drivers.filter { $0.position == String(place) } }
@@ -68,7 +69,9 @@ struct RacePodium: View {
                                 .padding(2)
                                 .overlay(Circle().strokeBorder(first ? Color.accentColor : Color.secondary.opacity(0.3), lineWidth: 2))
                             Text(driver.name.localizedDriverName).font(.caption.bold()).multilineTextAlignment(.center)
-                            if let lap = driver.bestLap { Text(lap).font(.caption2.monospacedDigit()) }
+                            if let lap = driver.bestLap {
+                                Text(lap).font(.caption2.monospacedDigit()).lapTint(ArchiveTime.milliseconds(lap), in: scale)
+                            }
                             Text(driver.position ?? "").font(.title2.bold())
                                 .frame(maxWidth: .infinity)
                                 .frame(height: first ? 66 : driver.position == "2" ? 46 : 36)
@@ -102,6 +105,7 @@ struct RacePaceComparison: View {
                     DataSourceNotice(details.source)
                     Text("Медиана зачётных кругов и отставание от лучшей медианы. Минимум два круга.")
                         .font(.caption).foregroundStyle(.secondary)
+                    let scale = LapTimeScale(entries.map(\.pace.median))
                     ForEach(entries) { entry in
                         HStack {
                             ActivityBoxPortrait(pilot: portrait(entry.id), size: 32, fallbackName: entry.driver.name)
@@ -109,7 +113,7 @@ struct RacePaceComparison: View {
                                 .bold(entry.id == details.personalDriverID)
                             Spacer()
                             VStack(alignment: .trailing) {
-                                Text(ArchiveTime.formatted(entry.pace.median))
+                                Text(ArchiveTime.formatted(entry.pace.median)).lapTint(entry.pace.median, in: scale)
                                 let gap = entry.pace.median - leader.pace.median
                                 if gap > 0 {
                                     Text(verbatim: "+" + ArchiveTime.formatted(gap))

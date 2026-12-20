@@ -2324,3 +2324,39 @@ struct PrimoLatestRaceTests {
         #expect(profile.latestRace(in: [race("2", rank: nil, lap: nil)]) == nil)
     }
 }
+
+struct LapTimeScaleTests {
+    @Test func usesElapsedTimeRatherThanRank() {
+        let scale = LapTimeScale([31_000, 30_000, 30_000, 34_000, 0, -1])
+        #expect(scale.fraction(30_000) == 0)
+        #expect(scale.fraction(31_000) == 0.25)
+        #expect(scale.fraction(34_000) == 1)
+        #expect(scale.fraction(0) == nil)
+        #expect(scale.fraction(nil) == nil)
+    }
+
+    @Test func onlyLongLeaderboardsSkipColor() {
+        let times = Array(30_000...30_050)
+        #expect(LapTimeScale.leaderboard(times, time: { $0 }).fraction(30_000) == nil)
+        #expect(LapTimeScale.leaderboard(Array(times.prefix(10)), time: { $0 }).fraction(30_000) == 0)
+        #expect(LapTimeScale(times).fraction(30_000) == 0)
+    }
+
+    @Test func noComparisonIsNeutral() {
+        #expect(LapTimeScale.empty.fraction(31_000) == nil)
+        #expect(LapTimeScale([31_000]).fraction(31_000) == nil)
+        #expect(LapTimeScale([31_000, 31_000]).fraction(31_000) == nil)
+    }
+
+    @Test func comparesEachSectorIndependentlyAndSkipsMarkedLaps() {
+        let table = LapTimeTable([
+            LapResult(id: 1, number: 1, time: 31_000, sectors: [10_000, 21_000]),
+            LapResult(id: 2, number: 2, time: 30_000, sectors: [11_000, 19_000]),
+            LapResult(id: 3, number: 3, time: 32_000, sectors: [nil]),
+            LapResult(id: 4, number: 4, time: 60_000, sectors: [30_000, 30_000], isPaceLap: false)
+        ])
+        #expect(table.laps.fraction(31_000) == 0.5)
+        #expect(table.sectors[0].fraction(10_000) == 0)
+        #expect(table.sectors[1].fraction(21_000) == 1)
+    }
+}

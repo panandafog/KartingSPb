@@ -176,6 +176,7 @@ struct RaceListItem: Identifiable {
 
 struct RaceLink: View {
     let item: RaceListItem
+    var scale = LapTimeScale.empty
 
     var body: some View {
         NavigationLink {
@@ -190,7 +191,8 @@ struct RaceLink: View {
                 }
                 Spacer(minLength: 0)
                 if let time = item.bestLap {
-                    Text(time).monospacedDigit().accessibilityLabel("\(item.bestLapLabel) \(time)")
+                    Text(time).monospacedDigit().lapTint(ArchiveTime.milliseconds(time), in: scale)
+                        .accessibilityLabel("\(item.bestLapLabel) \(time)")
                 }
             }
         }
