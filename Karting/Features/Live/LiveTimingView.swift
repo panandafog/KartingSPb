@@ -87,8 +87,9 @@ struct LiveTimingView: View {
             if let race, !race.drivers.isEmpty {
                 let showsLapProgress = isWatching && model.connection == .connected && race.supportsLapProgress(at: .now)
                 Section("Результаты") {
+                    let scales = LiveLapScales(race.drivers)
                     ForEach(race.drivers) { driver in
-                        pilotRow(driver, race: race, showsLapProgress: showsLapProgress)
+                        pilotRow(driver, race: race, showsLapProgress: showsLapProgress, scales: scales)
                     }
                 }
             }
@@ -175,7 +176,7 @@ struct LiveTimingView: View {
     }
 
     @ViewBuilder
-    private func pilotRow(_ driver: LiveDriver, race: LiveRace, showsLapProgress: Bool) -> some View {
+    private func pilotRow(_ driver: LiveDriver, race: LiveRace, showsLapProgress: Bool, scales: LiveLapScales) -> some View {
         let destination = driver.pilotDestination(on: track, origin: model.origin, raceName: race.name,
                                                   observedAt: model.lastPacketAt, raceID: race.id)
         let name = driver.name.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "Без имени")
@@ -187,7 +188,7 @@ struct LiveTimingView: View {
         case nil:
             .resolve(name: name, on: track, library: library)
         }
-        let row = LiveDriverRow(driver: driver, pilot: pilot, showsLapProgress: showsLapProgress,
+        let row = LiveDriverRow(scales: scales, driver: driver, pilot: pilot, showsLapProgress: showsLapProgress,
                                 lapStartedAt: driver.lapStartedAt ?? model.initialLapStarts[driver.id],
                                 lapDuration: driver.estimatedLapDuration ?? model.typicalLapDuration)
         Group {

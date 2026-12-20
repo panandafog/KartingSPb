@@ -111,9 +111,10 @@ private struct PrimoPublicRecordsView: View {
                     Section {
                         DataSourceNotice(group.source)
                         if let subtitle = group.subtitle { Text(subtitle).foregroundStyle(.secondary) }
+                        let scale = LapTimeScale.leaderboard(records, time: \.lapTime)
                         ForEach(records) { record in
                             LabeledContent {
-                                Text(ArchiveTime.formatted(record.lapTime))
+                                Text(ArchiveTime.formatted(record.lapTime)).lapTint(record.lapTime, in: scale)
                             } label: {
                                 HStack(spacing: 10) {
                                     Text(verbatim: "\(record.rank).")

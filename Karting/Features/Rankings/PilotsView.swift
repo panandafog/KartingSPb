@@ -125,12 +125,14 @@ private extension PilotsView {
                 if matches.isEmpty && unidentified.isEmpty {
                     Text("Совпадений в рейтингах и среди победителей нет").foregroundStyle(.secondary)
                 }
+                let scale = LapTimeScale(matches.compactMap(\.bestLap))
                 ForEach(matches) { pilot in
-                    ActivityBoxDirectoryPilotLink(track: track, pilot: pilot)
+                    ActivityBoxDirectoryPilotLink(track: track, pilot: pilot, scale: scale)
                 }
                 if !unidentified.isEmpty {
                     Text("Записи без ID пилота").font(.subheadline).foregroundStyle(.secondary)
-                    ForEach(unidentified, id: \.self) { ActivityBoxUnidentifiedRecordRow(record: $0) }
+                    let unknownScale = LapTimeScale(unidentified.compactMap(\.lapTime))
+                    ForEach(unidentified, id: \.self) { ActivityBoxUnidentifiedRecordRow(record: $0, scale: unknownScale) }
                 }
                 if directory.hasMissingSources {
                     Button("Обновить каталог") { activityBoxSearchRetry += 1 }
@@ -144,7 +146,8 @@ private extension PilotsView {
     }
 
     func activityBoxRows(_ entries: [ActivityBoxPilotRanking], range: String) -> some View {
-        ForEach(Array(entries.enumerated()), id: \.offset) { _, entry in
+        let scale = LapTimeScale.leaderboard(entries, time: \.lapTime)
+        return ForEach(Array(entries.enumerated()), id: \.offset) { _, entry in
             if let personID = entry.pilotID {
                 NavigationLink {
                     let pilot = ActivityBoxFavoritePilot(track: track, id: personID, name: entry.displayName)
@@ -152,10 +155,10 @@ private extension PilotsView {
                     let details = PilotCardDetails(pilot: pilot, ranking: entry, range: range, times: recordTimes(for: personID))
                     AnyView(PilotCardView(identity: identity, details: details))
                 } label: {
-                    activityBoxRow(entry)
+                    activityBoxRow(entry, scale: scale)
                 }
             } else {
-                activityBoxRow(entry)
+                activityBoxRow(entry, scale: scale)
             }
         }
     }
@@ -181,8 +184,9 @@ private extension PilotsView {
             if ranked.isEmpty && !searchingByName {
                 Text("Результатов пока нет").foregroundStyle(.secondary)
             }
+            let scale = LapTimeScale.leaderboard(ranked, time: \.bestLap)
             ForEach(ranked) { entry in
-                pilotRow(entry.pilot, detail: ArchiveTime.formatted(entry.bestLap))
+                pilotRow(entry.pilot, bestLap: entry.bestLap, scale: scale)
             }
         } else {
             LoadingIndicator("Загрузка пилотов…")
@@ -200,7 +204,7 @@ private extension PilotsView {
         return query.isEmpty || name.localizedStandardContains(query)
     }
 
-    private func activityBoxRow(_ entry: ActivityBoxPilotRanking) -> some View {
+    private func activityBoxRow(_ entry: ActivityBoxPilotRanking, scale: LapTimeScale) -> some View {
         let pilot = entry.pilotID.map { ActivityBoxFavoritePilot(track: track, id: $0, name: entry.displayName) }
         return HStack(spacing: 10) {
             Text("\(entry.position).").monospacedDigit().foregroundStyle(.secondary)
@@ -218,12 +222,12 @@ private extension PilotsView {
             }
             Spacer(minLength: 0)
             if let time = entry.lapTime {
-                Text(ArchiveTime.formatted(time)).monospacedDigit()
+                Text(ArchiveTime.formatted(time)).monospacedDigit().lapTint(time, in: scale)
             }
         }
     }
 
-    private func pilotRow(_ pilot: Pilot, detail: String? = nil) -> some View {
+    private func pilotRow(_ pilot: Pilot, bestLap: Int? = nil, scale: LapTimeScale = .empty) -> some View {
         let favorite = library.isFavorite(pilot.reference)
         let me = library.isMe(pilot.reference)
         return NavigationLink {
@@ -249,10 +253,9 @@ private extension PilotsView {
                         .foregroundStyle(.secondary)
                         .accessibilityLabel(String(localized: "В избранном"))
                 }
-                if let detail {
-                    Text(detail)
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
+                if let bestLap {
+                    Text(ArchiveTime.formatted(bestLap)).monospacedDigit()
+                        .lapTint(bestLap, in: scale)
                 }
             }
         }

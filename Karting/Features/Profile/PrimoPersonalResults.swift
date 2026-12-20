@@ -160,15 +160,16 @@ private struct PrimoMemberCardSheet: View {
 
 private struct PrimoRaceLink: View {
     let race: PrimoPersonalRace
-    var showsBestLap = true
+    var scale: LapTimeScale?
 
     var body: some View {
         NavigationLink {
             PrimoPersonalRaceDetails(race: race)
         } label: {
             LabeledContent {
-                if showsBestLap, let bestLap = race.bestLap {
+                if let scale, let bestLap = race.bestLap {
                     Text(verbatim: bestLap).monospacedDigit()
+                        .lapTint(ArchiveTime.milliseconds(bestLap), in: scale)
                 }
             } label: {
                 VStack(alignment: .leading) {
@@ -192,7 +193,7 @@ private struct PrimoLatestRace: View {
         if profile.lastBestLap != nil || profile.lastRank != nil || !profile.lastLaps.isEmpty {
             Section {
                 DataSourceNotice(sources: race == nil ? [.apexMemberProfile] : [.apexMemberProfile, .apexMemberHistory])
-                if let race { PrimoRaceLink(race: race, showsBestLap: false) }
+                if let race { PrimoRaceLink(race: race) }
                 if let rank = profile.lastRank { LabeledContent("Место", value: rank) }
                 if let best = profile.lastBestLap { LabeledContent("Лучший круг", value: ArchiveTime.formatted(best)) }
                 if !profile.lastLaps.isEmpty {
@@ -201,9 +202,12 @@ private struct PrimoLatestRace: View {
                     })
                     .frame(height: 180)
                     DisclosureGroup("Круги последнего заезда") {
+                        let scale = LapTimeScale(profile.lastLaps.map(\.milliseconds))
                         ForEach(profile.lastLaps) { lap in
-                            LabeledContent(lap.number.formatted(), value: ArchiveTime.formatted(lap.milliseconds))
-                                .monospacedDigit()
+                            LabeledContent(lap.number.formatted()) {
+                                Text(ArchiveTime.formatted(lap.milliseconds)).monospacedDigit()
+                                    .lapTint(lap.milliseconds, in: scale)
+                            }
                         }
                     }
                 }
@@ -231,8 +235,9 @@ struct PrimoPersonalRaceHistory: View {
         }
         Section("Мои заезды") {
             DataSourceNotice(.apexMemberHistory)
+            let scale = LapTimeScale(races.compactMap { ArchiveTime.milliseconds($0.bestLap) })
             ForEach(races) { race in
-                PrimoRaceLink(race: race)
+                PrimoRaceLink(race: race, scale: scale)
             }
             if let failure {
                 LoadErrorView(message: failure) { Task { await loadPage() } }
@@ -288,16 +293,17 @@ private struct PrimoPersonalRaceDetails: View {
                 DataSourceNotice(.apexMemberStandings)
                 if let standings {
                     if standings.isEmpty { Text("Результатов пока нет").foregroundStyle(.secondary) }
+                    let scale = LapTimeScale(standings.compactMap { ArchiveTime.milliseconds($0.bestLap) })
                     ForEach(standings.indices, id: \.self) { index in
                         let standing = standings[index]
                         if let memberID = standing.linkedMemberID, !standing.isMe {
                             NavigationLink {
                                 PrimoPublishedPilotView(memberID: memberID, name: standing.name)
                             } label: {
-                                standingRow(standing)
+                                standingRow(standing, scale: scale)
                             }
                         } else {
-                            standingRow(standing)
+                            standingRow(standing, scale: scale)
                         }
                     }
                 } else if let failure {
@@ -319,10 +325,11 @@ private struct PrimoPersonalRaceDetails: View {
         }
     }
 
-    private func standingRow(_ standing: PrimoPersonalStanding) -> some View {
+    private func standingRow(_ standing: PrimoPersonalStanding, scale: LapTimeScale) -> some View {
         LabeledContent {
             if let bestLap = standing.bestLap {
                 Text(verbatim: bestLap).monospacedDigit()
+                    .lapTint(ArchiveTime.milliseconds(bestLap), in: scale)
             }
         } label: {
             HStack(spacing: 10) {

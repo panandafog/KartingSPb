@@ -99,6 +99,7 @@ struct PrimoPersonalRaceLapsView: View {
                 if available.isEmpty {
                     Text("Покруговка этого заезда недоступна.").foregroundStyle(.secondary)
                 }
+                let scale = LapTimeScale(roster.compactMap { ArchiveTime.milliseconds($0.bestLap) })
                 ForEach(roster) { participant in
                     Toggle(isOn: Binding(get: { selection.contains(participant.id) }, set: { selected in
                         if selected { selection.insert(participant.id) } else { selection.remove(participant.id) }
@@ -109,7 +110,8 @@ struct PrimoPersonalRaceLapsView: View {
                             VStack(alignment: .leading) {
                                 Text(driverName(participant.name, rank: participant.rank))
                                 if let lap = participant.bestLap {
-                                    Text(verbatim: lap).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                                    Text(verbatim: lap).font(.caption).monospacedDigit()
+                                        .lapTint(ArchiveTime.milliseconds(lap), in: scale)
                                 }
                             }
                         }
@@ -128,9 +130,9 @@ struct PrimoPersonalRaceLapsView: View {
         List {
             Section("Круги") {
                 DataSourceNotice(.primoMobile)
-                let best = driver.lapResults.compactMap(\.time).min()
+                let table = LapTimeTable(driver.lapResults)
                 ForEach(driver.lapResults) { lap in
-                    LapResultRow(lap: lap, best: best != nil && lap.time == best)
+                    LapResultRow(lap: lap, table: table)
                 }
             }
         }

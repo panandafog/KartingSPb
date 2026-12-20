@@ -45,8 +45,9 @@ struct ActivityBoxKartView: View {
                 Text("На графике показаны лучший записанный круг карта в каждом заезде и среднее по этим кругам на тот момент.")
             }
             Section("Заезды") {
+                let scale = LapTimeScale(history.results.compactMap { ArchiveTime.milliseconds($0.bestLap) })
                 ForEach(history.results) { result in
-                    RaceLink(item: result)
+                    RaceLink(item: result, scale: scale)
                 }
             }
         } else {

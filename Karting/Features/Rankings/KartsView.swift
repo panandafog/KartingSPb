@@ -87,7 +87,9 @@ struct KartsView: View {
     }
 
     private func rows(_ entries: [CombinedKartRanking], scope: TimingRankingScope) -> some View {
-        ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+        let best = LapTimeScale(entries.map(\.bestLap))
+        let average = LapTimeScale(entries.compactMap(\.averageLap))
+        return ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
             NavigationLink {
                 if sort != .adjusted, !usesActivityBox, let archive = entry.archive {
                     KartDestination.archive(archive, period: scope.period).screen
@@ -95,12 +97,12 @@ struct KartsView: View {
                     CombinedKartView(track: scope.track, period: scope.period, entry: entry)
                 }
             } label: {
-                kartRow(entry, rank: index + 1)
+                kartRow(entry, rank: index + 1, best: best, average: average)
             }
         }
     }
 
-    private func kartRow(_ entry: CombinedKartRanking, rank: Int) -> some View {
+    private func kartRow(_ entry: CombinedKartRanking, rank: Int, best: LapTimeScale, average: LapTimeScale) -> some View {
         let ranked = sort != .average || entry.averageLap != nil
         let name = String(localized: "Карт №\(entry.id)")
         return VStack(alignment: .leading, spacing: 6) {
@@ -117,9 +119,10 @@ struct KartsView: View {
                 if sort == .adjusted, let adjusted = entry.adjusted {
                     Text("Сопоставлений: \(adjusted.comparisons)")
                 } else {
-                    Text("Лучший \(ArchiveTime.formatted(entry.bestLap))")
+                    Text("Лучший \(ArchiveTime.formatted(entry.bestLap))").lapTint(entry.bestLap, in: best)
                     Spacer()
                     Text(String(localized: "Среднее \(entry.averageLap.map(ArchiveTime.formatted) ?? "—")"))
+                        .lapTint(entry.averageLap, in: average)
                 }
             }
             .font(.subheadline)
@@ -233,12 +236,13 @@ private struct CombinedKartView: View {
             }
             Section("Заезды") {
                 if entry.heats.isEmpty { Text("Нет заездов с подтверждённым временем круга.").foregroundStyle(.secondary) }
+                let scale = LapTimeScale(entry.heats.map(\.lapTime))
                 ForEach(entry.heats) { result in
                     switch result.origin {
                     case .archive(let heat, _):
-                        RaceLink(item: .archived(heat, on: track, bestLap: result.lapTime))
+                        RaceLink(item: .archived(heat, on: track, bestLap: result.lapTime), scale: scale)
                     case .activityBox(let race):
-                        RaceLink(item: .observed(race, bestLap: result.lapTime))
+                        RaceLink(item: .observed(race, bestLap: result.lapTime), scale: scale)
                     }
                 }
             }

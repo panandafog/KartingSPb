@@ -1,6 +1,19 @@
 import SwiftUI
 
+struct LiveLapScales {
+    let last: LapTimeScale
+    let best: LapTimeScale
+    let average: LapTimeScale
+
+    init(_ drivers: [LiveDriver]) {
+        last = LapTimeScale(drivers.compactMap(\.lastLap))
+        best = LapTimeScale(drivers.compactMap(\.bestLap))
+        average = LapTimeScale(drivers.compactMap(\.averageLap))
+    }
+}
+
 struct LiveDriverRow: View {
+    let scales: LiveLapScales
     let driver: LiveDriver
     let pilot: PilotPresentation
     let showsLapProgress: Bool
@@ -85,9 +98,9 @@ struct LiveDriverRow: View {
     @ViewBuilder private var stats: some View {
         if let model = driver.kartModel { Text(model) }
         if let laps = driver.laps { Text("Кругов: \(laps)") }
-        if let last = driver.lastLap { Text("Последний: \(liveLapTime(last))") }
-        if let best = driver.bestLap { Text("Лучший: \(liveLapTime(best))") }
-        if let average = driver.averageLap { Text("Средний: \(liveLapTime(average))") }
+        if let last = driver.lastLap { Text("Последний: \(liveLapTime(last))").lapTint(last, in: scales.last) }
+        if let best = driver.bestLap { Text("Лучший: \(liveLapTime(best))").lapTint(best, in: scales.best) }
+        if let average = driver.averageLap { Text("Средний: \(liveLapTime(average))").lapTint(average, in: scales.average) }
     }
 
     @ViewBuilder private var timers: some View {

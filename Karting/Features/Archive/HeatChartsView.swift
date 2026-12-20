@@ -200,6 +200,7 @@ struct HeatChartsView: View {
                 HeatChartLapReading(driver: driver, point: $0)
             }
         }.sorted { ($0.point.value, $0.driver.colorIndex) < ($1.point.value, $1.driver.colorIndex) }
+        let scale = LapTimeScale(readings.map(\.point.value))
         let fastest = readings.first?.point.value
         if readings.isEmpty {
             Text("Нет отсечек на этом круге")
@@ -222,6 +223,7 @@ struct HeatChartsView: View {
                 Spacer(minLength: 4)
                 VStack(alignment: .trailing, spacing: 4) {
                     Text(metric == .position ? "P\(reading.point.value)" : ArchiveTime.formatted(reading.point.value))
+                        .lapTint(metric == .position ? nil : reading.point.value, in: scale)
                     if metric != .position, let fastest, fastest < reading.point.value {
                         Text("+\(ArchiveTime.formatted(reading.point.value - fastest))")
                             .font(.caption)
@@ -357,11 +359,12 @@ private struct HeatBestTimesSection: View {
             driver.best(for: metric, includeMarkedLaps: includeMarkedLaps).map { (driver: driver, time: $0) }
         }.sorted { ($0.time, $0.driver.colorIndex) < ($1.time, $1.driver.colorIndex) }
         if readings.count > 1, let fastest = readings.first?.time {
+            let scale = LapTimeScale(readings.map(\.time))
             Section("Сравнение лучших отсечек") {
                 ForEach(readings, id: \.driver.id) { reading in
                     LabeledContent {
                         VStack(alignment: .trailing) {
-                            Text(ArchiveTime.formatted(reading.time))
+                            Text(ArchiveTime.formatted(reading.time)).lapTint(reading.time, in: scale)
                             if reading.time > fastest {
                                 Text("+\(ArchiveTime.formatted(reading.time - fastest))").font(.caption).foregroundStyle(.secondary)
                             }
@@ -403,10 +406,11 @@ private struct HeatPublishedSectorsSection: View {
             ForEach(sectors) { sector in
                 DisclosureGroup("Сектор \(sector.id)") {
                     if let fastest = sector.readings.first?.time {
+                        let scale = LapTimeScale(sector.readings.map(\.time))
                         ForEach(sector.readings) { reading in
                             LabeledContent {
                                 VStack(alignment: .trailing) {
-                                    Text(ArchiveTime.formatted(reading.time))
+                                    Text(ArchiveTime.formatted(reading.time)).lapTint(reading.time, in: scale)
                                     if reading.time > fastest {
                                         Text("+\(ArchiveTime.formatted(reading.time - fastest))").font(.caption).foregroundStyle(.secondary)
                                     }

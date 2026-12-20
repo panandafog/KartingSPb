@@ -167,7 +167,8 @@ private struct MyRacesView: View {
                 Section {
                     DataSourceNotice(.activityBoxHistory)
                     if selected.isEmpty { Text("Заездов пока нет") }
-                    ForEach(selected) { race in RaceLink(item: .personal(race, on: track)) }
+                    let scale = LapTimeScale(selected.compactMap(\.personalBestLap))
+                    ForEach(selected) { race in RaceLink(item: .personal(race, on: track), scale: scale) }
                 }
             } else if let pageSize {
                 PrimoPersonalRaceHistory(pageSize: pageSize)
@@ -314,8 +315,9 @@ private struct ActivityBoxProtocolSearchView: View {
                         Text(personal.isEmpty ? String(localized: "Личных заездов пока нет.") : String(localized: "Совпадений нет."))
                             .foregroundStyle(.secondary)
                     }
+                    let scale = LapTimeScale(matches.compactMap(\.race.personalBestLap))
                     ForEach(matches) { entry in
-                        RaceLink(item: .personal(entry.race, on: track, matching: entry.matchingParticipants(search)))
+                        RaceLink(item: .personal(entry.race, on: track, matching: entry.matchingParticipants(search)), scale: scale)
                     }
                     let failed = personal.count(where: { $0.participants == nil })
                     if failed > 0 {
