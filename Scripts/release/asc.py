@@ -201,15 +201,11 @@ class Store:
             for media in ("appScreenshotSets", "appPreviewSets"):
                 if self.api.list(f"/v1/appStoreVersionLocalizations/{locale['id']}/{media}", {"limit": 200}):
                     raise ReleaseError("Initial draft contains media. Its version was preserved.")
-        try:
-            review = self.api.get(path + "/appStoreReviewDetail")
-        except ApiError as error:
-            if error.status != 404:
-                raise
-        else:
-            if any(review["attributes"].get(k) for k in ("contactFirstName", "contactLastName", "contactPhone",
-                                                          "contactEmail", "notes", "demoAccountName", "demoAccountPassword")):
-                raise ReleaseError("Initial draft contains review details. Its version was preserved.")
+        review = self._review_detail(version)
+        fields = ("contactFirstName", "contactLastName", "contactPhone", "contactEmail",
+                  "notes", "demoAccountName", "demoAccountPassword")
+        if review is not None and any(review["attributes"].get(k) for k in fields):
+            raise ReleaseError("Initial draft contains review details. Its version was preserved.")
         builds = self.api.list("/v1/builds", {
             "filter[app]": self.app["id"], "filter[preReleaseVersion.platform]": "IOS",
             "filter[preReleaseVersion.version]": self.identity["version"], "limit": 200,
@@ -351,18 +347,22 @@ class Store:
         self.report["metadata"] = "SUCCEEDED"
         return result
 
+    def _review_detail(self, version):
+        # An unset to-one relationship may return HTTP 200 with data: null or HTTP 404.
+        try:
+            return self.api.get(f"/v1/appStoreVersions/{version['id']}/appStoreReviewDetail")
+        except ApiError as error:
+            if error.status != 404:
+                raise
+            return None
+
     def configure_review(self, version, attrs):
         if self.guard()["id"] != version["id"]:
             raise ReleaseError("Draft changed during upload.")
         phone = os.environ.get("ASC_REVIEW_CONTACT_PHONE", "").strip()
         if phone:
             attrs = {**attrs, "contactPhone": phone}
-        try:
-            existing = self.api.get(f"/v1/appStoreVersions/{version['id']}/appStoreReviewDetail")
-        except ApiError as error:
-            if error.status != 404:
-                raise
-            existing = None
+        existing = self._review_detail(version)
         merged = (existing or {}).get("attributes", {}) | attrs
         missing = [key for key in ("contactFirstName", "contactLastName", "contactEmail", "contactPhone", "notes") if not merged.get(key)]
         if missing:
