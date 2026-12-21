@@ -115,8 +115,8 @@ private struct LiveLapProgressBar: View {
 
     var body: some View {
         if let startedAt, let duration {
-            TimelineView(.periodic(from: .now, by: 0.2)) { context in
-                let elapsed = context.date.timeIntervalSince(startedAt)
+            LiveClock(interval: 0.2) { date in
+                let elapsed = date.timeIntervalSince(startedAt)
                 ProgressView(value: min(1, max(0, elapsed / duration)))
                     .accessibilityLabel(String(localized: "Оценка прогресса круга"))
             }

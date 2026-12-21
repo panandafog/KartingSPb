@@ -46,3 +46,16 @@ jobs:
             DerivedData/Tests/TestRuns/
             ${{ runner.temp }}/karting-ci.log
           retention-days: 7
+
+  store:
+    name: App Store listing and screenshots
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: make store-check

@@ -160,6 +160,14 @@ extension DemoCircuit {
 
     func listen(to track: RaceTrack, onEvent: @escaping @Sendable (LiveTimingEvent) async throws -> Void) async throws {
         try await onEvent(.connected(.standard))
+        #if DEBUG && targetEnvironment(simulator)
+        if StoreScene.selected == .live {
+            let time = StoreScene.replayTime
+            try await onEvent(.update(receivedAt: time, race: snapshot(at: time)))
+            try await Task.sleep(for: .seconds(3600))
+            return
+        }
+        #endif
         while !Task.isCancelled {
             let time = Date.now
             try await onEvent(.update(receivedAt: time, race: snapshot(at: time)))

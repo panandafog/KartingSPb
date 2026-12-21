@@ -54,13 +54,13 @@ struct LiveTimingView: View {
                     }
                 }
                 if let race, race.progress != nil {
-                    TimelineView(.periodic(from: .now, by: 1)) { context in
-                        let clock = model.connection == .connected ? context.date : model.lastPacketAt ?? context.date
+                    LiveClock(interval: 1) { date in
+                        let clock = model.connection == .connected ? date : model.lastPacketAt ?? date
                         if let progress = race.progress(at: clock) { Text(progress.formatted).monospacedDigit() }
                     }
                 }
-                TimelineView(.periodic(from: .now, by: 1)) { context in
-                    Label(status(at: context.date), systemImage: model.connection == .connected ? "clock" : "wifi")
+                LiveClock(interval: 1) { date in
+                    Label(status(at: date), systemImage: model.connection == .connected ? "clock" : "wifi")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -96,14 +96,14 @@ struct LiveTimingView: View {
 
             if let race {
                 Section("Актуальность данных") {
-                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                    LiveClock(interval: 1) { date in
                         VStack(spacing: 10) {
                             if let timing = race.latestTiming {
                                 VStack(alignment: .leading, spacing: 4) {
                                     LabeledContent(timing.label.localizedResultText) {
                                         VStack(alignment: .trailing, spacing: 3) {
                                             Text(moscowDate(timing.date))
-                                            if let age = age(of: timing.date, at: context.date) {
+                                            if let age = age(of: timing.date, at: date) {
                                                 Text(age).font(.caption).foregroundStyle(.secondary)
                                             }
                                         }
@@ -117,7 +117,7 @@ struct LiveTimingView: View {
                             } else if !race.drivers.isEmpty {
                                 LabeledContent("Время отсечки", value: String(localized: "Нет данных"))
                             }
-                            if let lastPacket = model.lastPacketAt, let age = age(of: lastPacket, at: context.date) {
+                            if let lastPacket = model.lastPacketAt, let age = age(of: lastPacket, at: date) {
                                 VStack(alignment: .leading, spacing: 4) {
                                     LabeledContent("Пакет получен", value: age)
                                     DataSourceNotice(.onDevice)
@@ -413,5 +413,27 @@ private extension PilotLibrary {
             return false
         }
         return true
+    }
+}
+
+/// Keep the replay clock still while FramePilot checks for matching frames.
+struct LiveClock<Content: View>: View {
+    let interval: TimeInterval
+    @ViewBuilder let content: (Date) -> Content
+
+    var body: some View {
+        #if DEBUG && targetEnvironment(simulator)
+        if StoreScene.selected == .live {
+            content(StoreScene.replayTime)
+        } else {
+            clock
+        }
+        #else
+        clock
+        #endif
+    }
+
+    private var clock: some View {
+        TimelineView(.periodic(from: .now, by: interval)) { content($0.date) }
     }
 }
