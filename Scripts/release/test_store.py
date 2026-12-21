@@ -203,3 +203,18 @@ class StoreTests(TestCase):
         with self.assertRaises(ReleaseError):
             client.update(self.version, {"releaseType": "MANUAL"})
         client.token.assert_not_called()
+
+    def test_null_review_relationship_is_an_empty_initial_draft(self):
+        self.placeholder()
+        self.api.get.side_effect = None
+        self.api.get.return_value = None
+        self.assertEqual(self.store.draft_plan(), ("renumber", self.initial["id"]))
+        self.api.update.assert_not_called()
+        self.api.create.assert_not_called()
+
+    def test_review_permission_error_blocks_renumbering(self):
+        self.placeholder()
+        self.api.get.side_effect = ApiError(403, [], "GET")
+        with self.assertRaises(ApiError):
+            self.store.prepare_version(dry_run=False)
+        self.api.update.assert_not_called()
