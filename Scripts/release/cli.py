@@ -18,9 +18,11 @@ def run(mode, review=False):
     if review and mode in ("metadata", "upload") and not os.getenv("ASC_REVIEW_CONTACT_PHONE", "").strip():
         raise ReleaseError("Set ASC_REVIEW_CONTACT_PHONE to include review details.")
     store = Store(Client(), identity, config, {})
-    version = store.guard()
-    print("Editable version found.")
+    version = store.prepare_version(dry_run=mode == "status")
     if mode == "status":
+        return
+    print("Editable version confirmed.")
+    if mode == "prepare":
         return
     results = store.metadata(version, locales, copyright)
     if review:
@@ -34,7 +36,7 @@ def run(mode, review=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("mode", choices=["check", "status", "metadata", "upload"], nargs="?", default="check")
+    parser.add_argument("mode", choices=["check", "status", "prepare", "metadata", "upload"], nargs="?", default="check")
     parser.add_argument("--review-details", action="store_true")
     args = parser.parse_args()
     try:

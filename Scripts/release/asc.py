@@ -17,7 +17,7 @@ ACTIVE = {"WAITING_FOR_REVIEW", "IN_REVIEW", "UNRESOLVED_ISSUES", "CANCELING", "
 # A mutation must match this list. There is deliberately no PATCH reviewSubmissions,
 # appStoreVersionSubmissions, release request, phased release or pricing endpoint.
 MUTATIONS = {
-    "POST": [r"/v1/(appStoreVersionLocalizations|appInfoLocalizations|appStoreReviewDetails|appScreenshotSets|appScreenshots)"],
+    "POST": [r"/v1/(appStoreVersions|appStoreVersionLocalizations|appInfoLocalizations|appStoreReviewDetails|appScreenshotSets|appScreenshots)"],
     "PATCH": [r"/v1/(appStoreVersions|appStoreVersionLocalizations|appInfos|appInfoLocalizations|appStoreReviewDetails|appScreenshots)/[\w-]+",
               r"/v1/appScreenshotSets/[\w-]+/relationships/appScreenshots"],
     "DELETE": [r"/v1/appScreenshots/[\w-]+"]
@@ -74,7 +74,14 @@ class Client:
         if method != "GET":
             if parsed.query or not any(re.fullmatch(p, parsed.path) for p in MUTATIONS.get(method, [])):
                 raise ReleaseError("Refused mutation: submission/publishing endpoints are unavailable.")
-            if any(k in json.dumps(data or {}) for k in ('"submitted"', '"cancel"', '"releaseType"', '"earliestReleaseDate"')):
+            if method == "POST" and parsed.path == "/v1/appStoreVersions":
+                attrs = (data or {}).get("data", {}).get("attributes", {})
+                if (set(attrs) != {"platform", "versionString", "releaseType"}
+                        or attrs["platform"] != "IOS" or attrs["releaseType"] != "MANUAL"):
+                    raise ReleaseError("Only manual iOS drafts can be created.")
+            elif '"releaseType"' in json.dumps(data):
+                raise ReleaseError("Refused release policy change.")
+            if any(k in json.dumps(data) for k in ('"submitted"', '"cancel"', '"earliestReleaseDate"')):
                 raise ReleaseError("Refused submission or release-setting change.")
         if params:
             url += ("&" if parsed.query else "?") + urllib.parse.urlencode(params)
@@ -166,13 +173,109 @@ class Store:
         return [s for s in self.api.list(f"/v1/apps/{self.app['id']}/reviewSubmissions", {"filter[platform]": self.identity["platform"], "limit": 200})
                 if s["attributes"].get("platform") in (None, self.identity["platform"])]
 
-    def guard(self):
-        if any(state(s) in ACTIVE for s in self.submissions()):
+    def _inventory(self):
+        submissions = self.submissions()
+        if any(state(s) in ACTIVE for s in submissions):
             raise ReleaseError("An active review exists. Resolve it in App Store Connect first.")
-        matches = [v for v in self.versions() if v["attributes"]["versionString"] == self.identity["version"]]
-        if len(matches) != 1 or state(matches[0]) not in EDITABLE:
-            raise ReleaseError(f"Prepare the editable iOS {self.identity['version']} draft in App Store Connect first.")
-        return matches[0]
+        versions = self.versions()
+        target = self.identity["version"]
+        matches = [v for v in versions if v["attributes"]["versionString"] == target]
+        if len(matches) > 1 or (matches and state(matches[0]) not in EDITABLE):
+            raise ReleaseError(f"iOS {target} is not uniquely editable. Check the version and review state.")
+        return (matches[0] if matches else None), versions, submissions
+
+    def guard(self):
+        version, _, _ = self._inventory()
+        if not version:
+            raise ReleaseError(f"Editable iOS {self.identity['version']} draft missing. Run status again.")
+        return version
+
+    def _check_placeholder(self, version):
+        path = "/v1/appStoreVersions/" + version["id"]
+        if self.api.request("GET", path + "/relationships/build").get("data", "unknown") is not None:
+            raise ReleaseError("Initial draft already has a build or the link is unknown.")
+        fields = ("description", "keywords", "marketingUrl", "promotionalText", "supportUrl", "whatsNew")
+        for locale in self.api.list(path + "/appStoreVersionLocalizations", {"limit": 200}):
+            if any(locale["attributes"].get(field) for field in fields):
+                raise ReleaseError("Initial draft contains listing text. Its version was preserved.")
+            for media in ("appScreenshotSets", "appPreviewSets"):
+                if self.api.list(f"/v1/appStoreVersionLocalizations/{locale['id']}/{media}", {"limit": 200}):
+                    raise ReleaseError("Initial draft contains media. Its version was preserved.")
+        try:
+            review = self.api.get(path + "/appStoreReviewDetail")
+        except ApiError as error:
+            if error.status != 404:
+                raise
+        else:
+            if any(review["attributes"].get(k) for k in ("contactFirstName", "contactLastName", "contactPhone",
+                                                          "contactEmail", "notes", "demoAccountName", "demoAccountPassword")):
+                raise ReleaseError("Initial draft contains review details. Its version was preserved.")
+        builds = self.api.list("/v1/builds", {
+            "filter[app]": self.app["id"], "filter[preReleaseVersion.platform]": "IOS",
+            "filter[preReleaseVersion.version]": self.identity["version"], "limit": 200,
+        })
+        if not any(b["attributes"].get("processingState") == "VALID"
+                   and not b["attributes"].get("expired")
+                   and b["attributes"].get("buildAudienceType") != "INTERNAL_ONLY" for b in builds):
+            raise ReleaseError(f"Upload a valid App Store build for {self.identity['version']} before renumbering.")
+
+    def draft_plan(self):
+        target = self.identity["version"]
+        match, versions, submissions = self._inventory()
+        if match:
+            return "existing", match["id"]
+        if len(versions) == 1 and not submissions:
+            first = versions[0]
+            if (state(first) == "PREPARE_FOR_SUBMISSION"
+                    and first["attributes"]["versionString"] in {"1.0", "1.0.0"}):
+                self._check_placeholder(first)
+                return "renumber", first["id"]
+        published = {"READY_FOR_DISTRIBUTION", "READY_FOR_SALE", "REPLACED_WITH_NEW_VERSION",
+                     "DEVELOPER_REMOVED_FROM_SALE", "REMOVED_FROM_SALE"}
+        def number(value):
+            parts = tuple(map(int, value.split(".")))
+            return parts + (0,) * (3 - len(parts))
+        if any(state(v) not in published or number(v["attributes"]["versionString"]) >= number(target)
+               for v in versions):
+            raise ReleaseError(f"Cannot create iOS {target}. Existing versions preserved. "
+                               + ", ".join(self.report["availableVersions"]))
+        return "create", None
+
+    def prepare_version(self, *, dry_run):
+        try:
+            action, identifier = self.draft_plan()
+        finally:
+            if "availableVersions" in self.report:
+                print("Current iOS versions:", ", ".join(self.report["availableVersions"]) or "none", flush=True)
+        target = self.identity["version"]
+        print(f"Draft plan for {target}: {action}")
+        if dry_run:
+            return None
+        if action == "existing":
+            return self.guard()
+        if action == "renumber":
+            # Recheck the entire draft, including media, immediately before PATCH.
+            if self.draft_plan() != (action, identifier):
+                raise ReleaseError("Initial draft changed. Run status again.")
+            self.api.update({"type": "appStoreVersions", "id": identifier}, {"versionString": target})
+        else:
+            try:
+                created = self.api.create("appStoreVersions", {
+                    "platform": "IOS", "versionString": target, "releaseType": "MANUAL",
+                }, {"app": ("apps", self.app["id"])})
+                identifier = created["id"]
+            except ApiError as error:
+                if error.status != 409:
+                    raise
+                # A concurrent run may have created exactly this draft.
+                match, _, _ = self._inventory()
+                if not match:
+                    raise
+                return match
+        actual = self.guard()
+        if actual["id"] != identifier:
+            raise ReleaseError("Unexpected draft returned by Apple. Run status again.")
+        return actual
 
     def editable_info(self):
         infos = self.api.list(f"/v1/apps/{self.app['id']}/appInfos", {"limit": 200})

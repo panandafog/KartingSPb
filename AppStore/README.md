@@ -31,7 +31,7 @@ For one missing or blank shot, run e.g. `sh Scripts/framepilot.sh retry light iP
 
 ## Manual GitHub Action
 
-After the workflow reaches the default branch, open **Actions → Prepare App Store listing** and select `main` or `dev`. Both point at the same Apple app. Prepare an editable iOS version in App Store Connect matching the listing first.
+After the workflow reaches the default branch, open **Actions → Prepare App Store listing** and select `main` or `dev`. Both point at the same Apple app. Run **status** first. The target iOS version comes from the listing and must match Xcode.
 
 Configure the **app-store** environment with deployment branches limited to `main` and `dev`. Use a team API key with permission to edit this app's listing. Add these environment secrets through GitHub settings.
 
@@ -46,9 +46,12 @@ On macOS, `base64 -i /path/to/key.p8 | tr -d '\n' | pbcopy` copies the encoded v
 
 | Mode | Effect |
 | --- | --- |
-| status | Read-only check of app identity, version and draft state. Default. |
-| metadata | Update category, name, subtitle, URLs, promotional text, description, keywords and copyright. Include release notes for updates. |
+| status | Read-only preview of the current versions and planned action. Default. |
+| prepare | Find or prepare the version only. No listing or review changes. |
+| metadata | Prepare the version and update category, name, subtitle, URLs, promotional text, description, keywords and copyright. Include release notes for updates. |
 | upload | Same changes plus eight screenshots per device and locale, light first. |
+
+If the matching draft is editable, it is reused. For a new release, the workflow creates a version with manual release. For the first release, Apple may already have a single 1.0 or 1.0.0 placeholder. The workflow can change just that number when the draft is empty, has no build or submission history, and a valid App Store build exists for the requested version. Conflicting drafts, active reviews and older target versions stop the run. The workflow never deletes a version.
 
 Select **Include review contact, demo credentials and notes** only when ready to update those fields. This uses the demo in the listing and the private phone secret. The Russian folder maps to Apple's `ru`. Existing matching screenshots are reused. Unrelated manual images block replacement in that set. A partial failure may leave earlier changes in the draft. Inspect the error, resolve it and rerun the same mode.
 
