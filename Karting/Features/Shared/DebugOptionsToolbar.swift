@@ -1,8 +1,14 @@
+#if DEBUG
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 struct DebugOptionsToolbar: ViewModifier {
     let report: (@MainActor () async throws -> String)?
+    var allowsSaving = false
+    @State private var saving = false
+    @State private var document: DebugText?
+    @State private var exporting = false
     @AppStorage("showsDebugOptions") private var showsDebugOptions = false
     @State private var attempt = 0
     @State private var loading = false
@@ -17,9 +23,18 @@ struct DebugOptionsToolbar: ViewModifier {
                         Menu {
                             Menu("Debug", systemImage: "ladybug") {
                                 Button("Copy debug info", systemImage: "doc.on.doc") {
+                                    saving = false
                                     loading = true
                                     copied = false
                                     attempt += 1
+                                }
+                                if allowsSaving {
+                                    Button("Сохранить диагностику", systemImage: "square.and.arrow.down") {
+                                        saving = true
+                                        loading = true
+                                        copied = false
+                                        attempt += 1
+                                    }
                                 }
                             }
                         } label: {
@@ -35,6 +50,11 @@ struct DebugOptionsToolbar: ViewModifier {
                     }
                 }
             }
+            .fileExporter(isPresented: $exporting, document: document, contentType: .plainText,
+                          defaultFilename: "Driver-Display.txt") { result in
+                if case .failure(let error) = result { failure = error.localizedDescription }
+                document = nil
+            }
             .overlay(alignment: .top) {
                 if copied {
                     Text("Debug info copied")
@@ -47,17 +67,7 @@ struct DebugOptionsToolbar: ViewModifier {
                 }
             }
             .task(id: showsDebugOptions ? attempt : 0) {
-                guard showsDebugOptions, loading, let report else { return }
-                do {
-                    let text = try await report()
-                    guard !Task.isCancelled, showsDebugOptions else { return }
-                    UIPasteboard.general.string = text
-                    copied = true
-                } catch {
-                    guard !Task.isCancelled, showsDebugOptions else { return }
-                    failure = error.localizedDescription
-                }
-                loading = false
+                await exportReport()
             }
             .task(id: copied) {
                 guard copied, (try? await Task.sleep(for: .seconds(2))) != nil else { return }
@@ -74,9 +84,55 @@ struct DebugOptionsToolbar: ViewModifier {
             }
     }
 
+    private func exportReport() async {
+        guard showsDebugOptions, loading, let report else { return }
+        do {
+            let text = try await DebugText.sanitized(report())
+            guard !Task.isCancelled, showsDebugOptions else { return }
+            if saving {
+                document = DebugText(text: text)
+                exporting = true
+            } else {
+                UIPasteboard.general.setItems([[UTType.utf8PlainText.identifier: text]],
+                                              options: [.localOnly: true, .expirationDate: Date.now.addingTimeInterval(300)])
+                copied = true
+            }
+        } catch {
+            guard !Task.isCancelled, showsDebugOptions else { return }
+            failure = error.localizedDescription
+        }
+        loading = false
+    }
+
     private func reset() {
         loading = false
         copied = false
         failure = nil
     }
 }
+
+struct DebugText: FileDocument {
+    static func sanitized(_ report: String) -> String {
+        report.replacingOccurrences(of: #"(?i)[^\s@]+@[^\s@]+\.[^\s@]+"#, with: "[email]", options: .regularExpression)
+            .replacingOccurrences(of: #"(?im)\b(authorization|cookie|set-cookie|password|token|loginCode|passcode|secret)\s*[:=][^\r\n]*"#,
+                                  with: "$1: [redacted]", options: .regularExpression)
+            .replacingOccurrences(of: #"(?i)\b(?:https?|wss?)://\S+"#, with: "[url]", options: .regularExpression)
+    }
+
+    static var readableContentTypes: [UTType] { [.plainText] }
+    let text: String
+
+    init(text: String) { self.text = text }
+
+    init(configuration: ReadConfiguration) throws {
+        guard let data = configuration.file.regularFileContents, let value = String(data: data, encoding: .utf8) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        text = value
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: Data(text.utf8))
+    }
+}
+#endif

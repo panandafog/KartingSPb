@@ -1,10 +1,10 @@
-import CoreImage.CIFilterBuiltins
 import SwiftUI
 
 struct ActivityBoxProfileView: View {
     let track: RaceTrack
     @Environment(\.appServices) private var services
     @Environment(PilotLibrary.self) private var library
+    @Environment(\.demo) private var demo
     @FocusState private var focus: Field?
     @State private var personalPilot: PersonalPilotPresentation?
     @State private var raceLicenseQR: String?
@@ -14,6 +14,7 @@ struct ActivityBoxProfileView: View {
     @State private var ready = false
     @State private var loading = false
     @State private var error: String?
+    @State private var remember = true
     @State private var email = ""
     @State private var emailWasEdited = false
     @State private var code = ""
@@ -40,7 +41,9 @@ struct ActivityBoxProfileView: View {
             }
         }
         .navigationTitle("Профиль")
+        #if DEBUG
         .modifier(DebugOptionsToolbar(report: { await services.activityBoxAccounts.raceLicenseDebugReport(on: track) }))
+        #endif
         .task { await loadAccount() }
         .sheet(item: $linking) { pilot in
             PilotLinkSheet(pilot: pilot, initialSearch: library.legacyProfile(on: track)?.name ?? pilot.name)
@@ -82,22 +85,10 @@ struct ActivityBoxProfileView: View {
                     .autocorrectionDisabled()
                     .focused($focus, equals: .email)
                     .disabled(codeRequested || loading)
-                if codeRequested || savedCode != nil {
-                    TextField(String(localized: "Код из письма"), text: $code)
-                        .textContentType(.oneTimeCode)
-                        .keyboardType(.asciiCapable)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .focused($focus, equals: .code)
-                        .disabled(loading)
-                        .privacySensitive()
-                        .onSubmit { if canConfirm { action = .confirm } }
-                }
-                if loading {
-                    LoadingIndicator("Вход в Activity Box…")
-                } else if canConfirm {
-                    Button("Войти") { action = .confirm }
-                        .buttonStyle(.borderedProminent)
+                if DemoLogin.isReserved(email) {
+                    DemoSignInFields()
+                } else {
+                    clubCredentials
                 }
             } header: {
                 Text("Вход в Activity Box · \(track.name)")
@@ -114,35 +105,64 @@ struct ActivityBoxProfileView: View {
                     Text("Укажите почту, с которой вы входите в Activity Box.")
                 }
             }
-            Section {
-                if codeRequested {
-                    Button("Отправить код ещё раз") { action = .requestCode }
-                    Button("Изменить почту") {
-                        codeRequested = false
-                        code = savedCode ?? ""
-                        error = nil
-                        focus = .email
-                    }
-                } else if savedCode != nil {
-                    Button("Получить новый код") { action = .requestCode }
-                } else {
-                    Button("Получить код") { action = .requestCode }
-                        .disabled(email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-                if savedCode != nil {
-                    Button("Забыть сохранённый код", role: .destructive) { action = .forgetCode }
-                }
+            if !DemoLogin.isReserved(email) {
+                codeActions
+                SignInPrivacySection(isPrimo: false, remember: remember)
             }
-            .disabled(loading)
+            DemoSignInHint()
         }
         .task { await fillSuggestedEmail() }
         .task(id: email) { [address = email] in
-            guard !address.isEmpty else { return }
+            guard !address.isEmpty, !DemoLogin.isReserved(address) else { return }
             let remembered = await services.activityBoxAccounts.savedSignInCode(for: address, on: track)
             guard !Task.isCancelled, email == address, !codeRequested else { return }
             savedCode = remembered
             if code.isEmpty { code = remembered ?? "" }
         }
+    }
+
+    @ViewBuilder private var clubCredentials: some View {
+        if codeRequested || savedCode != nil {
+            SecureField(String(localized: "Код из письма"), text: $code)
+                .textContentType(.oneTimeCode)
+                .keyboardType(.asciiCapable)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .focused($focus, equals: .code)
+                .disabled(loading)
+                .privacySensitive()
+                .onSubmit { if canConfirm { action = .confirm } }
+        }
+        Toggle("Запомнить вход", isOn: $remember).disabled(loading)
+        if loading {
+            LoadingIndicator("Вход в Activity Box…")
+        } else if canConfirm {
+            Button("Войти") { action = .confirm }
+                .buttonStyle(.borderedProminent)
+        }
+    }
+
+    private var codeActions: some View {
+        Section {
+            if codeRequested {
+                Button("Отправить код ещё раз") { action = .requestCode }
+                Button("Изменить почту") {
+                    codeRequested = false
+                    code = savedCode ?? ""
+                    error = nil
+                    focus = .email
+                }
+            } else if savedCode != nil {
+                Button("Получить новый код") { action = .requestCode }
+            } else {
+                Button("Получить код") { action = .requestCode }
+                    .disabled(email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+            if savedCode != nil {
+                Button("Забыть сохранённый код", role: .destructive) { action = .forgetCode }
+            }
+        }
+        .disabled(loading)
     }
 
     private func fillSuggestedEmail() async {
@@ -151,96 +171,65 @@ struct ActivityBoxProfileView: View {
               !Task.isCancelled, email.isEmpty, !emailWasEdited, !codeRequested else { return }
         email = suggestion
     }
+}
 
+extension ActivityBoxProfileView {
     private func profile(_ pilot: PersonalPilotPresentation) -> some View {
         List {
-            Section {
-                DataSourceNotice(showingSavedProfile ? .onDevice : .activityBoxProfile)
-                PilotHeading(name: pilot.name, subtitle: pilot.alias, portrait: library.account(on: track),
-                             portraitSize: 56, allowsPortraitPreview: true)
-                if raceLicenseQR != nil {
-                    Button { showingRaceLicense = true } label: {
-                        Label("Гоночная лицензия", systemImage: "qrcode")
-                    }
-                } else if !loading {
-                    Text("Activity Box пока не вернул QR-код лицензии.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                if let since = pilot.memberSince { LabeledContent("Участник с", value: since.formatted(ArchiveTime.displayDate)) }
-                if showingSavedProfile {
-                    if loading {
-                        LoadingIndicator("Обновление профиля…")
-                    } else {
-                        Text("Показан сохранённый профиль").font(.footnote).foregroundStyle(.secondary)
-                    }
-                }
-            } header: {
-                Text("Activity Box · \(track.name)")
+            ProfileHeader(name: pilot.name, subtitle: pilot.alias, payload: raceLicenseQR,
+                          expanded: $showingRaceLicense) { size in
+                ActivityBoxPortrait(pilot: library.account(on: track), size: size, fallbackName: pilot.name, allowsPreview: true)
             }
-            Section("Статистика") {
-                DataSourceNotice(showingSavedProfile ? .onDevice : .activityBoxProfile)
-                ForEach(pilot.statistics) { fact in
-                    LabeledContent(fact.localizedLabel, value: fact.localizedValue).monospacedDigit()
+            DataSourceNotice(showingSavedProfile ? .onDevice : .activityBoxProfile)
+            if raceLicenseQR == nil && !loading {
+                Text("Activity Box пока не вернул QR-код лицензии.").font(.footnote).foregroundStyle(.secondary)
+            }
+            if showingSavedProfile {
+                if loading {
+                    LoadingIndicator("Обновление профиля…")
+                } else {
+                    Text("Показан сохранённый профиль").font(.footnote).foregroundStyle(.secondary)
                 }
             }
-            memberships(pilot.memberships)
-            if let pilot = library.account(on: track) {
-                Section("Связанный профиль") {
-                    if let archive = library.archivePilot(for: pilot) {
-                        NavigationLink(archive.displayName) {
-                            AnyView(PilotCardView(identity: PilotIdentity(archive: archive, activityBox: pilot),
-                                                   isPersonalProfile: true, initialSource: .standard))
-                        }
-                    } else {
-                        Button("Связать с публичным профилем") { linking = pilot }
-                    }
-                }
+            ActivityBoxProfileHistory(track: track, pilot: pilot, saved: showingSavedProfile)
+            if pilot.historyUnavailable && !loading {
+                Button("Повторить загрузку заездов") { action = .reload }
             }
-            if !pilot.races.isEmpty {
-                Section("Мои лучшие круги") {
-                    DataSourceNotice(.activityBoxHistory)
-                    if pilot.trend.points.isEmpty {
-                        Text("В загруженных заездах пока нет результатов с датой и временем круга.")
-                            .foregroundStyle(.secondary)
-                    } else {
-                        LapTrendChart(trend: pilot.trend)
-                    }
-                }
-            }
-            Section("Мои заезды") {
-                if !pilot.historyUnavailable { DataSourceNotice(.activityBoxHistory) }
-                if pilot.historyUnavailable {
-                    if !showingSavedProfile || !loading {
-                        Button("Повторить загрузку заездов") { action = .reload }
-                    }
-                } else if pilot.races.isEmpty {
-                    Text("В Activity Box пока нет заездов.").foregroundStyle(.secondary)
-                }
-                ForEach(pilot.races) { race in
-                    RaceLink(item: race)
-                }
-            }
+            ActivityBoxClubLinks(track: track, memberships: pilot.memberships, saved: showingSavedProfile)
+            linkedProfile
             Section {
                 if let error { Text(error).font(.footnote).foregroundStyle(.secondary) }
-                Button("Выйти из Activity Box", role: .destructive) { action = .signOut }
-                    .disabled(loading)
+                if demo.active {
+                    Button("Выйти из деморежима", action: demo.toggle)
+                } else {
+                    Button("Выйти из Activity Box", role: .destructive) { action = .signOut }
+                        .disabled(loading)
+                }
+            }
+        }
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if let profile = pilot.editableProfile, !showingSavedProfile {
+                ToolbarItem(placement: .topBarLeading) {
+                    ActivityBoxEditButton(track: track, profile: profile, onSaved: loadAccount)
+                        .labelStyle(.iconOnly)
+                        .disabled(loading)
+                }
             }
         }
         .refreshable { await loadAccount() }
     }
 
-    @ViewBuilder
-    private func memberships(_ memberships: [ResultFact]) -> some View {
-        if !memberships.isEmpty {
-            Section("Членство") {
-                DataSourceNotice(showingSavedProfile ? .onDevice : .activityBoxProfile)
-                ForEach(Array(memberships.enumerated()), id: \.offset) { _, membership in
-                    if membership.value.isEmpty {
-                        Text(membership.label)
-                    } else {
-                        LabeledContent(membership.label, value: membership.value)
+    @ViewBuilder private var linkedProfile: some View {
+        if let pilot = library.account(on: track) {
+            Section("Связанный профиль") {
+                if let archive = library.archivePilot(for: pilot) {
+                    NavigationLink(archive.displayName) {
+                        AnyView(PilotCardView(identity: PilotIdentity(archive: archive, activityBox: pilot),
+                                               isPersonalProfile: true))
                     }
+                } else {
+                    Button("Связать с публичным профилем") { linking = pilot }
                 }
             }
         }
@@ -251,7 +240,9 @@ struct ActivityBoxProfileView: View {
     private var canConfirm: Bool {
         !loading && !trimmedCode.isEmpty && (codeRequested || (!savedCodeRejected && trimmedCode.lowercased() == savedCode))
     }
+}
 
+extension ActivityBoxProfileView {
     private func loadAccount() async {
         guard !loading, !Task.isCancelled else { return }
         loading = true
@@ -275,7 +266,7 @@ struct ActivityBoxProfileView: View {
             await loadAccount()
             return
         }
-        guard !loading, !Task.isCancelled else { return }
+        guard !loading, !Task.isCancelled, action == .signOut || !DemoLogin.isReserved(email) else { return }
         loading = true
         error = nil
         defer { loading = false }
@@ -292,9 +283,9 @@ struct ActivityBoxProfileView: View {
                 focus = .code
             case .confirm:
                 if usesSavedCode {
-                    try await accounts.signIn(withSavedCode: trimmedCode, email: email, device: device, on: track)
+                    try await accounts.signIn(withSavedCode: trimmedCode, email: email, device: device, on: track, remember: remember)
                 } else {
-                    try await accounts.confirm(code: trimmedCode, on: track)
+                    try await accounts.confirm(code: trimmedCode, on: track, remember: remember)
                 }
                 code = ""
                 savedCode = nil
@@ -340,7 +331,7 @@ struct ActivityBoxProfileView: View {
     }
 
     private func applyAccount(_ account: ActivityBoxAccount?) {
-        personalPilot = account.map { PersonalPilotPresentation(account: $0, on: track) }
+        personalPilot = account.map { PersonalPilotPresentation(account: $0) }
         if raceLicenseQR != account?.raceLicenseQR { showingRaceLicense = false }
         raceLicenseQR = account?.raceLicenseQR
         raceLicenseSignInCode = account?.raceLicenseSignInCode
@@ -369,11 +360,17 @@ private struct ActivityBoxRaceLicenseView: View {
     let payload: String
     let signInCode: String?
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var showsCode = false
+    @Environment(\.demo) private var demo
     private let portraitSize: CGFloat = 72
 
     var body: some View {
         NavigationStack {
             ScrollView {
+                if demo.active {
+                    Text("Демо · Лицензия недействительна").font(.headline).foregroundStyle(.secondary)
+                }
                 if let image = qrImage {
                     licenseCard(image)
                         .padding(.top, portraitSize / 2)
@@ -383,6 +380,14 @@ private struct ActivityBoxRaceLicenseView: View {
             }
             .safeAreaPadding(16)
             .background(Color(uiColor: .systemGroupedBackground))
+            .onChange(of: scenePhase) { _, phase in
+                if phase != .active { showsCode = false }
+            }
+            .task(id: showsCode) {
+                guard showsCode else { return }
+                do { try await Task.sleep(for: .seconds(15)) } catch { return }
+                showsCode = false
+            }
             .navigationTitle("Гоночная лицензия")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -414,11 +419,24 @@ private struct ActivityBoxRaceLicenseView: View {
                     .resizable()
                     .scaledToFit()
                 if let signInCode {
-                    Text(verbatim: signInCode)
-                        .font(.title3.monospaced())
-                        .foregroundStyle(.black)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.65)
+                    if showsCode && scenePhase == .active {
+                        Text(verbatim: signInCode)
+                            .font(.title3.monospaced())
+                            .foregroundStyle(.black)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.65)
+                    }
+                    Button {
+                        showsCode.toggle()
+                    } label: {
+                        if showsCode {
+                            Label("Скрыть код входа", systemImage: "eye.slash")
+                        } else {
+                            Label("Показать код входа", systemImage: "eye")
+                        }
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(.black)
                 }
             }
         }
@@ -436,10 +454,5 @@ private struct ActivityBoxRaceLicenseView: View {
         .frame(maxWidth: .infinity)
     }
 
-    private var qrImage: CGImage? {
-        let filter = CIFilter.qrCodeGenerator()
-        filter.message = Data(payload.utf8)
-        guard let output = filter.outputImage else { return nil }
-        return CIContext().createCGImage(output, from: output.extent)
-    }
+    private var qrImage: CGImage? { KartingQRCode.image(for: payload) }
 }

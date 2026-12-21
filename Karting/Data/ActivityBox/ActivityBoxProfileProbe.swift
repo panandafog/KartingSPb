@@ -64,10 +64,6 @@ enum ActivityBoxProfileProbe {
                                          result: DriverResult, owner: ActivityBoxProfile?) -> Evidence {
         var evidence = Evidence(lines: [String(localized: "Activity Box · проверка участника")],
                                 ids: Set([result.activityBoxPersonID].compactMap { $0 }))
-        let kart = result.kartForBestLap ?? String(localized: "нет")
-        let lap = result.bestLap ?? String(localized: "нет")
-        let participant = String(localized: "Участник · \(result.name), карт лучшего круга \(kart), круг \(lap)")
-        evidence.lines.append(participant)
         if let date = race.startedAt {
             let day = date.formatted(ArchiveTime.displayDate)
             let time = date.formatted(ArchiveTime.displayClock)
@@ -245,14 +241,15 @@ extension ActivityBoxProfileProbe {
 
     private static func rankingSweep(resource: String, groups: [String?], window: ClosedRange<Date>,
                                      read: @escaping Read) async -> [Response] {
-        let base = [URLQueryItem(name: "rscId", value: resource), URLQueryItem(name: "sorting", value: "0")]
+        let base = [URLQueryItem(name: "rscId", value: resource)]
             + ActivityBoxAccountClient.rankingDateParameters(window)
         return await withTaskGroup(of: (Int, Response).self) { tasks in
-            let targets = Array(groups.enumerated())
+            let targets = Array((groups + groups).enumerated())
             var pending = targets.dropFirst(4).makeIterator()
             let request: @Sendable ((offset: Int, element: String?)) async -> (Int, Response) = { entry in
                 let (index, group) = entry
-                let query = base + (group.map { [URLQueryItem(name: "scgId", value: $0)] } ?? [])
+                let order = URLQueryItem(name: "sorting", value: index < groups.count ? "0" : "1")
+                let query = base + [order] + (group.map { [URLQueryItem(name: "scgId", value: $0)] } ?? [])
                 return (index, await response("ranking.recordsV2", query: query, read: read))
             }
             for entry in targets.prefix(4) {
@@ -303,8 +300,7 @@ extension ActivityBoxProfileProbe {
         guard let personID = verified ?? (candidates.count == 1 ? candidates.first : nil) else {
             return [String(localized: "Подтверждённого personId нет. Кандидатов из рейтинга \(candidates.count).")]
         }
-        let canPrint = personID.range(of: #"\A[0-9]{1,24}\z"#, options: .regularExpression) != nil || UUID(uuidString: personID) != nil
-        let identifier = canPrint ? personID : String(localized: "найден")
+        let identifier = String(localized: "найден")
         let label = verified != nil ? String(localized: "Подтверждённый personId") : String(localized: "Кандидат personId по нику")
         let profile = await profileEvidence(personID: personID, raceID: raceID, read: read)
         let lines = ["\(label) · \(identifier)"] + profile.lines
@@ -447,10 +443,8 @@ extension ActivityBoxProfileProbe {
             for candidate in ordered {
                 try Task.checkCancellation()
                 if let id = candidate.pilotID,
-                   let heat = try await context.archive.heat(matching: candidate, for: pilot) {
+                   try await context.archive.heat(matching: candidate, for: pilot) != nil {
                     evidence.ids.insert(id)
-                    let pilotID = pilot.reference.id
-                    evidence.lines.append(String(localized: "Сверка с публичным архивом · профиль \(pilotID), заезд \(heat.id) в \(heat.time) МСК"))
                 }
             }
             evidence.lines.append(String(localized: "Сверка с публичным архивом · подтверждённых ID \(evidence.ids.count)"))

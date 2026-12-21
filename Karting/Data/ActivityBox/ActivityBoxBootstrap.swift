@@ -13,6 +13,7 @@ struct ActivityBoxBootstrap: Sendable {
         let token = try JSONDecoder().decode(String.self, from: data)
         guard ActivityBoxSession.validHeader(token) else { throw ActivityBoxAccountError.unavailable }
         session.deviceToken = token.trimmingCharacters(in: .whitespacesAndNewlines)
+        session.deviceKind = device
         return session
     }
 
@@ -28,6 +29,8 @@ struct ActivityBoxBootstrap: Sendable {
         updated.authorizationID = session.authorizationID
         updated.signInAddress = session.signInAddress
         updated.raceLicenseTag = session.raceLicenseTag
+        updated.deviceKind = session.deviceKind
+        updated.tokenGeneration = session.tokenGeneration
         return updated
     }
 
@@ -72,7 +75,10 @@ struct ActivityBoxBootstrap: Sendable {
 
     private static let usedRoutes: Set<String> = {
         var routes: Set<String> = ["device.token", "login.basicLogin", "person.profileV2", "person.profile", "person.hasPerson",
-                                   "person.picture", "activity-history.list", "activity-history.details", "racestatistics.session",
+                                   "person.picture", "person.setProfile", "person.setPicture",
+                                   "orders.listV2", "orders.downloadReceipt", "person.hasValidMembershipsV2",
+                                   "activity-history.activity-results", "dashboard.dataV7", "inbox.messages",
+                                   "activity-history.list", "activity-history.details", "racestatistics.session",
                                    "racestatistics.laps", "livetiming.settings", "ranking.settingsV2", "ranking.recordsV2"]
         routes.formUnion(ActivityBoxProfileProbe.experimentalRoutes)
         return routes

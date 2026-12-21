@@ -1,8 +1,10 @@
 import SwiftUI
 
 struct DriverResultRow: View {
+    @State private var showsPrimoPortrait = false
     let result: DriverResult
     let pilot: PilotPresentation
+    let scale: LapTimeScale
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
@@ -11,13 +13,20 @@ struct DriverResultRow: View {
                 .foregroundStyle(.secondary)
                 .frame(minWidth: 22, alignment: .leading)
                 .accessibilityLabel(String(localized: "Место \(result.position ?? String(localized: "не указано"))"))
-            ActivityBoxPortrait(pilot: pilot.identity.activityBox, size: 28)
-                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
+            Group {
+                if pilot.track == .primo {
+                    PrimoMemberPortrait(name: pilot.name, finish: PilotRaceMatch.Finish(result), size: 28)
+                } else {
+                    ActivityBoxPortrait(pilot: pilot.identity.activityBox, size: 28)
+                }
+            }
+            .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     Text(pilot.name.localizedDriverName)
                     if pilot.isMe { Text("Вы").font(.caption).foregroundStyle(.tint) }
                 }
+                if showsPrimoPortrait { DataSourceNotice(.apexPhoto) }
                 if let nickname = result.nickname {
                     Text(nickname)
                         .font(.subheadline)
@@ -39,6 +48,7 @@ struct DriverResultRow: View {
             VStack(alignment: .trailing, spacing: 4) {
                 if let best = result.bestLap {
                     Text(best)
+                        .lapTint(ArchiveTime.milliseconds(best), in: scale)
                         .accessibilityLabel(String(localized: "Лучший круг \(best)"))
                         .accessibilityIdentifier("best-lap-\(result.id)")
                 }
@@ -48,5 +58,6 @@ struct DriverResultRow: View {
             }
             .monospacedDigit()
         }
+        .onPreferenceChange(PrimoPortraitVisible.self) { showsPrimoPortrait = $0 }
     }
 }

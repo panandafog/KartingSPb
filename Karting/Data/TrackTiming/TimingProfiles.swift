@@ -16,6 +16,7 @@ struct TimingProfiles: PilotCatalog {
     let http: any HTTPTransport
 
     func recentPilots(for track: RaceTrack) async throws -> [Pilot] {
+        if track == .primo { return [] }
         let url = TimingArchive.archiveURL(for: track)
         var racesURL = url
         racesURL.append(queryItems: [URLQueryItem(name: "m", value: "races")])
@@ -46,6 +47,7 @@ struct TimingProfiles: PilotCatalog {
     }
 
     func pilotRankings(for scope: TimingRankingScope) async throws -> [PilotRanking] {
+        if scope.track == .primo { return [] }
         let url = Self.rankingURL(for: scope, kind: .driver)
         return try Self.parsePilotRankings(await http.html(at: url), url: url)
     }
@@ -67,6 +69,7 @@ struct TimingProfiles: PilotCatalog {
     }
 
     func kartRankings(for scope: TimingRankingScope) async throws -> [KartRanking] {
+        if scope.track == .primo { return try await PrimoArchive(http: http).kartRankings(for: scope) }
         let url = Self.rankingURL(for: scope, kind: .kart)
         let index = try Self.parseKartRankings(await http.html(at: url), url: url)
         let ranked = await withTaskGroup(of: (Int, KartLapSample?).self) { group in
@@ -124,35 +127,41 @@ struct TimingProfiles: PilotCatalog {
     }
 
     func profile(_ reference: TimingProfileReference, period: TimingPeriod) async throws -> TimingProfile {
-        let url = profileURL(reference, period: period)
+        if reference.track == .primo {
+            let rankings = try await kartRankings(for: TimingRankingScope(track: .primo, period: period))
+            let sample = rankings.first { $0.id == reference }?.sample
+            return TimingProfile(name: String(localized: "Карт №\(reference.id)"), lapCount: nil,
+                                 heatCount: sample?.heatCount, results: sample?.results ?? [])
+        }
+        guard let url = profileURL(reference, period: period) else { throw ArchiveError.format }
         return try Self.parse(await http.html(at: url), reference: reference)
     }
 
-    func listedHeats(for reference: TimingProfileReference, on day: Date) async throws -> [HeatSummary] {
-        guard reference.kind == .driver else { return [] }
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = ArchiveTime.moscow
-        let start = calendar.startOfDay(for: day)
-        guard let end = calendar.date(byAdding: .day, value: 1, to: start) else { return [] }
-        let date = start.formatted(ArchiveTime.archiveDate)
-        var cursor = Int(end.timeIntervalSince1970)
-        var heats: [HeatSummary] = []
-        var seen: Set<Int> = []
-        while cursor > Int(start.timeIntervalSince1970) {
+    func listedHeats(for drivers: Set<TimingProfileReference>, on day: Date) async throws -> [TimingProfileReference: [HeatSummary]] {
+        guard let track = drivers.first?.track, drivers.allSatisfy({ $0.kind == .driver && $0.track == track }),
+              let range = ArchiveTime.day(containing: day) else { return [:] }
+        let date = range.lowerBound.formatted(ArchiveTime.archiveDate)
+        var cursor = Int(range.upperBound.timeIntervalSince1970)
+        var heats: [TimingProfileReference: [HeatSummary]] = [:]
+        var seen = Set<Int>()
+        while cursor > Int(range.lowerBound.timeIntervalSince1970) {
             try Task.checkCancellation()
-            let url = TimingArchive.historyURL(for: reference.track, before: cursor)
+            let url = TimingArchive.historyURL(for: track, before: cursor)
             let html = try await http.html(at: url)
-            let page = try TimingArchive.parseHistory(html, track: reference.track, before: cursor)
-            let ids = TimingArchive.listedHeatIDs(containing: reference, in: html, url: url)
-            heats += page.days.filter { $0.id == date }.flatMap(\.heats).filter { ids.contains($0.id) && seen.insert($0.id).inserted }
-            guard let next = page.nextCursor else { break }
+            let page = try TimingArchive.parseHistory(html, track: track, before: cursor)
+            let rosters = TimingArchive.listedDrivers(on: track, in: html, url: url)
+            for heat in page.days.filter({ $0.id == date }).flatMap(\.heats) where seen.insert(heat.id).inserted {
+                for driver in drivers.intersection(rosters[heat.id] ?? []) { heats[driver, default: []].append(heat) }
+            }
+            guard let next = page.nextCursor, next < cursor else { break }
             cursor = next
         }
         return heats
     }
 
-    func profileURL(_ reference: TimingProfileReference, period: TimingPeriod) -> URL {
-        Self.url(for: reference, period: period)
+    func profileURL(_ reference: TimingProfileReference, period: TimingPeriod) -> URL? {
+        if reference.track == .primo { return PrimoArchive.url }
+        return Self.url(for: reference, period: period)
     }
 
     static func url(for reference: TimingProfileReference, period: TimingPeriod) -> URL {

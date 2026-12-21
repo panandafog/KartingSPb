@@ -67,17 +67,19 @@ extension TimingArchive {
         })
     }
 
-    static func listedHeatIDs(containing reference: TimingProfileReference, in html: String, url: URL) -> Set<Int> {
-        let rows = ArchiveHTML.matches("(?is)" + heatLink(on: reference.track), in: html)
+    static func listedDrivers(on track: RaceTrack, in html: String, url: URL) -> [Int: Set<TimingProfileReference>] {
+        let rows = ArchiveHTML.matches("(?is)" + heatLink(on: track), in: html)
         let text = html as NSString
-        let ids = rows.enumerated().compactMap { index, match -> Int? in
+        var rosters: [Int: Set<TimingProfileReference>] = [:]
+        for (index, match) in rows.enumerated() {
+            guard let id = ArchiveHTML.group(1, of: match, in: html).flatMap(Int.init) else { continue }
             let start = NSMaxRange(match.range)
             let end = index + 1 < rows.count ? rows[index + 1].range.location : text.length
             let excerpt = text.substring(with: NSRange(location: start, length: end - start))
-            guard TimingProfiles.parseRecentPilots(excerpt, url: url).contains(where: { $0.reference == reference }) else { return nil }
-            return ArchiveHTML.group(1, of: match, in: html).flatMap(Int.init)
+            let pilots = TimingProfiles.parseRecentPilots(excerpt, url: url)
+            rosters[id, default: []].formUnion(pilots.map(\.reference).filter { $0.track == track })
         }
-        return Set(ids)
+        return rosters
     }
 
     private static func heatLink(on track: RaceTrack) -> String {

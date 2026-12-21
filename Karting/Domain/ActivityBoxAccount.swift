@@ -10,6 +10,7 @@ struct ActivityBoxAccount: Sendable {
 
 struct ActivityBoxProfile: Codable, Sendable {
     let personId: String
+    let allowEdit: Bool?
     let alias: String?
     let firstName: String?
     let name: String?
@@ -52,7 +53,7 @@ struct ActivityBoxRaceSummary: Decodable, Identifiable, Sendable {
     let bestTimeMs: String?
     let finishPosition: Int?
     let winner: String?
-    private let winnerPersonID: ActivityBoxPilotIdentity.PersonID?
+    let winnerPersonID: ActivityBoxPilotIdentity.PersonID?
 
     private enum CodingKeys: String, CodingKey {
         case id, name, date, bestTime, bestTimeMs, finishPosition, winner
@@ -121,7 +122,7 @@ enum ActivityBoxDate {
 struct ActivityBoxPilotRanking: Decodable, Hashable, Sendable {
     let position: Int
     let participant: String?
-    private let profileID: ActivityBoxPilotIdentity.PersonID?
+    let profileID: ActivityBoxPilotIdentity.PersonID?
     let kart: String?
     let date: String?
     let score: String?
@@ -143,33 +144,75 @@ struct ActivityBoxPilotRanking: Decodable, Hashable, Sendable {
 }
 
 struct ActivityBoxRacePortraits: Sendable {
-    private struct ResultKey: Hashable {
+    private struct LapKey: Hashable {
         let alias: String
-        let kart: String
         let bestLap: Int
 
-        init?(name: String?, kart: String?, bestLap: Int?) {
+        init?(name: String?, bestLap: Int?) {
             guard let alias = name?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
                   !alias.isEmpty, alias != "без имени", alias != "-", alias != "—",
-                  let kart = ActivityBoxKartRecord.kartNumber(kart), let bestLap, bestLap > 0 else { return nil }
+                  let bestLap, bestLap > 0 else { return nil }
             self.alias = alias
-            self.kart = kart
             self.bestLap = bestLap
         }
+    }
+
+    private struct ResultKey: Hashable {
+        let lap: LapKey
+        let kart: String?
+    }
+
+    private struct Candidate: Hashable {
+        let date: Date
+        let kart: String?
+        let id: String?
     }
 
     let track: RaceTrack
     let startedAt: Date
     private let matches: [ResultKey: [String?]]
 
-    init(track: RaceTrack, startedAt: Date, records: [ActivityBoxPilotRanking], windows: [ClosedRange<Date>]? = nil) {
+    init(track: RaceTrack, startedAt: Date, records: [ActivityBoxPilotRanking], windows: [ClosedRange<Date>]? = nil,
+         finishes: [PilotRaceMatch.Finish] = []) {
         self.track = track
         self.startedAt = startedAt
         let windows = windows ?? [Self.window(around: startedAt)]
-        matches = records.reduce(into: [:]) { index, record in
-            guard let date = record.recordedAt, windows.contains(where: { $0.contains(date) }),
-                  let key = ResultKey(name: record.participant, kart: record.kart, bestLap: record.lapTime) else { return }
-            index[key, default: []].append(record.pilotID)
+        let roster = finishes.compactMap { finish -> ResultKey? in
+            guard let lap = LapKey(name: finish.name, bestLap: finish.bestLap) else { return nil }
+            return ResultKey(lap: lap, kart: ActivityBoxKartRecord.kartNumber(finish.kart))
+        }
+        var index: [ResultKey: [String?]] = [:]
+        var candidates: [LapKey: Set<Candidate>] = [:]
+        for record in records {
+            guard let date = record.recordedAt, let lap = LapKey(name: record.participant, bestLap: record.lapTime) else { continue }
+            let kart = ActivityBoxKartRecord.kartNumber(record.kart)
+            let inWindow = windows.contains { $0.contains(date) }
+            if inWindow, let kart {
+                index[ResultKey(lap: lap, kart: kart), default: []].append(record.pilotID)
+            }
+            if inWindow || (-3600...1800).contains(date.timeIntervalSince(startedAt)) {
+                candidates[lap, default: []].insert(Candidate(date: date, kart: kart, id: record.pilotID))
+            }
+        }
+        Self.addCorroboratedMatches(roster: roster, candidates: candidates, to: &index)
+        matches = index
+    }
+
+    // Rankings can carry the scheduled time. Require multiple independent results in that exact slot.
+    private static func addCorroboratedMatches(roster: [ResultKey], candidates: [LapKey: Set<Candidate>],
+                                               to index: inout [ResultKey: [String?]]) {
+        var slots: [Date: [ResultKey: Candidate]] = [:]
+        for (lap, results) in Dictionary(grouping: roster, by: \.lap) {
+            guard results.count == 1, let result = results.first, let options = candidates[lap] else { continue }
+            let compatible = options.filter { result.kart == nil || result.kart == $0.kart }
+            guard compatible.count == 1, let record = compatible.first, record.kart != nil, record.id != nil else { continue }
+            slots[record.date, default: [:]][result] = record
+        }
+        for group in slots.values {
+            guard group.count >= 2, Set(group.keys.map(\.lap.alias)).count >= 2,
+                  Set(group.values.map(\.kart)).count == group.count,
+                  Set(group.values.map(\.id)).count == group.count else { continue }
+            for (key, candidate) in group { index[key, default: []].append(candidate.id) }
         }
     }
 
@@ -178,9 +221,33 @@ struct ActivityBoxRacePortraits: Sendable {
     }
 
     func pilot(name: String, kart: String?, bestLap: Int?) -> ActivityBoxFavoritePilot? {
-        guard let key = ResultKey(name: name, kart: kart, bestLap: bestLap), let candidates = matches[key],
+        guard let lap = LapKey(name: name, bestLap: bestLap),
+              let candidates = matches[ResultKey(lap: lap, kart: ActivityBoxKartRecord.kartNumber(kart))],
               let id = candidates.first ?? nil, candidates.allSatisfy({ $0 == id }) else { return nil }
         return ActivityBoxFavoritePilot(track: track, id: id, name: name)
+    }
+}
+
+extension LiveRace {
+    func memberComparison(track: RaceTrack, startedAt: Date, records: [ActivityBoxPilotRanking], windows: [ClosedRange<Date>]) -> String {
+        let finishes = drivers.compactMap { driver in
+            PilotRaceMatch.Finish(name: driver.name ?? "", position: driver.position, bestLap: driver.bestLap, kart: driver.kart)
+        }
+        let portraits = ActivityBoxRacePortraits(track: track, startedAt: startedAt, records: records,
+                                                 windows: windows, finishes: finishes)
+        let members = drivers.compactMap(\.diagnosticWebMemberID)
+        let counts = Dictionary(grouping: members, by: { $0 })
+        let rows = drivers.compactMap { driver -> (member: String, person: String)? in
+            guard let member = driver.diagnosticWebMemberID, counts[member]?.count == 1,
+                  let name = driver.name, let kart = ActivityBoxKartRecord.kartNumber(driver.kart),
+                  let pilot = portraits.pilot(name: name, kart: kart, bestLap: driver.bestLap) else { return nil }
+            return (member, pilot.id)
+        }
+        let unique = Dictionary(grouping: rows, by: { $0.person }).values.filter { $0.count == 1 }.compactMap(\.first)
+        let equal = unique.filter { $0.member == $0.person }.count
+        let duplicates = counts.values.filter { $0.count > 1 }.count
+        return "M values=\(members.count) duplicate groups=\(duplicates) ranking rows=\(records.count) "
+            + "comparable=\(unique.count) equal=\(equal) different=\(unique.count - equal)"
     }
 }
 
@@ -326,7 +393,39 @@ protocol ActivityBoxKartObservations: Sendable {
     func kartStatistics(for period: TimingPeriod, on track: RaceTrack) async -> [ActivityBoxObservedKart]
 }
 
+struct ActivityBoxProfileFields: Encodable, Equatable, Sendable {
+    var firstName: String
+    var name: String
+    var alias: String
+
+    init(_ profile: ActivityBoxProfile) {
+        firstName = profile.firstName ?? ""
+        name = profile.name ?? ""
+        alias = profile.alias ?? ""
+    }
+
+    var trimmed: Self {
+        var result = self
+        result.firstName = firstName.trimmingCharacters(in: .whitespacesAndNewlines)
+        result.name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        result.alias = alias.trimmingCharacters(in: .whitespacesAndNewlines)
+        return result
+    }
+}
+
+enum ActivityBoxProfileChange: Sendable {
+    case fields(ActivityBoxProfileFields)
+    case photo(Data)
+}
+
 protocol ActivityBoxAccounts: Sendable {
+    func updateProfile(_ change: ActivityBoxProfileChange, owner: String, on track: RaceTrack) async throws
+    func orders(on track: RaceTrack) async throws -> [ClubOrder]
+    func receipt(for bill: ClubOrder.Bill, on track: RaceTrack) async throws -> Data
+    func membershipStatus(on track: RaceTrack) async throws -> ClubMembershipStatus
+    func raceCards(for raceID: String, on track: RaceTrack) async throws -> RaceCards
+    func schedule(on track: RaceTrack) async throws -> ClubDashboardItem.Schedule?
+    func messages(on track: RaceTrack) async throws -> [ClubMessage]
     func hasSavedSession(on track: RaceTrack) async throws -> Bool
     func suggestedSignInEmail(for track: RaceTrack) async -> String?
     func savedSignInCode(for email: String, on track: RaceTrack) async -> String?
@@ -334,14 +433,15 @@ protocol ActivityBoxAccounts: Sendable {
     func needsSignInEmail(on track: RaceTrack) async throws -> Bool
     func rememberSignInEmail(_ email: String, on track: RaceTrack) async throws
     func requestCode(email: String, device: ActivityBoxDeviceKind, on track: RaceTrack) async throws
-    func confirm(code: String, on track: RaceTrack) async throws
-    func signIn(withSavedCode code: String, email: String, device: ActivityBoxDeviceKind, on track: RaceTrack) async throws
+    func confirm(code: String, on track: RaceTrack, remember: Bool) async throws
+    func signIn(withSavedCode code: String, email: String, device: ActivityBoxDeviceKind, on track: RaceTrack, remember: Bool) async throws
     func cachedAccount(on track: RaceTrack) async throws -> ActivityBoxAccount?
     func account(on track: RaceTrack) async throws -> ActivityBoxAccount?
     func raceLicenseDebugReport(on track: RaceTrack) async -> String
     func recentRaces(on track: RaceTrack) async throws -> [ActivityBoxRaceSummary]?
     func personalProtocols(on track: RaceTrack, limit: Int?) async throws -> [ActivityBoxProtocolEntry]?
     func enrichedProtocol(_ entry: ActivityBoxProtocolEntry, on track: RaceTrack) async throws -> ActivityBoxProtocolEntry?
+    func indexRankings(on track: RaceTrack, plan: PilotIndexPlan) async throws -> [ActivityBoxPilotRanking]?
     func pilotRankings(on track: RaceTrack, period: TimingPeriod?) async throws -> [ActivityBoxPilotRanking]?
     func publishedPilotRecords(on track: RaceTrack, during windows: [ClosedRange<Date>], raceID: String?) async throws -> [ActivityBoxPilotRanking]
     func racePortraits(on track: RaceTrack, startedAt: Date) async -> ActivityBoxRacePortraits?
@@ -359,7 +459,7 @@ extension ActivityBoxAccounts {
     }
 }
 
-enum ActivityBoxDeviceKind: Int, Sendable {
+enum ActivityBoxDeviceKind: Int, Codable, Sendable {
     case phone = 1
     case tablet = 2
 }

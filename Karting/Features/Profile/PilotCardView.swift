@@ -5,37 +5,29 @@ struct PilotCardView: View {
     var details: PilotCardDetails?
     var isPersonalProfile = false
     var onMarkedAsMe: (() -> Void)?
-    var initialSource: ArchiveAPI?
     var raceStart: Date?
     @Environment(PilotLibrary.self) private var library
     @Environment(\.archiveAPI) private var api
-    @State private var displayedSource: ArchiveAPI?
     @State private var linking: LinkTarget?
 
     private var archive: Pilot? { identity.archive ?? identity.activityBox.flatMap(library.archivePilot(for:)) }
     private var activityBox: ActivityBoxFavoritePilot? {
-        if let archive = identity.archive { return library.activityBoxPilot(for: archive.reference) }
-        return identity.activityBox
+        guard let archive = identity.archive else { return identity.activityBox }
+        if let linked = library.activityBoxPilot(for: archive.reference) { return linked }
+        guard let candidate = identity.activityBox, candidate.track == archive.reference.track,
+              library.allowsAutoLink(candidate), library.archivePilot(for: candidate) == nil else { return nil }
+        return candidate
     }
 
     var body: some View {
+        let box = api == .activityBox || archive == nil ? activityBox : nil
         Group {
-            if let activityBox, archive == nil || (displayedSource ?? initialSource ?? api) == .activityBox {
-                if library.isMe(activityBox) {
-                    AnyView(ActivityBoxProfileView(track: activityBox.track))
-                } else {
-                    ActivityBoxPilotDetailsView(pilot: activityBox, initialDetails: details, raceStart: raceStart, onUnavailable: {
-                        if displayedSource == nil, archive != nil { displayedSource = .standard }
-                    })
-                    .id(PilotIdentity(archive: nil, activityBox: activityBox).id)
-                }
-            } else if let archive {
-                AnyView(TimingProfileView(
-                    reference: archive.reference, knownPilot: archive, isPersonalProfile: isPersonalProfile,
-                    onMarkedAsMe: onMarkedAsMe, onUnavailable: {
-                        if displayedSource == nil, activityBox != nil { displayedSource = .activityBox }
-                    }
-                ))
+            if !isPersonalProfile, let box, library.isMe(box) {
+                AnyView(ActivityBoxProfileView(track: box.track))
+            } else {
+                PilotDetailsView(archive: archive, box: box, initialDetails: details, raceStart: raceStart,
+                                 isPersonalProfile: isPersonalProfile, onMarkedAsMe: onMarkedAsMe)
+                    .id(CardKey(archive: archive?.reference, track: box?.track, boxID: box?.id))
             }
         }
         .toolbar {
@@ -56,8 +48,6 @@ struct PilotCardView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         if archive != nil {
-                            Button("Данные Activity Box") { displayedSource = .activityBox }
-                            Button("Данные публичного архива") { displayedSource = .standard }
                             Button("Разъединить профили", role: .destructive) { library.unlink(activityBox) }
                         } else {
                             Button("Связать с публичным профилем") { linking = .activityBox(activityBox) }
@@ -80,6 +70,12 @@ struct PilotCardView: View {
             case .archive(let archive): ActivityBoxPilotLinkSheet(archive: archive)
             }
         }
+    }
+
+    private struct CardKey: Hashable {
+        let archive: TimingProfileReference?
+        let track: RaceTrack?
+        let boxID: String?
     }
 
     private enum LinkTarget: Identifiable {
@@ -131,61 +127,60 @@ extension PilotCardView {
     }
 }
 
+struct PilotPlaceholder: View {
+    let name: String?
+    let size: CGFloat
+
+    var body: some View {
+        if let name, let initial = name.first(where: { $0.isLetter || $0.isNumber }) {
+            Text(verbatim: String(initial).uppercased())
+                .font(.system(size: size * 0.43, weight: .semibold, design: .rounded))
+                .foregroundStyle(Color.accentColor)
+                .frame(width: size, height: size)
+                .background(Color.accentColor.opacity(0.13), in: Circle())
+                .accessibilityHidden(true)
+        } else {
+            Image(systemName: "person.crop.circle.fill")
+                .font(.system(size: size))
+                .foregroundStyle(.tertiary)
+                .frame(width: size, height: size)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
 struct ActivityBoxPortrait: View {
     let pilot: ActivityBoxFavoritePilot?
     let size: CGFloat
+    var fallbackName: String?
     var showsSource = false
     var allowsPreview = false
     @Environment(\.appServices) private var services
     @Environment(PilotLibrary.self) private var library
     @State private var portrait: (Request, UIImage)?
-    @State private var showingPreview = false
 
     private struct Request: Equatable {
         let track: RaceTrack
         let personID: String
+        let version: UUID?
     }
 
     var body: some View {
         let request = pilot.flatMap { pilot in
-            library.hasActivityBoxSession(on: pilot.track) ? Request(track: pilot.track, personID: pilot.id) : nil
+            guard library.hasActivityBoxSession(on: pilot.track) else { return nil as Request? }
+            let version = library.isMe(pilot) ? library.portraitVersions[pilot.track] : nil
+            return Request(track: pilot.track, personID: pilot.id, version: version)
         }
         VStack(alignment: .leading, spacing: 4) {
             if let (loaded, image) = portrait, loaded == request {
                 if allowsPreview {
-                    Button {
-                        showingPreview = true
-                    } label: {
-                        thumbnail(image)
-                    }
-                    .buttonStyle(.plain)
-                    .fullScreenCover(isPresented: $showingPreview) {
-                        NavigationStack {
-                            ZStack {
-                                Color.black.ignoresSafeArea()
-                                Image(uiImage: image)
-                                    .resizable()
-                                    .scaledToFit()
-                                    .accessibilityLabel(String(localized: "Фото пилота"))
-                            }
-                            .toolbar {
-                                ToolbarItem(placement: .cancellationAction) {
-                                    Button("Закрыть", systemImage: "xmark") { showingPreview = false }
-                                }
-                            }
-                        }
-                        .preferredColorScheme(.dark)
-                    }
+                    PreviewablePortrait(image: image, size: size)
                 } else {
                     thumbnail(image)
                 }
                 if showsSource { DataSourceNotice(.activityBoxPhoto) }
             } else {
-                Image(systemName: "person.crop.circle.fill")
-                    .font(.system(size: size))
-                    .foregroundStyle(.tertiary)
-                    .frame(width: size, height: size)
-                    .accessibilityHidden(true)
+                PilotPlaceholder(name: fallbackName, size: size)
             }
         }
         .task(id: request) {
@@ -263,7 +258,7 @@ struct PilotHeading: View {
 
 extension PilotCardView {
     init(pilot: PilotPresentation, raceStart: Date? = nil) {
-        self.init(identity: pilot.identity, initialSource: pilot.preferredSource, raceStart: raceStart)
+        self.init(identity: pilot.identity, raceStart: raceStart)
     }
 }
 
@@ -297,113 +292,6 @@ struct PilotLinkSheet: View {
             dismiss()
         } else {
             conflict = true
-        }
-    }
-}
-
-struct ActivityBoxPilotDetailsView: View {
-    let pilot: ActivityBoxFavoritePilot
-    var initialDetails: PilotCardDetails?
-    var raceStart: Date?
-    var onUnavailable: (() -> Void)?
-    var selectionTitle = String(localized: "Связать этот профиль")
-    var onSelect: (() -> Void)?
-    @Environment(\.appServices) private var services
-    @Environment(PilotLibrary.self) private var library
-    @State private var loaded: PilotCardDetails?
-    @State private var message: String?
-    @State private var retry = 0
-
-    private var details: PilotCardDetails? { initialDetails ?? loaded }
-
-    var body: some View {
-        List {
-            if let onSelect {
-                Section { Button(selectionTitle, action: onSelect) }
-            }
-            Section {
-                DataSourceNotice(sources: details?.sources ?? [.onDevice])
-                PilotHeading(name: details?.pilot.name ?? pilot.name, portrait: pilot, portraitSize: 64, allowsPortraitPreview: true)
-                LabeledContent("ID Activity Box", value: pilot.id).textSelection(.enabled)
-                if let details, details.kind == .directory {
-                    factRows(details.facts)
-                }
-            }
-            if let details {
-                if details.kind == .ranking {
-                    Section("Рекорд Activity Box") {
-                        DataSourceNotice(.activityBoxRanking)
-                        factRows(details.facts)
-                    }
-                }
-                if !details.periodResults.isEmpty {
-                    Section(details.kind == .ranking ? String(localized: "Результаты по периодам") : String(localized: "Рекорды по периодам")) {
-                        DataSourceNotice(.activityBoxRanking)
-                        factRows(details.periodResults)
-                    }
-                }
-                if onSelect == nil, let archive = library.archivePilot(for: pilot) {
-                    PilotArchiveHistorySection(pilot: archive)
-                }
-                if !details.victories.isEmpty {
-                    Section("Победы в ваших заездах") {
-                        DataSourceNotice(.activityBoxHistory)
-                        ForEach(details.victories) { race in
-                            RaceLink(item: .personal(race, on: pilot.track, showsPersonalResult: false))
-                        }
-                    }
-                }
-                if !details.appearances.isEmpty {
-                    Section("Заезды из ваших протоколов") {
-                        DataSourceNotice(.activityBoxProtocol)
-                        ForEach(details.appearances) { race in
-                            RaceLink(item: .personal(race, on: pilot.track, showsPersonalResult: false))
-                        }
-                    }
-                }
-            } else if let message {
-                Text(message).foregroundStyle(.secondary)
-                NavigationLink(String(localized: "Искать по заездам")) {
-                    AnyView(ActivityBoxPilotDirectoryView(track: pilot.track, initialSearch: pilot.name, raceStart: raceStart))
-                }
-                Button("Обновить") { retry += 1 }
-            } else {
-                LoadingIndicator("Загрузка карточки…")
-            }
-        }
-        .navigationTitle(details?.pilot.name ?? pilot.name)
-        .navigationBarTitleDisplayMode(.inline)
-        .task(id: retry) {
-            if initialDetails == nil { await load() }
-        }
-        .task(id: details?.pilot.id) {
-            if onSelect == nil { await details?.linkPublicProfile(using: services, library: library) }
-        }
-    }
-
-    private func factRows(_ facts: [ResultFact]) -> some View {
-        ForEach(facts) { fact in
-            LabeledContent(fact.localizedLabel, value: fact.localizedValue).monospacedDigit()
-        }
-    }
-
-    private func load() async {
-        message = nil
-        do {
-            let result = try await PilotCardDetails.load(pilot, using: services.activityBoxAccounts)
-            try Task.checkCancellation()
-            switch result {
-            case .ready(let details):
-                loaded = details
-            case .unavailable(let reason):
-                message = reason
-                onUnavailable?()
-            }
-        } catch {
-            if !Task.isCancelled {
-                message = String(localized: "Не удалось загрузить каталог Activity Box.")
-                onUnavailable?()
-            }
         }
     }
 }

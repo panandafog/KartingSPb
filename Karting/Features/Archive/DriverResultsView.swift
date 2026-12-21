@@ -4,7 +4,9 @@ struct DriverResultsView: View {
     let result: DriverResult
     let pits: [PitVisitResult]
     let source: DataSource
-    let pilot: PilotPresentation
+    let resolvePilot: @MainActor () -> PilotPresentation
+    let completeLookup: @MainActor () async -> Void
+    private var pilot: PilotPresentation { resolvePilot() }
     let allowsSearch: Bool
     let raceStart: Date?
     let activityBoxRace: ActivityBoxRaceSummary?
@@ -15,22 +17,28 @@ struct DriverResultsView: View {
     @Environment(PilotLibrary.self) private var library
     @State private var archiveMatch: (lookup: ArchiveRacePilotLookup, pilot: Pilot)?
 
-    private var archiveLookup: ArchiveRacePilotLookup? {
+    private var raceLookup: ArchiveRacePilotLookup? {
         guard allowsSearch || api == .activityBox || source == .kartChronoArchive, let raceStart,
               let finish = PilotRaceMatch.Finish(result) else { return nil }
+        return ArchiveRacePilotLookup(track: pilot.track, startedAt: raceStart, finish: finish)
+    }
+
+    private var archiveLookup: ArchiveRacePilotLookup? {
+        guard let raceLookup else { return nil }
         if let archive = pilot.identity.archive {
             guard library.hasActivityBoxSession(on: pilot.track), library.activityBoxPilot(for: archive.reference) == nil else { return nil }
         } else if let activityBox = pilot.identity.activityBox, library.archivePilot(for: activityBox) != nil {
             return nil
         }
-        return ArchiveRacePilotLookup(track: pilot.track, startedAt: raceStart, finish: finish)
+        return raceLookup
     }
 
     private var matchedArchivePilot: Pilot? {
-        guard let archiveMatch, archiveMatch.lookup == archiveLookup else { return nil }
+        guard let archiveMatch, archiveMatch.lookup == raceLookup else { return nil }
         return archiveMatch.pilot
     }
 
+    #if DEBUG
     private var debugReport: (@MainActor () async throws -> String)? {
         guard let race = activityBoxRace else { return nil }
         return { [services, result, track = pilot.track] in
@@ -39,6 +47,7 @@ struct DriverResultsView: View {
                                                                             observedRaces: observedRaces, archive: services.archive)
         }
     }
+    #endif
 
     var body: some View {
         List {
@@ -87,7 +96,8 @@ struct DriverResultsView: View {
                             .padding(.vertical, 8)
                     }
                     NavigationLink {
-                        HeatChartsView(title: result.name.localizedDriverName, drivers: [result], source: source, initialMetric: .lapTime)
+                        HeatChartsView(title: result.name.localizedDriverName, drivers: [result], source: source,
+                                       initialMetric: .lapTime, portrait: { _ in pilot.identity.activityBox })
                     } label: {
                         Label("Графики пилота", systemImage: "chart.xyaxis.line")
                     }
@@ -95,8 +105,9 @@ struct DriverResultsView: View {
             }
             if !result.lapResults.isEmpty {
                 Section("Покруговка") {
+                    let table = LapTimeTable(result.lapResults)
                     ForEach(result.lapResults) { lap in
-                        LapResultRow(lap: lap, best: lap.isPaceLap && lap.number == result.bestLapNumber)
+                        LapResultRow(lap: lap, table: table)
                     }
                 }
             }
@@ -113,15 +124,21 @@ struct DriverResultsView: View {
         }
         .navigationTitle("Результат заезда")
         .navigationBarTitleDisplayMode(.inline)
+        #if DEBUG
         .modifier(DebugOptionsToolbar(report: debugReport))
+        #endif
         .task(id: archiveLookup) { [lookup = archiveLookup] in
             guard let lookup else { return }
+            if pilot.identity.activityBox == nil {
+                await completeLookup()
+                guard !Task.isCancelled, archiveLookup == lookup else { return }
+            }
             let archived = if let known = pilot.identity.archive { known } else { try? await lookup.pilot(in: services.archive) }
             guard let match = archived, !Task.isCancelled else { return }
             archiveMatch = (lookup, match)
             onArchiveMatch(match)
             if let activityBox = pilot.identity.activityBox, library.allowsAutoLink(activityBox) {
-                library.link(match, with: activityBox)
+                library.rememberConfirmed([PilotLink(archive: match, activityBox: activityBox)], on: activityBox.track)
             } else {
                 await PilotPresentation.linkVerifiedArchiveProfile(match, matchedBy: lookup, raceID: activityBoxRace?.id,
                                                                    services: services, library: library)
@@ -130,9 +147,10 @@ struct DriverResultsView: View {
     }
 }
 
-private struct LapResultRow: View {
+struct LapResultRow: View {
     let lap: LapResult
-    let best: Bool
+    let table: LapTimeTable
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -141,7 +159,7 @@ private struct LapResultRow: View {
                 Spacer()
                 if let time = lap.time {
                     Text(ArchiveTime.formatted(time))
-                        .fontWeight(best ? .semibold : .regular)
+                        .lapTint(lap.isPaceLap ? time : nil, in: table.laps)
                         .monospacedDigit()
                 }
             }
@@ -150,15 +168,30 @@ private struct LapResultRow: View {
                 lap.gap.map { String(localized: "\($0) до лидера") },
                 lap.interval.map { String(localized: "\($0) до предыдущего") }
             ].compactMap { $0 }
-            let sectors = lap.sectors.enumerated().compactMap { index, value in
-                value.map { "S\(index + 1) \(ArchiveTime.formatted($0))" }
+            Group {
+                if !timing.isEmpty { Text(timing.joined(separator: " · ")) }
+                if !lap.sectors.isEmpty { Text(sectorTimes) }
+                if !markers.isEmpty { Text(markers.joined(separator: " · ")) }
             }
-            ForEach([timing, sectors, markers].filter { !$0.isEmpty }, id: \.self) { line in
-                Text(line.joined(separator: " · "))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
         }
+    }
+
+    private var sectorTimes: AttributedString {
+        var line = AttributedString()
+        for (index, time) in lap.sectors.enumerated() {
+            guard let time else { continue }
+            if !line.characters.isEmpty { line += AttributedString(" · ") }
+            line += AttributedString("S\(index + 1) ")
+            var value = AttributedString(ArchiveTime.formatted(time))
+            if lap.isPaceLap, table.sectors.indices.contains(index), let pace = table.sectors[index].fraction(time) {
+                value.foregroundColor = LapTimeScale.color(at: pace, scheme: scheme)
+                if pace == 0 { value.font = .caption.bold() }
+            }
+            line += value
+        }
+        return line
     }
 
     private var markers: [String] {

@@ -18,6 +18,10 @@ enum ArchiveHTML {
 
     static func plainText(_ html: String) -> String {
         let text = html.replacingOccurrences(of: #"<[^>]*>"#, with: "", options: .regularExpression)
+        return decodedEntities(text).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    static func decodedEntities(_ text: String) -> String {
         let namedEntities = ["nbsp": " ", "amp": "&", "quot": "\"", "apos": "'", "lt": "<", "gt": ">"]
         var decoded = text
 
@@ -35,7 +39,7 @@ enum ArchiveHTML {
                 decoded.replaceSubrange(range, with: replacement)
             }
         }
-        return decoded.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return decoded
     }
 }
 

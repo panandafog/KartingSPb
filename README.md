@@ -14,11 +14,24 @@ Supported tracks include Drive, Narvskaya, Premium, Pulkovo, and Revo. Data cove
 
 ## Development
 
+Use [GitHub Issues](https://github.com/panandafog/KartingSPb/issues) to report bugs, suggest features, and follow planned work.
+
 The app uses Swift 6, SwiftUI, and Swift Charts and requires iOS 17 or later. Open `Karting.xcodeproj` in Xcode and run the `Karting` scheme on an iOS simulator. Select your own development team in Xcode to build for a physical device.
 
 ```sh
 make build
 ```
+
+Run the `KartingTests` suite with `make test` or `make ci`. The runner uses an available simulator from the newest installed iOS runtime. Set `TEST_DESTINATION` to choose another simulator.
+
+```sh
+make test
+make test TEST_DESTINATION='platform=iOS Simulator,name=iPhone 17'
+```
+
+Xcode writes a fresh `.xcresult` bundle under `DerivedData/Tests/TestRuns/` for each run. Automatic simulator selection uses Python 3.
+
+[GitHub Actions](.github/workflows/tests.yml) runs `make ci` on a GitHub-hosted `macos-26` runner. It selects a simulator by ID for the active Xcode SDK and installs the runtime or creates a device when needed. It runs on pushes to `main`, `dev`, and `feature/*` branches, and on pull requests into `main` or `dev`. Download the test log and `.xcresult` from the workflow run's artifacts.
 
 The Xcode project is checked into Git. After adding, moving, or removing source files, run `make project` with XcodeGen installed to regenerate it from `project.yml`. Run `make lint` with SwiftLint installed to check code style.
 
@@ -29,3 +42,5 @@ The Xcode project is checked into Git. After adding, moving, or removing source 
 | `Karting/Domain` | Race and driver models and data interfaces |
 | `Karting/Data` | Source adapters, parsers, networking, and local storage |
 | `Tests` | Tests for parsing, race data, and app behavior |
+
+See the [App Store workflow](AppStore/README.md) for FramePilot captures, offline checks and manual listing updates.

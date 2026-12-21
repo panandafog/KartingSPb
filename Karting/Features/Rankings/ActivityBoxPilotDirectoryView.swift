@@ -19,6 +19,7 @@ struct ActivityBoxPilotDirectoryView: View {
     private let selectionTitle: String
     private let onSelectPilot: ((ActivityBoxFavoritePilot) -> Void)?
     @Environment(\.appServices) private var services
+    @Environment(PilotLibrary.self) private var library
     @State private var state: ActivityBoxDirectoryState = .loading
     @State private var search: String
     @State private var loading = false
@@ -46,8 +47,9 @@ struct ActivityBoxPilotDirectoryView: View {
                     if matches.isEmpty && unidentified.isEmpty {
                         Text("Совпадений в рейтингах и среди победителей нет").foregroundStyle(.secondary)
                     }
+                    let scale = LapTimeScale(matches.compactMap(\.bestLap))
                     ForEach(matches) { pilot in
-                        ActivityBoxDirectoryPilotLink(track: track, pilot: pilot,
+                        ActivityBoxDirectoryPilotLink(track: track, pilot: pilot, scale: scale,
                                                       showsID: (opensFromTiming || onSelectPilot != nil) && matches.count > 1,
                                                       selectionTitle: selectionTitle,
                                                       onSelectPilot: onSelectPilot)
@@ -64,7 +66,8 @@ struct ActivityBoxPilotDirectoryView: View {
                 if !unidentified.isEmpty {
                     Section("Записи без ID пилота") {
                         DataSourceNotice(.activityBoxRanking)
-                        ForEach(unidentified, id: \.self) { ActivityBoxUnidentifiedRecordRow(record: $0) }
+                        let unknownScale = LapTimeScale(unidentified.compactMap(\.lapTime))
+                        ForEach(unidentified, id: \.self) { ActivityBoxUnidentifiedRecordRow(record: $0, scale: unknownScale) }
                     }
                 }
                 if directory.hasMissingSources {
@@ -98,6 +101,7 @@ struct ActivityBoxPilotDirectoryView: View {
         do {
             let directory = try await services.activityBoxAccounts.pilotDirectory(on: track)
             try Task.checkCancellation()
+            if let directory { library.indexResults(on: track, rankings: directory.rankingRecords) }
             state = directory.map(ActivityBoxDirectoryState.results) ?? .signInRequired
         } catch {
             if !Task.isCancelled, state.directory == nil { state = .failed }
@@ -180,7 +184,7 @@ struct ActivityBoxPilotSearchSupplement: View {
                 let details = PilotCardDetails(protocols: match, on: track)
                 NavigationLink {
                     if let onSelect {
-                        AnyView(ActivityBoxPilotDetailsView(pilot: details.pilot, initialDetails: details,
+                        AnyView(PilotDetailsView(box: details.pilot, initialDetails: details,
                                                            selectionTitle: selectionTitle, onSelect: { onSelect(details.pilot) }))
                     } else {
                         AnyView(PilotCardView(identity: PilotIdentity(archive: nil, activityBox: details.pilot), details: details))
@@ -320,13 +324,19 @@ struct ActivityBoxPilotSearchSupplement: View {
 
 struct ActivityBoxUnidentifiedRecordRow: View {
     let record: ActivityBoxPilotRanking
+    let scale: LapTimeScale
 
     var body: some View {
         LabeledContent {
-            if let time = record.lapTime { Text(ArchiveTime.formatted(time)).monospacedDigit() }
+            if let time = record.lapTime { Text(ArchiveTime.formatted(time)).monospacedDigit().lapTint(time, in: scale) }
         } label: {
-            Text(record.displayName)
-            if let date = record.recordedAt { Text(date.formatted(ArchiveTime.displayDate)) }
+            HStack(spacing: 12) {
+                PilotPlaceholder(name: record.displayName, size: 32)
+                VStack(alignment: .leading) {
+                    Text(record.displayName)
+                    if let date = record.recordedAt { Text(date.formatted(ArchiveTime.displayDate)).font(.caption) }
+                }
+            }
         }
     }
 }
@@ -334,6 +344,7 @@ struct ActivityBoxUnidentifiedRecordRow: View {
 struct ActivityBoxDirectoryPilotLink: View {
     let track: RaceTrack
     let pilot: ActivityBoxDirectoryPilot
+    var scale = LapTimeScale.empty
     var showsID = false
     var selectionTitle = String(localized: "Связать этот профиль")
     var onSelectPilot: ((ActivityBoxFavoritePilot) -> Void)?
@@ -344,7 +355,7 @@ struct ActivityBoxDirectoryPilotLink: View {
         let details = PilotCardDetails(directory: pilot, on: track)
         NavigationLink {
             if let onSelectPilot {
-                AnyView(ActivityBoxPilotDetailsView(pilot: reference, initialDetails: details,
+                AnyView(PilotDetailsView(box: reference, initialDetails: details,
                                                     selectionTitle: selectionTitle, onSelect: { onSelectPilot(reference) }))
             } else {
                 AnyView(PilotCardView(identity: PilotIdentity(archive: nil, activityBox: reference), details: details))
@@ -367,7 +378,7 @@ struct ActivityBoxDirectoryPilotLink: View {
                 }
                 Spacer(minLength: 0)
                 if let time = pilot.bestLap {
-                    Text(ArchiveTime.formatted(time)).monospacedDigit()
+                    Text(ArchiveTime.formatted(time)).monospacedDigit().lapTint(time, in: scale)
                 }
             }
         }
@@ -390,13 +401,20 @@ struct PilotFavoritesSection: View {
                 if favorites.isEmpty { Text("Избранных пилотов пока нет").foregroundStyle(.secondary) }
                 ForEach(favorites) { favorite in
                     let name = api == .standard ? favorite.archive?.displayName ?? favorite.name : favorite.name
-                    NavigationLink(name) { AnyView(PilotCardView(identity: favorite)) }
-                        .task(id: favorite.id) {
-                            guard api == .standard, let archive = favorite.archive, archive.name == nil,
-                                  let profile = try? await services.pilots.profile(archive.reference, period: .day),
-                                  !Task.isCancelled else { return }
-                            library.updateName(profile.name, for: archive.reference, onlyIfMissing: true)
+                    NavigationLink {
+                        AnyView(PilotCardView(identity: favorite))
+                    } label: {
+                        HStack(spacing: 12) {
+                            ActivityBoxPortrait(pilot: favorite.activityBox, size: 32, fallbackName: name)
+                            Text(verbatim: name)
                         }
+                    }
+                    .task(id: favorite.id) {
+                        guard api == .standard, let archive = favorite.archive, archive.name == nil,
+                              let profile = try? await services.pilots.profile(archive.reference, period: .day),
+                              !Task.isCancelled else { return }
+                        library.updateName(profile.name, for: archive.reference, onlyIfMissing: true)
+                    }
                 }
             }
         }

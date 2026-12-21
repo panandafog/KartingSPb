@@ -4,7 +4,9 @@ import SwiftUI
 struct HeatChartsView: View {
     let title: String
     let source: DataSource
+    private let portrait: RacePortraitLookup
     private let data: HeatChartData
+    private let publishedSectors: [HeatChartData.PublishedSector]
     @State private var metric: HeatChartMetric
     @State private var includeMarkedLaps: Bool
     @State private var selectedLap: Int?
@@ -12,51 +14,32 @@ struct HeatChartsView: View {
     @State private var hiddenDrivers: Set<Int> = []
     @State private var showingDrivers = false
 
-    init(title: String, drivers: [DriverResult], source: DataSource, initialMetric: HeatChartMetric = .position) {
+    init(title: String, drivers: [DriverResult], source: DataSource, initialMetric: HeatChartMetric = .position,
+         portrait: @escaping RacePortraitLookup = { _ in nil }) {
+        self.portrait = portrait
         self.title = title
         self.source = source
         let data = HeatChartData(drivers: drivers)
         self.data = data
-        _metric = State(initialValue: data.hasData(for: initialMetric) ? initialMetric :
-                        (initialMetric == .position ? .lapTime : .position))
-        _includeMarkedLaps = State(initialValue: !data.drivers.contains { !$0.cleanTimes.isEmpty })
+        publishedSectors = source == .kartCenterArchive && !data.hasComparableSectors ? HeatChartData.publishedSectorComparison(drivers) : []
+        let startingMetric = data.hasData(for: initialMetric) ? initialMetric : data.metrics.first ?? initialMetric
+        _metric = State(initialValue: startingMetric)
+        _includeMarkedLaps = State(initialValue: !data.drivers.contains {
+            !$0.segments(for: startingMetric, includeMarkedLaps: false).isEmpty
+        })
     }
 
     var body: some View {
         let visible = data.drivers.filter { !hiddenDrivers.contains($0.id) }
         let points = visible.flatMap { segments($0).flatMap(\.points) }
         List {
-            Section {
-                DataSourceNotice(source)
-                Picker("График", selection: $metric) {
-                    ForEach(HeatChartMetric.allCases) { metric in
-                        Text(metric.title).tag(metric)
-                    }
-                }
-                .pickerStyle(.segmented)
-                if metric == .lapTime && data.hasMarkedLaps {
-                    Toggle("Круги с отметками", isOn: $includeMarkedLaps)
-                }
-                if let bounds = lapBounds(points) {
-                    let lap = currentLap(in: bounds)
-                    plot(visible, points: points, bounds: bounds, lap: lap)
-                        .frame(height: 285)
-                        .padding(.vertical, 8)
-                    Stepper(lapName(lap), value: Binding(get: { currentLap(in: bounds) }, set: { selectedLap = $0 }),
-                            in: bounds)
-                    lapReadings(visible, lap: lap)
-                } else {
-                    Text(emptyMessage)
-                        .foregroundStyle(.secondary)
-                }
-            } header: {
-                Text(title)
-            } footer: {
-                if !points.isEmpty {
-                    Text(metric == .position ? String(localized: "Позиция после пересечения отсечки каждого круга.") :
-                         String(localized: "По горизонтали указан номер круга каждого пилота."))
-                }
+            if !data.metrics.isEmpty || publishedSectors.isEmpty {
+                chartSection(visible, points: points)
             }
+            if metric != .position, visible.count > 1 {
+                HeatBestTimesSection(drivers: visible, metric: metric, includeMarkedLaps: includeMarkedLaps, portrait: portrait)
+            }
+            if !publishedSectors.isEmpty { HeatPublishedSectorsSection(sectors: publishedSectors, source: source, portrait: portrait) }
         }
         .navigationTitle("Графики")
         .navigationBarTitleDisplayMode(.inline)
@@ -70,6 +53,53 @@ struct HeatChartsView: View {
             }
         }
         .sheet(isPresented: $showingDrivers) { driverPicker }
+        .onChange(of: metric) { _, selected in
+            if !data.drivers.contains(where: { !$0.segments(for: selected, includeMarkedLaps: false).isEmpty }) {
+                includeMarkedLaps = true
+            }
+        }
+    }
+
+    private func chartSection(_ visible: [HeatChartData.Driver], points: [HeatChartData.Point]) -> some View {
+        Section {
+            DataSourceNotice(source)
+            if data.metrics.count > 1 {
+                metricPicker
+            } else if let onlyMetric = data.metrics.first {
+                Text(onlyMetric.title).font(.subheadline)
+            }
+            if metric != .position && data.hasMarkedLaps(for: metric) {
+                Toggle("Круги с отметками", isOn: $includeMarkedLaps)
+            }
+            if let bounds = lapBounds(points) {
+                let lap = currentLap(in: bounds)
+                plot(visible, points: points, bounds: bounds, lap: lap)
+                    .frame(height: 285)
+                    .padding(.vertical, 8)
+                Stepper(lapName(lap), value: Binding(get: { currentLap(in: bounds) }, set: { selectedLap = $0 }), in: bounds)
+                lapReadings(visible, lap: lap)
+            } else {
+                Text(emptyMessage).foregroundStyle(.secondary)
+            }
+        } header: {
+            Text(title)
+        } footer: {
+            if !points.isEmpty {
+                Text(metric == .position ? String(localized: "Позиция после пересечения отсечки каждого круга.") :
+                     String(localized: "По горизонтали указан номер круга каждого пилота."))
+            }
+        }
+    }
+
+    @ViewBuilder private var metricPicker: some View {
+        let picker = Picker("График", selection: $metric) {
+            ForEach(data.metrics) { metric in Text(metric.title).tag(metric) }
+        }
+        if data.metrics.count > 2 {
+            picker.pickerStyle(.menu)
+        } else {
+            picker.pickerStyle(.segmented)
+        }
     }
 
     private var emptyMessage: String {
@@ -95,11 +125,12 @@ struct HeatChartsView: View {
                 .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
                 .accessibilityHidden(true)
             ForEach(drivers) { driver in
+                let best = driver.best(for: metric, includeMarkedLaps: includeMarkedLaps)
                 ForEach(segments(driver)) { segment in
                     let series = "\(driver.id)/\(segment.id)"
                     let isolated = segment.points.count == 1
                     ForEach(segment.points) { point in
-                        marks(point, driver: driver, series: series, isolated: isolated, selected: point.lap == lap)
+                        marks(point, driver: driver, series: series, highlight: isolated || point.value == best, selected: point.lap == lap)
                     }
                 }
             }
@@ -144,19 +175,18 @@ struct HeatChartsView: View {
     }
 
     @ChartContentBuilder
-    private func marks(_ point: HeatChartData.Point, driver: HeatChartData.Driver, series: String, isolated: Bool,
-                       selected: Bool) -> some ChartContent {
+    private func marks(_ point: HeatChartData.Point, driver: HeatChartData.Driver, series: String,
+                       highlight: Bool, selected: Bool) -> some ChartContent {
         let x = PlottableValue.value(String(localized: "Круг"), Double(point.lap))
         let y = PlottableValue.value(metric.title, metric.yValue(point.value))
         let color = driverColor(driver.colorIndex)
         let dash: [CGFloat] = driver.colorIndex >= Self.palette.count ? [5, 3] : []
-        let isBestTime = metric == .lapTime && point.result.isPaceLap && driver.bestTime == point.value
         LineMark(x: x, y: y, series: .value(String(localized: "Линия"), series))
             .interpolationMethod(.linear)
             .lineStyle(StrokeStyle(lineWidth: 1.8, dash: dash))
             .foregroundStyle(color)
             .accessibilityHidden(true)
-        if selected || isolated || isBestTime {
+        if selected || highlight {
             PointMark(x: x, y: y)
                 .symbolSize(selected ? 45 : 24)
                 .foregroundStyle(color)
@@ -167,9 +197,10 @@ struct HeatChartsView: View {
     @ViewBuilder private func lapReadings(_ drivers: [HeatChartData.Driver], lap: Int) -> some View {
         let readings = drivers.compactMap { driver in
             segments(driver).lazy.flatMap(\.points).first { $0.lap == lap }.map {
-                LapReading(driver: driver, point: $0)
+                HeatChartLapReading(driver: driver, point: $0)
             }
         }.sorted { ($0.point.value, $0.driver.colorIndex) < ($1.point.value, $1.driver.colorIndex) }
+        let scale = LapTimeScale(readings.map(\.point.value))
         let fastest = readings.first?.point.value
         if readings.isEmpty {
             Text("Нет отсечек на этом круге")
@@ -178,10 +209,10 @@ struct HeatChartsView: View {
         }
         ForEach(readings) { reading in
             let result = reading.point.result
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                pilotDot(reading.driver)
+            HStack(spacing: 10) {
+                driverPortrait(reading.driver)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(reading.driver.name)
+                    HeatChartDriverLabel(driver: reading.driver)
                     let notes = lapNotes(result)
                     if !notes.isEmpty {
                         Text(notes.joined(separator: " · "))
@@ -192,7 +223,8 @@ struct HeatChartsView: View {
                 Spacer(minLength: 4)
                 VStack(alignment: .trailing, spacing: 4) {
                     Text(metric == .position ? "P\(reading.point.value)" : ArchiveTime.formatted(reading.point.value))
-                    if metric == .lapTime, let fastest, fastest < reading.point.value {
+                        .lapTint(metric == .position ? nil : reading.point.value, in: scale)
+                    if metric != .position, let fastest, fastest < reading.point.value {
                         Text("+\(ArchiveTime.formatted(reading.point.value - fastest))")
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -233,7 +265,7 @@ struct HeatChartsView: View {
                         if show { hiddenDrivers.remove(driver.id) } else { hiddenDrivers.insert(driver.id) }
                     })) {
                         HStack(spacing: 10) {
-                            pilotDot(driver)
+                            driverPortrait(driver)
                             Text(driver.name)
                             if let kart = driver.kart {
                                 Text("№\(kart)")
@@ -255,22 +287,23 @@ struct HeatChartsView: View {
         }
         .presentationDetents([.medium, .large])
     }
+}
 
-    private func pilotDot(_ driver: HeatChartData.Driver) -> some View {
-        Circle()
-            .fill(driverColor(driver.colorIndex))
-            .frame(width: 8, height: 8)
-            .accessibilityHidden(true)
+private extension HeatChartsView {
+    func driverPortrait(_ driver: HeatChartData.Driver) -> some View {
+        ActivityBoxPortrait(pilot: portrait(driver.id), size: 30, fallbackName: driver.name)
+            .padding(3)
+            .overlay(Circle().strokeBorder(driverColor(driver.colorIndex), lineWidth: 2.5))
     }
 
-    private func driverColor(_ index: Int) -> Color {
+    func driverColor(_ index: Int) -> Color {
         Self.palette[index % Self.palette.count]
     }
 
-    private static let palette: [Color] = [.accentColor, .blue, .purple, .green, .pink, .teal, .red, .indigo,
+    static let palette: [Color] = [.accentColor, .blue, .purple, .green, .pink, .teal, .red, .indigo,
                                            .brown, .mint, .cyan, .yellow]
 
-    private func lapBounds(_ points: [HeatChartData.Point]) -> ClosedRange<Int>? {
+    func lapBounds(_ points: [HeatChartData.Point]) -> ClosedRange<Int>? {
         guard let first = points.map(\.lap).min(), let last = points.map(\.lap).max() else { return nil }
         return first...last
     }
@@ -306,11 +339,98 @@ struct HeatChartsView: View {
         return (low - padding)...(high + padding)
     }
 
-    private struct LapReading: Identifiable {
-        let driver: HeatChartData.Driver
-        let point: HeatChartData.Point
+}
 
-        var id: Int { driver.id }
+private struct HeatChartLapReading: Identifiable {
+    let driver: HeatChartData.Driver
+    let point: HeatChartData.Point
+
+    var id: Int { driver.id }
+}
+
+private struct HeatBestTimesSection: View {
+    let drivers: [HeatChartData.Driver]
+    let metric: HeatChartMetric
+    let includeMarkedLaps: Bool
+    let portrait: RacePortraitLookup
+
+    var body: some View {
+        let readings = drivers.compactMap { driver in
+            driver.best(for: metric, includeMarkedLaps: includeMarkedLaps).map { (driver: driver, time: $0) }
+        }.sorted { ($0.time, $0.driver.colorIndex) < ($1.time, $1.driver.colorIndex) }
+        if readings.count > 1, let fastest = readings.first?.time {
+            let scale = LapTimeScale(readings.map(\.time))
+            Section("Сравнение лучших отсечек") {
+                ForEach(readings, id: \.driver.id) { reading in
+                    LabeledContent {
+                        VStack(alignment: .trailing) {
+                            Text(ArchiveTime.formatted(reading.time)).lapTint(reading.time, in: scale)
+                            if reading.time > fastest {
+                                Text("+\(ArchiveTime.formatted(reading.time - fastest))").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        .monospacedDigit()
+                    } label: {
+                        HStack {
+                            ActivityBoxPortrait(pilot: portrait(reading.driver.id), size: 30, fallbackName: reading.driver.name)
+                            HeatChartDriverLabel(driver: reading.driver)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct HeatChartDriverLabel: View {
+    let driver: HeatChartData.Driver
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Text(driver.name)
+            if let kart = driver.kart {
+                Text("№\(kart)").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+private struct HeatPublishedSectorsSection: View {
+    let sectors: [HeatChartData.PublishedSector]
+    let source: DataSource
+    let portrait: RacePortraitLookup
+
+    var body: some View {
+        Section {
+            DataSourceNotice(source)
+            ForEach(sectors) { sector in
+                DisclosureGroup("Сектор \(sector.id)") {
+                    if let fastest = sector.readings.first?.time {
+                        let scale = LapTimeScale(sector.readings.map(\.time))
+                        ForEach(sector.readings) { reading in
+                            LabeledContent {
+                                VStack(alignment: .trailing) {
+                                    Text(ArchiveTime.formatted(reading.time)).lapTint(reading.time, in: scale)
+                                    if reading.time > fastest {
+                                        Text("+\(ArchiveTime.formatted(reading.time - fastest))").font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }
+                                .monospacedDigit()
+                            } label: {
+                                HStack {
+                                    ActivityBoxPortrait(pilot: portrait(reading.id), size: 30, fallbackName: reading.name)
+                                    Text(reading.kart.map { "\(reading.name) · №\($0)" } ?? reading.name)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } header: {
+            Text("Секторы из итогового протокола")
+        } footer: {
+            Text("Протокол не указывает номера кругов для этих отсечек.")
+        }
     }
 }
 
