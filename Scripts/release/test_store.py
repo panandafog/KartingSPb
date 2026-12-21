@@ -5,7 +5,7 @@ import io
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
-from .asc import Client, Store, screenshots
+from .asc import ApiError, Client, Store, screenshots
 from .cli import run
 from .metadata import ReleaseError, asc_locale, listing, screenshot_files
 
@@ -13,6 +13,7 @@ from .metadata import ReleaseError, asc_locale, listing, screenshot_files
 class StoreTests(TestCase):
     def setUp(self):
         self.config, identity, self.locales, self.copyright, self.review = listing()
+        identity["version"] = "0.1.0"  # Stable fixture even when the real listing advances to 1.0.
         self.api = Mock()
         self.api.list.return_value = [{"id": "app", "attributes": {"bundleId": identity["bundleId"]}}]
         self.store = Store(self.api, identity, self.config, {})
@@ -99,7 +100,8 @@ class StoreTests(TestCase):
     def test_read_only_status(self):
         with patch("Scripts.release.cli.Client", return_value=self.api), redirect_stdout(io.StringIO()):
             self.api.list.side_effect = [self.api.list.return_value, [], [self.version]]
-            run("status", review=True)
+            with patch("Scripts.release.cli.listing", return_value=(self.config, self.store.identity, self.locales, self.copyright, self.review)):
+                run("status", review=True)
         for method in (self.api.create, self.api.update, self.api.request):
             method.assert_not_called()
 
@@ -122,3 +124,97 @@ class StoreTests(TestCase):
             self.store.configure_review(self.version, self.review)
         self.api.update.assert_not_called()
         self.api.create.assert_not_called()
+
+    def placeholder(self):
+        self.initial = {**self.version, "attributes": {**self.version["attributes"], "versionString": "1.0"}}
+        self.store.submissions = Mock(return_value=[])
+        self.store.versions = Mock(return_value=[self.initial])
+        self.store.report["availableVersions"] = ["1.0 (PREPARE_FOR_SUBMISSION)"]
+        self.api.request.return_value = {"data": None}
+        self.api.get.side_effect = ApiError(404, [], "GET")
+        self.api.list.side_effect = lambda path, params: (
+            [{"attributes": {"processingState": "VALID"}}] if path == "/v1/builds" else []
+        )
+
+    def test_create_manual_draft_then_reuse(self):
+        self.store.submissions = Mock(return_value=[])
+        self.store.versions = Mock(side_effect=[[], [self.version], [self.version], [self.version]])
+        self.store.report["availableVersions"] = []
+        self.api.create.return_value = self.version
+        for _ in range(2):
+            self.assertEqual(self.store.prepare_version(dry_run=False), self.version)
+        self.api.create.assert_called_once_with("appStoreVersions", {
+            "platform": "IOS", "versionString": self.store.identity["version"], "releaseType": "MANUAL"
+        }, {"app": ("apps", "app")})
+        self.api.update.assert_not_called()
+
+    def test_initial_placeholder(self):
+        self.placeholder()
+        self.store.versions.side_effect = [[self.initial], [self.initial], [self.initial], [self.version]]
+        self.store.prepare_version(dry_run=True)
+        self.api.update.assert_not_called()
+        self.assertEqual(self.store.prepare_version(dry_run=False), self.version)
+        self.api.update.assert_called_once_with({"id": "draft", "type": "appStoreVersions"},
+                                                {"versionString": self.store.identity["version"]})
+        self.api.create.assert_not_called()
+
+    def test_preserve_draft_when_build_added_between_checks(self):
+        self.placeholder()
+        self.api.request.side_effect = [{"data": None}, {"data": {"id": "attached"}}]
+        with self.assertRaises(ReleaseError):
+            self.store.prepare_version(dry_run=False)
+        self.api.update.assert_not_called()
+
+    def test_block_incomplete_or_occupied_placeholder(self):
+        for reason in ("text", "media", "review", "history", "invalid build", "different version"):
+            with self.subTest(reason=reason):
+                self.placeholder()
+                if reason == "text":
+                    self.api.list.side_effect = [[{"attributes": {"keywords": "karting"}}]]
+                elif reason == "media":
+                    self.api.list.side_effect = [[{"id": "en", "attributes": {}}], [{"id": "set"}]]
+                elif reason == "review":
+                    self.api.get.side_effect = None
+                    self.api.get.return_value = {"attributes": {"notes": "saved"}}
+                elif reason == "history":
+                    self.store.submissions.return_value = [{"attributes": {"state": "COMPLETE"}}]
+                elif reason == "invalid build":
+                    self.api.list.side_effect = [[], [{"attributes": {"processingState": "INVALID"}}]]
+                else:
+                    self.initial["attributes"]["versionString"] = "2.0"
+                with self.assertRaises(ReleaseError):
+                    self.store.prepare_version(dry_run=False)
+                self.api.update.assert_not_called()
+                self.api.create.assert_not_called()
+
+    def test_concurrent_create_rechecks_exact_version(self):
+        self.store.report["availableVersions"] = []
+        self.store.submissions = Mock(return_value=[])
+        self.store.versions = Mock(side_effect=[[], [self.version]])
+        self.api.create.side_effect = ApiError(409, [], "POST")
+        self.assertEqual(self.store.prepare_version(dry_run=False), self.version)
+        self.api.create.assert_called_once()
+
+    def test_only_manual_release_for_new_versions(self):
+        client = Client(token=Mock(), opener=Mock())
+        for policy in ("AFTER_APPROVAL", "SCHEDULED", None):
+            with self.assertRaises(ReleaseError):
+                client.create("appStoreVersions", {"platform": "IOS", "versionString": "1.0", "releaseType": policy})
+        with self.assertRaises(ReleaseError):
+            client.update(self.version, {"releaseType": "MANUAL"})
+        client.token.assert_not_called()
+
+    def test_null_review_relationship_is_an_empty_initial_draft(self):
+        self.placeholder()
+        self.api.get.side_effect = None
+        self.api.get.return_value = None
+        self.assertEqual(self.store.draft_plan(), ("renumber", self.initial["id"]))
+        self.api.update.assert_not_called()
+        self.api.create.assert_not_called()
+
+    def test_review_permission_error_blocks_renumbering(self):
+        self.placeholder()
+        self.api.get.side_effect = ApiError(403, [], "GET")
+        with self.assertRaises(ApiError):
+            self.store.prepare_version(dry_run=False)
+        self.api.update.assert_not_called()
