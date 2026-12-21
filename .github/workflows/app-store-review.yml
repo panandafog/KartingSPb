@@ -5,9 +5,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "status checks the draft, metadata uploads text, upload includes screenshots"
+        description: "status previews, prepare sets up the version, metadata adds text, upload includes screenshots"
         type: choice
-        options: [status, metadata, upload]
+        options: [status, prepare, metadata, upload]
         default: status
         required: true
       review_details:
