@@ -26,7 +26,7 @@ struct PrimoMemberCard {
     let qrPayload: String?
 }
 
-struct PrimoPersonalRace: Identifiable {
+struct PrimoPersonalRace: Identifiable, Equatable {
     let id: String
     let name: String
     let date: String?

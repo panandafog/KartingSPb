@@ -239,6 +239,14 @@ final class PrimoSession {
     @ObservationIgnored private var remembersLogin = true
     @ObservationIgnored private var credentials: PrimoBestTimesClient.Credentials?
     @ObservationIgnored private(set) var thumbnails = PrimoThumbnails()
+    private struct Dashboard {
+        var times = TabCache<PrimoBestTimesClient.Selection, PrimoBestTimesClient.Page>(seconds: 300)
+        var profile: PrimoMemberProfile?
+        var progress: [PrimoProgressSeries]?
+        var history: (count: Int, page: PrimoPersonalRacePage)?
+    }
+
+    @ObservationIgnored private var dashboard = Dashboard()
     @ObservationIgnored private var mobileCookies = PrimoCookies()
     @ObservationIgnored private var mobileLogin: Task<PrimoCookies, Error>?
     @ObservationIgnored private var restoration: Task<Void, Never>?
@@ -316,11 +324,24 @@ final class PrimoSession {
     }
 
     func page(selection: PrimoBestTimesClient.Selection, start: Int) async throws -> PrimoBestTimesClient.Page {
-        try await withAccount { try await client.page(selection: selection, start: start, account: $0) }
+        let canCache = start == 1 && selection.search.isEmpty
+        if canCache, let page = dashboard.times.value(for: selection) { return page }
+        let page = try await withAccount { try await client.page(selection: selection, start: start, account: $0) }
+        if canCache { dashboard.times.save(page, for: selection) }
+        return page
+    }
+
+    var lastProfile: PrimoMemberProfile? { dashboard.profile }
+    var lastProgress: [PrimoProgressSeries]? { dashboard.progress }
+
+    func lastHistory(count: Int) -> PrimoPersonalRacePage? {
+        dashboard.history?.count == count ? dashboard.history?.page : nil
     }
 
     func memberProfile(linkedMemberID: String? = nil) async throws -> PrimoMemberProfile {
-        try await withAccount { try await client.memberProfile(account: $0, linkedMemberID: linkedMemberID) }
+        let profile = try await withAccount { try await client.memberProfile(account: $0, linkedMemberID: linkedMemberID) }
+        if linkedMemberID == nil { dashboard.profile = profile }
+        return profile
     }
 
     func memberCard() async throws -> PrimoMemberCard {
@@ -331,12 +352,10 @@ final class PrimoSession {
         try await withAccount { try await client.portrait(at: url, cookies: $0.cookies) }
     }
 
-    func thumbnail(memberID: String?, finish: PilotRaceMatch.Finish? = nil) async throws -> UIImage? {
-        try await thumbnails.thumbnail(session: self, memberID: memberID, finish: finish)
-    }
-
     func mobileProgress() async throws -> [PrimoProgressSeries] {
-        try await withMobileAccount { try await client.mobileProgress(cookies: $0) }
+        let progress = try await withMobileAccount { try await client.mobileProgress(cookies: $0) }
+        dashboard.progress = progress
+        return progress
     }
 
     func personalLapDrivers(sessionID: String) async throws -> [PrimoPersonalLapDriver] {
@@ -382,7 +401,9 @@ final class PrimoSession {
     }
 
     func memberHistory(start: Int, count: Int) async throws -> PrimoPersonalRacePage {
-        try await withAccount { try await client.memberHistory(account: $0, start: start, count: count) }
+        let page = try await withAccount { try await client.memberHistory(account: $0, start: start, count: count) }
+        if start == 1 { dashboard.history = (count, page) }
+        return page
     }
 
     func memberStandings(race: PrimoPersonalRace) async throws -> [PrimoPersonalStanding] {
@@ -471,8 +492,12 @@ final class PrimoSession {
         }
     }
 
+    func clearTabCache() { dashboard = Dashboard() }
+
     private func cancelPendingConnections() {
+        clearTabCache()
         revision += 1
+        thumbnails.cache.clear()
         thumbnails = PrimoThumbnails()
         mobileCookies = PrimoCookies()
         mobileLogin?.cancel()

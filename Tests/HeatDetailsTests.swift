@@ -2572,6 +2572,12 @@ struct DemoCircuitTests {
         #expect(pilot.displayName == "Nova")
         #expect(demo.pilots.unifiedFavorites(on: track).count == 1)
         #expect(services.pilots.profileURL(pilot.reference, period: .day) == nil)
+        let snapshots = TabSnapshots()
+        snapshots.profiles[track] = (pilot.reference, TimingProfile(name: "Old", lapCount: nil, heatCount: nil, results: []))
+        let loader = PilotArchiveLoader()
+        await loader.load(pilot, services: services, library: demo.pilots, preview: false, snapshots: snapshots)
+        #expect(loader.profile?.results.isEmpty == false)
+        #expect(snapshots.profiles[track]?.profile.results.isEmpty == false)
         var fields = ActivityBoxProfileFields(account.profile)
         fields.firstName = "Sample"
         try await services.activityBoxAccounts.updateProfile(.fields(fields), owner: account.profile.personId, on: track)
@@ -2581,5 +2587,96 @@ struct DemoCircuitTests {
         #expect(demo.defaults.data(forKey: "pilotLibrary") == nil)
         let next = await DemoAccount(circuit: circuit).account(on: track)
         #expect(next?.profile.firstName == account.profile.firstName)
+    }
+}
+
+@MainActor
+struct PortraitCacheTests {
+    private let key = PortraitCache.Key.activityBox(.premium, "42", nil)
+
+    @Test func sharesConcurrentRequestsAndKeepsClubsAndVersionsSeparate() async {
+        let cache = PortraitCache()
+        let photo = UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4)).image { _ in }
+        var calls = 0
+        let first = Task {
+            await cache.image(key) {
+                calls += 1
+                await Task.yield()
+                return photo
+            }
+        }
+        let second = await cache.image(key) {
+            calls += 1
+            await Task.yield()
+            return photo
+        }
+        #expect(await first.value === photo)
+        #expect(second === photo)
+        #expect(calls == 1)
+        #expect(cache.cached(key) === photo)
+        #expect(cache.cached(.activityBox(.revo, "42", nil)) == nil)
+        #expect(cache.cached(.activityBox(.premium, "42", UUID())) == nil)
+        cache.clear()
+        #expect(cache.cached(key) == nil)
+    }
+
+    @Test func expiredMissingAndOversizeImagesAreNotReused() async {
+        let photo = UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4)).image { _ in }
+        for cache in [PortraitCache(lifetime: .zero), PortraitCache(budget: 1)] {
+            let loaded = await cache.image(key) { photo }
+            #expect(loaded === photo)
+            #expect(cache.cached(key) == nil)
+        }
+        let cache = PortraitCache()
+        _ = await cache.image(key) { nil }
+        let retry = await cache.image(key) { photo }
+        #expect(retry === photo)
+    }
+
+    @Test func clearingCancelsPendingLoads() async {
+        let cache = PortraitCache()
+        let photo = UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4)).image { _ in }
+        let loaded = await cache.image(key) {
+            cache.clear()
+            return photo
+        }
+        #expect(loaded == nil)
+        #expect(cache.cached(key) == nil)
+    }
+}
+
+struct TabCacheTests {
+    @Test func readsDoNotExtendLifetimeAndRefreshReplacesSnapshot() {
+        var cache = TabCache<String, Int>(seconds: 60)
+        let start = ContinuousClock.now
+        cache.save(1, for: "club", now: start)
+        #expect(cache.value(for: "club", now: start + .seconds(59)) == 1)
+        #expect(cache.value(for: "club", now: start + .seconds(60)) == nil)
+        cache.save(2, for: "club", now: start + .seconds(61))
+        #expect(cache.value(for: "club", now: start + .seconds(62)) == 2)
+        cache.remove("club")
+        #expect(cache.value(for: "club", now: start + .seconds(62)) == nil)
+    }
+
+    @Test func cacheSeparatesClubsAndEvictsOldestSnapshot() {
+        var cache = TabCache<String, Int>(seconds: 120, limit: 2)
+        let start = ContinuousClock.now
+        cache.save(1, for: "first", now: start)
+        cache.save(2, for: "second", now: start + .seconds(1))
+        cache.save(3, for: "third", now: start + .seconds(2))
+        #expect(cache.value(for: "first", now: start + .seconds(3)) == nil)
+        #expect(cache.value(for: "second", now: start + .seconds(3)) == 2)
+        #expect(cache.value(for: "third", now: start + .seconds(3)) == 3)
+    }
+}
+
+extension TabCacheTests {
+    @MainActor @Test func historyPreviewRequiresMatchingClubAndAccount() {
+        let snapshots = TabSnapshots()
+        snapshots.history[.premium] = ("pilot", [])
+        #expect(snapshots.savedRaces(on: .premium, personID: "pilot")?.isEmpty == true)
+        #expect(snapshots.savedRaces(on: .premium, personID: "other") == nil)
+        #expect(snapshots.savedRaces(on: .premium, personID: nil) == nil)
+        #expect(snapshots.savedRaces(on: .drive, personID: "pilot") == nil)
     }
 }

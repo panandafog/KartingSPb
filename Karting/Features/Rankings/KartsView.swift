@@ -5,7 +5,7 @@ struct KartsView: View {
     @Environment(\.archiveAPI) private var api
     let track: RaceTrack
     @Binding var period: TimingPeriod
-    @Binding var rankings: [TimingRankingScope: [KartRanking]]
+    @Environment(TabSnapshots.self) private var snapshots
     let isSelected: Bool
     @AppStorage("kartRankingSort") private var sort = SortOrder.best
     @State private var results: [TimingRankingScope: Snapshot] = [:]
@@ -28,8 +28,8 @@ struct KartsView: View {
             rankingSection(scope)
         }
         .refreshable { await load(scope, refresh: true) }
-        .task(id: isSelected ? scope : nil) { [scope] in
-            if isSelected { await load(scope) }
+        .refreshTab(id: isSelected ? scope : nil, every: 300) { [scope] in
+            await load(scope)
         }
     }
 
@@ -145,18 +145,20 @@ struct KartsView: View {
         activeLoads[scope] = request
         defer { if activeLoads[scope] == request { activeLoads[scope] = nil } }
         async let archive = archiveInputs(for: scope, refresh: refresh)
-        async let activity = usesActivityBox ? activityInputs(for: scope) : ActivityInputs()
+        async let activity = usesActivityBox ? activityInputs(for: scope, refresh: refresh) : ActivityInputs()
         let (publicData, boxData) = await (archive, activity)
         guard !Task.isCancelled, activeLoads[scope] == request else { return }
-        if let rows = publicData.rows { rankings[scope] = rows }
+        if let rows = publicData.rows, publicData.failure == nil, !publicData.cached {
+            snapshots.karts.save(rows, for: scope)
+        }
         let entries = KartRankingMerge.entries(archive: publicData.rows ?? [], finishes: boxData.finishes, observed: boxData.observations,
                                                published: boxData.published, for: scope)
         results[scope] = Snapshot(entries: entries, failure: publicData.failure ?? boxData.failure, signInRequired: boxData.signInRequired)
     }
 
     private func archiveInputs(for scope: TimingRankingScope, refresh: Bool) async -> ArchiveInputs {
-        let cached = rankings[scope]
-        if !refresh, let cached { return ArchiveInputs(rows: cached) }
+        let cached = snapshots.karts.value(for: scope)
+        if !refresh, let cached { return ArchiveInputs(rows: cached, cached: true) }
         do {
             return ArchiveInputs(rows: try await services.pilots.kartRankings(for: scope))
         } catch {
@@ -164,12 +166,16 @@ struct KartsView: View {
         }
     }
 
-    private func activityInputs(for scope: TimingRankingScope) async -> ActivityInputs {
+    private func activityInputs(for scope: TimingRankingScope, refresh: Bool) async -> ActivityInputs {
         async let observations = services.activityBoxKartObservations.kartStatistics(for: scope.period, on: scope.track)
         async let finishes = services.activityBoxObservedRaces.recordedRaces(on: scope.track)
         var inputs = ActivityInputs()
         do {
-            if let ranking = try await services.activityBoxAccounts.pilotRankings(on: scope.track, period: scope.period) {
+            if !refresh, let cached = snapshots.boxPilots.value(for: scope) {
+                inputs.published = ActivityBoxKartRecord.group(cached)
+            } else if let ranking = try await services.activityBoxAccounts.pilotRankings(on: scope.track, period: scope.period) {
+                try Task.checkCancellation()
+                snapshots.boxPilots.save(ranking, for: scope)
                 inputs.published = ActivityBoxKartRecord.group(ranking)
             } else {
                 inputs.signInRequired = true
@@ -184,6 +190,7 @@ struct KartsView: View {
 
     private struct ArchiveInputs {
         var rows: [KartRanking]?
+        var cached = false
         var failure: String?
     }
 

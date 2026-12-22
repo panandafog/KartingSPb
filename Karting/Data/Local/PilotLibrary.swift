@@ -20,6 +20,7 @@ final class PilotLibrary {
     @ObservationIgnored private var activeIndex: (track: RaceTrack, index: PilotResultIndex)?
     private var automaticLinks: [RaceTrack: [PilotLink]] = [:]
     private var saved: SavedPilots
+    private(set) var accountCacheSession = UUID()
     var portraitVersions: [RaceTrack: UUID] = [:]
     private var signedInTracks: Set<RaceTrack> = []
 
@@ -85,7 +86,11 @@ final class PilotLibrary {
     func hasActivityBoxSession(on track: RaceTrack) -> Bool { signedInTracks.contains(track) }
 
     func setActivityBoxSession(_ signedIn: Bool, on track: RaceTrack) {
-        if signedIn { signedInTracks.insert(track) } else { signedInTracks.remove(track) }
+        if signedIn {
+            signedInTracks.insert(track)
+        } else if signedInTracks.remove(track) != nil {
+            accountCacheSession = UUID()
+        }
     }
 
     func account(on track: RaceTrack) -> ActivityBoxFavoritePilot? {
@@ -235,6 +240,7 @@ final class PilotLibrary {
         activeIndex = nil
         automaticLinks.removeAll()
         signedInTracks.removeAll()
+        accountCacheSession = UUID()
         portraitVersions.removeAll()
         saved = SavedPilots()
         defaults.removeObject(forKey: Self.storageKey)

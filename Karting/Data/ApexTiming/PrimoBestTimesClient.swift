@@ -39,7 +39,7 @@ struct PrimoBestTimesClient {
     }
 
     struct Page {
-        struct Row: Identifiable {
+        struct Row: Identifiable, Equatable {
             var id: Int { rank }
             let rank: Int
             let name: String

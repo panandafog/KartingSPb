@@ -2,12 +2,10 @@ import SwiftUI
 
 struct RankingsView: View {
     @Binding var track: RaceTrack
-    @Binding var pilotRankings: [TimingRankingScope: [PilotRanking]]
     let isSelected: Bool
     @Environment(\.archiveAPI) private var api
     @AppStorage("rankingCategory") private var category = Category.pilots
     @AppStorage("kartRankingPeriod") private var kartPeriod = TimingPeriod.fortnight
-    @State private var kartRankings: [TimingRankingScope: [KartRanking]] = [:]
 
     var body: some View {
         NavigationStack {
@@ -17,10 +15,10 @@ struct RankingsView: View {
                     if track == .primo {
                         PrimoRecordsView(isSelected: isSelected)
                     } else {
-                        PilotsView(track: track, rankings: $pilotRankings, isSelected: isSelected, usesActivityBox: usesActivityBox)
+                        PilotsView(track: track, isSelected: isSelected, usesActivityBox: usesActivityBox)
                     }
                 case .karts:
-                    KartsView(track: track, period: $kartPeriod, rankings: $kartRankings, isSelected: isSelected)
+                    KartsView(track: track, period: $kartPeriod, isSelected: isSelected)
                 }
             }
             .clubPickerInset(track: $track)
@@ -73,6 +71,7 @@ private struct PrimoPublicRecordsView: View {
     @Environment(PrimoSession.self) private var session
     let isSelected: Bool
     @Binding var showPublic: Bool
+    @Environment(TabSnapshots.self) private var snapshots
     @State private var results: PrimoPublicResults?
     @State private var search = ""
     @State private var error: String?
@@ -144,8 +143,13 @@ private struct PrimoPublicRecordsView: View {
         }
         .searchable(text: $search, prompt: "Имя пилота")
         .refreshable { await load() }
-        .task(id: isSelected ? retry : nil) {
-            if isSelected { await load() }
+        .refreshTab(id: isSelected ? retry : nil, every: 300) {
+            if let cached = snapshots.primo.value(for: .primo) {
+                results = cached
+                error = nil
+            } else {
+                await load()
+            }
         }
     }
 
@@ -155,6 +159,7 @@ private struct PrimoPublicRecordsView: View {
             let loaded = try await services.primoResults()
             try Task.checkCancellation()
             results = loaded
+            snapshots.primo.save(loaded, for: .primo)
         } catch {
             if !Task.isCancelled { self.error = error.localizedDescription }
         }
@@ -288,6 +293,9 @@ private struct PrimoBestTimesResults: View {
             }
         } header: {
             Text("Лучшие круги")
+                .refreshTab(id: isSelected && query.search.isEmpty ? query : nil, every: 300) {
+                    if total != nil { await loadPage(reload: true) }
+                }
         }
     }
 
@@ -308,19 +316,25 @@ private struct PrimoBestTimesResults: View {
         }
     }
 
-    private func loadPage() async {
-        guard !loading, let start = nextStart else { return }
+    private func loadPage(reload: Bool = false) async {
+        guard !loading, let start = reload ? 1 : nextStart else { return }
         loading = true
         error = nil
         defer { loading = false }
         do {
             let page = try await session.page(selection: query, start: start)
+            try Task.checkCancellation()
+            if reload {
+                if total == page.total, rows.prefix(page.rows.count).elementsEqual(page.rows) { return }
+                rows.removeAll()
+            }
             let loadedRanks = Set(rows.map(\.rank))
             rows.append(contentsOf: page.rows.filter { !loadedRanks.contains($0.rank) })
             total = page.total
             if let found = page.memberFound { memberFound = found }
             nextStart = page.nextStart.flatMap { $0 > start ? $0 : nil }
         } catch {
+            if reload && total != nil { return }
             if !Task.isCancelled { self.error = error.localizedDescription }
         }
     }

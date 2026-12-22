@@ -110,7 +110,9 @@ private struct MainTabs: View {
         }
     }
 
-    @State private var pilotRankings: [TimingRankingScope: [PilotRanking]] = [:]
+    @State private var snapshots = TabSnapshots()
+    @Environment(PrimoSession.self) private var primo
+    @State private var portraits = PortraitCache()
     @State private var liveTiming = LiveTimingModel()
     @State private var profileNavigationRevision = 0
     @State private var primoSignInDraft: PrimoSignInDraft?
@@ -125,6 +127,12 @@ private struct MainTabs: View {
 
     var body: some View {
         mainTabs
+            .environment(portraits)
+            .environment(snapshots)
+            .onChange(of: library.accountCacheSession) { _, _ in
+                portraits.clear()
+                snapshots = TabSnapshots()
+            }
             .environment(\.openPersonalProfile, { requestedTrack in
                 if track != requestedTrack { track = requestedTrack }
                 profileNavigationRevision += 1
@@ -145,6 +153,10 @@ private struct MainTabs: View {
             }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
                 library.releaseIndex()
+                portraits.clear()
+                primo.thumbnails.cache.clear()
+                snapshots = TabSnapshots()
+                primo.clearTabCache()
             }
             .task(id: indexTrack, priority: .background) { [indexTrack] in
                 guard let indexTrack else { return }
@@ -195,7 +207,8 @@ private struct MainTabs: View {
             }
             .tabItem { Label("Сейчас", systemImage: "dot.radiowaves.left.and.right") }
             .tag(MainTab.live)
-            RankingsView(track: $track, pilotRankings: $pilotRankings, isSelected: tab == .rankings)
+            RankingsView(track: $track, isSelected: tab == .rankings)
+                .id(library.accountCacheSession)
                 .tabItem { Label("Рейтинг", systemImage: "trophy") }
                 .tag(MainTab.rankings)
             UserProfileView(track: $track, archiveAPI: $archiveAPI,
@@ -227,5 +240,30 @@ extension EnvironmentValues {
     var openPersonalProfile: (@MainActor @Sendable (RaceTrack) -> Void)? {
         get { self[OpenPersonalProfileKey.self] }
         set { self[OpenPersonalProfileKey.self] = newValue }
+    }
+}
+
+extension View {
+    func refreshTab<ID: Equatable>(id: ID?, every seconds: Int,
+                                   load: @escaping @MainActor @Sendable () async -> Void) -> some View {
+        modifier(TabRefresh(id: id, seconds: seconds, load: load))
+    }
+}
+
+private struct TabRefresh<ID: Equatable>: ViewModifier {
+    @Environment(\.scenePhase) private var phase
+    let id: ID?
+    let seconds: Int
+    let load: @MainActor @Sendable () async -> Void
+
+    func body(content: Content) -> some View {
+        let active = phase == .active ? id : nil
+        content.task(id: active) {
+            guard active != nil else { return }
+            while !Task.isCancelled {
+                await load()
+                do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
+            }
+        }
     }
 }
