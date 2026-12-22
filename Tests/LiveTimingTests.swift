@@ -872,3 +872,74 @@ struct LiveBoardLinkTests {
         #expect(await store.observe(start, on: .revo, at: signal) == nil)
     }
 }
+
+struct PersonalRaceTests {
+    private let driver = LiveDriver(id: "71", position: 2, name: "Alex", kart: "9", laps: 6,
+                                    bestLap: 32005, activityBoxPersonID: "123")
+
+    @Test func personalDisplayIncludesFinishedBoardAndActualKart() {
+        let board = LiveRace(id: "1234", name: "Final", drivers: [driver], flag: .finished)
+        let race = PersonalRace(scope: .init(track: .revo, api: .activityBox, signedIntoActivityBox: true),
+                                driver: driver, race: board, origin: .activityBox, received: .now)
+        #expect(race.target.resolve(board, origin: .activityBox)?.kart == "9")
+        #expect(race.state.best == "32.005")
+        #expect(race.state.finished)
+        #expect(race.state.remaining == nil)
+        #expect(race.state.position == 2)
+        #expect(race.state.laps == 6)
+    }
+
+    @Test func requiresAnUnambiguousAccountInsteadOfRowIDOrName() {
+        var other = LiveDriver(id: "123", name: "Alex", kart: "5", activityBoxPersonID: "71")
+        func find(_ rows: [LiveDriver]) -> LiveDriver? {
+            PersonalRace.match(in: LiveRace(name: "Final", drivers: rows), track: .premium, origin: .activityBox,
+                               links: .init(), identity: .init(person: "123"))
+        }
+        #expect(find([other]) == nil)
+        #expect(find([other, driver]) == driver)
+        other.activityBoxPersonID = "123"
+        #expect(find([other, driver]) == nil)
+    }
+
+    @Test func ambiguousKartCannotLaunchThePersonalDisplay() {
+        let board = LiveRace(name: "Race", drivers: [
+            LiveDriver(id: "kart:9:0", kart: "9", activityBoxPersonID: "123"),
+            LiveDriver(id: "kart:9:1", kart: "9", activityBoxPersonID: "456")
+        ])
+        #expect(PersonalRace.match(in: board, track: .premium, origin: .activityBox,
+                                   links: .init(), identity: .init(person: "123")) == nil)
+    }
+
+    @Test func archiveIDIsScopedToTrackAndFeed() {
+        let race = LiveRace(id: "4", name: "Race", drivers: [driver], progress: .remainingLaps(2, total: 8))
+        func find(_ track: RaceTrack, _ owner: RaceTrack) -> LiveDriver? {
+            PersonalRace.match(in: race, track: track, origin: .standard, links: .init(),
+                               identity: .init(archive: .init(track: owner, kind: .driver, id: 71)))
+        }
+        #expect(find(.revo, .revo) == driver)
+        #expect(find(.revo, .premium) == nil)
+        #expect(find(.drive, .drive) == nil)
+        let personal = PersonalRace(scope: .init(track: .revo, api: .standard, signedIntoActivityBox: false),
+                                    driver: driver, race: race, origin: .standard, received: .now)
+        #expect(personal.state.remaining == 2)
+    }
+
+    @Test func driveNeedsMatchingArchiveResult() {
+        let race = LiveRace(id: "kc1", name: "Race", drivers: [driver])
+        let archive = LiveRace(id: "4", name: "Race", drivers: [LiveDriver(id: "17", name: "Alex", kart: "9", bestLap: 32005)])
+        var links = LiveBoardLinks()
+        links.update(primary: race, secondary: archive, track: .drive)
+        let identity = PersonalRace.Identity(archive: .init(track: .drive, kind: .driver, id: 17))
+        #expect(PersonalRace.match(in: race, track: .drive, origin: .standard, links: links, identity: identity) == driver)
+    }
+
+    @Test func primoVerificationDoesNotCarryOverToAnotherHeat() {
+        let identity = PersonalRace.Identity(verifiedPrimo: .init(raceID: "first", driverID: "r71"))
+        func find(_ id: String) -> LiveDriver? {
+            PersonalRace.match(in: LiveRace(id: id, name: "Race", drivers: [driver]), track: .primo,
+                               origin: .standard, links: .init(), identity: identity)
+        }
+        #expect(find("first") == driver)
+        #expect(find("second") == nil)
+    }
+}

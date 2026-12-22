@@ -22,6 +22,32 @@ final class LiveTimingModel {
     private(set) var initialLapStarts: [String: Date] = [:]
     private(set) var typicalLapDuration: TimeInterval?
     private(set) var links = LiveBoardLinks()
+    private var portraits: ActivityBoxRacePortraits?
+
+    var rankingDate: Date? { race?.rankingSlot ?? startedAt ?? race?.startReceivedAt }
+
+    var racePortraits: ActivityBoxRacePortraits? {
+        guard portraits?.track == scope?.track, portraits?.startedAt == rankingDate else { return nil }
+        return portraits
+    }
+
+    struct PortraitRequest: Equatable {
+        let track: RaceTrack
+        let date: Date
+        let finished: Bool
+    }
+
+    var portraitRequest: PortraitRequest? {
+        guard let scope, origin == .activityBox, scope.signedIntoActivityBox, let race, let date = rankingDate,
+              race.drivers.contains(where: { $0.activityBoxPersonID == nil && $0.kart != nil && $0.bestLap != nil }) else { return nil }
+        return .init(track: scope.track, date: date, finished: race.flag == .finished)
+    }
+
+    func refreshPortraits(_ request: PortraitRequest, accounts: any ActivityBoxAccounts) async {
+        if let result = await accounts.racePortraits(on: request.track, startedAt: request.date),
+           !Task.isCancelled, request == portraitRequest { portraits = result }
+    }
+
     @ObservationIgnored private var publicBoard: LiveRace?
     private var archiveStart: (heatID: String, date: Date)?
     #if DEBUG
@@ -39,8 +65,8 @@ final class LiveTimingModel {
     }
 
     func watchPublicBoard(scope: Scope, source: any LiveTimingSource) async {
-        guard scope.track.usesActivityBox, scope.signedIntoActivityBox, scope.api == .activityBox else { return }
-        while !Task.isCancelled, self.scope == scope, origin == .activityBox {
+        guard scope.track == .drive || scope.api == .activityBox else { return }
+        while !Task.isCancelled, self.scope == scope, origin == .activityBox || scope.track == .drive {
             do {
                 try await source.listen(to: scope.track) { event in
                     if case .update(_, let board?) = event { await self.receivePublicBoard(board, scope: scope) }
@@ -53,7 +79,7 @@ final class LiveTimingModel {
     }
 
     private func receivePublicBoard(_ board: LiveRace, scope: Scope) {
-        guard self.scope == scope, origin == .activityBox, !Task.isCancelled else { return }
+        guard self.scope == scope, origin == .activityBox || scope.track == .drive, !Task.isCancelled else { return }
         publicBoard = board
         if let race { reconcile(race, track: scope.track) }
     }
@@ -77,6 +103,7 @@ final class LiveTimingModel {
             #endif
             resetRace()
         }
+        lastPacketAt = nil
         connection = .connecting
         var retryDelay = 2
         while !Task.isCancelled {
@@ -131,7 +158,7 @@ final class LiveTimingModel {
         case .update(let receivedAt, let snapshot):
             lastPacketAt = receivedAt
             if let snapshot {
-                if origin == .activityBox { reconcile(snapshot, track: scope.track) }
+                if origin == .activityBox || scope.track == .drive { reconcile(snapshot, track: scope.track) }
                 seedLapStarts(for: snapshot, at: receivedAt)
                 #if DEBUG
                 if origin == .activityBox, !snapshot.drivers.isEmpty {
@@ -198,6 +225,7 @@ final class LiveTimingModel {
         race = nil
         lastPacketAt = nil
         archiveStart = nil
+        portraits = nil
         publicBoard = nil
         links = LiveBoardLinks()
         initialLapStarts = [:]

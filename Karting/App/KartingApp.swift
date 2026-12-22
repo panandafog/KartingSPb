@@ -79,9 +79,6 @@ struct KartingApp: App {
         MainTabs(track: $track, archiveAPI: $archiveAPI)
             .environment(pilots)
             .environment(primoSession)
-            .task(id: track) {
-                if track == .primo { await primoSession.restore() }
-            }
             .environment(\.archiveAPI, archiveAPI.effective(on: track))
             .tint(Color.accentColor)
     }
@@ -111,7 +108,7 @@ private struct MainTabs: View {
     }
 
     @State private var pilotRankings: [TimingRankingScope: [PilotRanking]] = [:]
-    @State private var liveTiming = LiveTimingModel()
+    @State private var monitor = PersonalRaceMonitor()
     @State private var profileNavigationRevision = 0
     @State private var primoSignInDraft: PrimoSignInDraft?
 
@@ -138,10 +135,8 @@ private struct MainTabs: View {
                     PrimoSignInView(draft: draft)
                 }
             }
-            .task(id: scenePhase == .active ? liveScope : nil) { [scope = liveScope] in
-                guard scenePhase == .active else { return }
-                let source = scope.api == .activityBox ? services.activityBoxLiveTiming : services.liveTiming
-                await liveTiming.watch(scope: scope, source: source)
+            .background {
+                ClubLiveFeeds(selected: track, api: archiveAPI, monitor: monitor, liveTab: tab == .live)
             }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
                 library.releaseIndex()
@@ -150,11 +145,6 @@ private struct MainTabs: View {
                 guard let indexTrack else { return }
                 do { try await Task.sleep(for: .seconds(4)) } catch { return }
                 await services.refreshPilotIndex(on: indexTrack, library: library)
-            }
-            .task(id: track) { [track] in
-                guard track.usesActivityBox else { return }
-                guard let signedIn = try? await services.activityBoxAccounts.hasSavedSession(on: track), !Task.isCancelled else { return }
-                library.setActivityBoxSession(signedIn, on: track)
             }
     }
 
@@ -188,7 +178,7 @@ private struct MainTabs: View {
                 .tabItem { Label("Клуб", systemImage: "building.2") }
                 .tag(MainTab.archive)
             NavigationStack {
-                LiveTimingView(scope: liveScope, isSelected: tab == .live, model: liveTiming)
+                LiveTimingView(scope: liveScope, isSelected: tab == .live, model: monitor.board(track), monitor: monitor)
                     .id(archiveAPI)
                     .id(track)
                     .clubPickerInset(track: $track)

@@ -1,6 +1,17 @@
 {
   "sourceLanguage" : "ru",
   "strings" : {
+    "Открыть экран пилота" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Driver Display"
+          }
+        }
+      }
+    },
     "Картинг СПб" : {
       "extractionState" : "manual",
       "localizations" : {

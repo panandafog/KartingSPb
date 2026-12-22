@@ -1,0 +1,167 @@
+import ActivityKit
+import SwiftUI
+
+struct PersonalRace: Identifiable {
+    var id: RaceTrack { scope.track }
+    let scope: LiveTimingModel.Scope
+    let driver: LiveDriver
+    let race: LiveRace
+    let origin: LiveTimingOrigin
+    let received: Date
+
+    var target: DriverDisplayTarget { DriverDisplayTarget(driver: driver, race: race, origin: origin) }
+
+    var attributes: RaceActivityAttributes {
+        .init(club: scope.track.clubName, track: scope.track.rawValue, race: race.id ?? race.name)
+    }
+
+    var state: RaceActivityAttributes.ContentState {
+        var remaining: Int?
+        if case .remainingLaps(let count, _) = race.progress, count >= 0 { remaining = count }
+        return .init(kart: driver.kart?.isEmpty == false ? driver.kart : nil,
+                     position: driver.position.flatMap { $0 > 0 ? $0 : nil },
+                     best: driver.bestLap.flatMap { $0 > 0 ? liveLapTime($0) : nil },
+                     remaining: remaining, laps: driver.laps, finished: race.flag == .finished, updatedAt: received)
+    }
+
+    // Row IDs belong to the feed, not necessarily to the pilot.
+    struct Identity {
+        var person: String?
+        var archive: TimingProfileReference?
+        var verifiedPrimo: PrimoLiveDriverReference?
+        var portraits: ActivityBoxRacePortraits?
+    }
+
+    static func match(in race: LiveRace, track: RaceTrack, origin: LiveTimingOrigin, links: LiveBoardLinks,
+                      identity: Identity) -> LiveDriver? {
+        let matches = race.drivers.filter { driver in
+            if track == .primo {
+                guard let verifiedPrimo = identity.verifiedPrimo else { return false }
+                return PrimoLiveDriverReference(raceID: race.id, driverID: driver.id) == verifiedPrimo
+            }
+            if origin == .activityBox, let person = identity.person {
+                if let id = ActivityBoxPilotIdentity.id(driver.activityBoxPersonID) { return id == person }
+                if let name = driver.name, let portraits = identity.portraits, portraits.track == track,
+                   let ranked = portraits.pilot(name: name, kart: driver.kart, bestLap: driver.bestLap) {
+                    return ranked.id == person
+                }
+            }
+            guard let archive = identity.archive, archive.track == track else { return false }
+            if origin == .activityBox || track == .drive {
+                return links.pilot(for: driver, in: race.id)?.reference == archive
+            }
+            return driver.profile(on: track) == archive
+        }
+        guard matches.count == 1, let row = matches.first else { return nil }
+        return DriverDisplayTarget(driver: row, race: race, origin: origin).resolve(race, origin: origin)
+    }
+}
+
+@MainActor @Observable
+final class PersonalRaceMonitor {
+    private let boards = Dictionary(uniqueKeysWithValues: RaceTrack.allCases.map { ($0, LiveTimingModel()) })
+    private(set) var current: PersonalRace?
+    private let publisher = RaceActivityPublisher()
+    var primoMatch: (member: String, reference: PrimoLiveDriverReference)?
+
+    func board(_ track: RaceTrack) -> LiveTimingModel {
+        // Constructed from all cases above.
+        boards[track]!
+    }
+
+    func run(library: PilotLibrary, primo: PrimoSession) async {
+        while !Task.isCancelled {
+            let candidates = RaceTrack.allCases.compactMap { track -> PersonalRace? in
+                let model = board(track)
+                guard let scope = model.scope, let origin = model.origin, let race = model.race,
+                      model.connection == .connected, let received = model.lastPacketAt,
+                      Date.now.timeIntervalSince(received) < 90 else { return nil }
+                var verified: PrimoLiveDriverReference?
+                if track == .primo, case .signedIn(let ranking) = primo.status, ranking.memberID == primoMatch?.member {
+                    verified = primoMatch?.reference
+                }
+                let person = scope.signedIntoActivityBox ? library.account(on: track)?.id : nil
+                let identity = PersonalRace.Identity(person: person, archive: library.myProfile(on: track)?.reference,
+                                                     verifiedPrimo: verified, portraits: model.racePortraits)
+                guard let driver = PersonalRace.match(in: race, track: track, origin: origin, links: model.links,
+                                                      identity: identity) else { return nil }
+                return .init(scope: scope, driver: driver, race: race, origin: origin, received: received)
+            }
+            current = candidates.max { first, second in
+                if (first.race.flag == .finished) != (second.race.flag == .finished) { return first.race.flag == .finished }
+                return (first.race.latestTiming?.date ?? first.race.startedAt ?? first.received)
+                    < (second.race.latestTiming?.date ?? second.race.startedAt ?? second.received)
+            }
+            await publisher.refresh(current)
+            do { try await Task.sleep(for: .seconds(3)) } catch { return }
+        }
+    }
+
+    func stop() async {
+        current = nil
+        await publisher.refresh(nil, immediately: true)
+    }
+}
+
+@MainActor
+private final class RaceActivityPublisher {
+    typealias Live = Activity<RaceActivityAttributes>
+    private var lastMatch: Date? = .now
+    private var requested: RaceActivityAttributes?
+    private var dismissed: RaceActivityAttributes?
+
+    func refresh(_ race: PersonalRace?, immediately: Bool = false) async {
+        // Allow a short reconnect or a partial roster without recreating the island.
+        guard let race else {
+            guard immediately || lastMatch.map({ Date.now.timeIntervalSince($0) > 20 }) == true else { return }
+            lastMatch = nil
+            for item in Live.activities { await item.end(nil, dismissalPolicy: .immediate) }
+            requested = nil
+            if immediately { dismissed = nil }
+            return
+        }
+        lastMatch = .now
+        let attributes = race.attributes
+        for item in Live.activities where !item.attributes.matches(attributes) {
+            await item.end(nil, dismissalPolicy: .immediate)
+        }
+        guard !Task.isCancelled, ActivityAuthorizationInfo().areActivitiesEnabled,
+              dismissed?.matches(attributes) != true else { return }
+        let state = race.state
+        let content = ActivityContent(state: state, staleDate: race.received.addingTimeInterval(90))
+        if await Self.updateExisting(attributes, state: state) {
+            requested = attributes
+        } else {
+            guard !Task.isCancelled else { return }
+            if requested?.matches(attributes) == true {
+                // A user-dismissed activity disappears from Activity.activities.
+                dismissed = attributes
+                return
+            }
+            do {
+                _ = try Live.request(attributes: attributes, content: content, pushType: nil)
+                requested = attributes
+            } catch {
+                // ActivityKit may deny a request. The in-app shortcut remains available.
+                dismissed = attributes
+            }
+        }
+    }
+
+    // Keep ActivityKit handles on the executor that performs the asynchronous update.
+    nonisolated private static func updateExisting(_ attributes: RaceActivityAttributes,
+                                                   state: RaceActivityAttributes.ContentState) async -> Bool {
+        guard let item = Live.activities.first(where: { $0.attributes.matches(attributes) }) else { return false }
+        var previous = item.content.state
+        let age = state.updatedAt.timeIntervalSince(previous.updatedAt)
+        previous.updatedAt = state.updatedAt
+        if previous != state || age >= 30 {
+            await item.update(ActivityContent(state: state, staleDate: state.updatedAt.addingTimeInterval(90)))
+        }
+        return true
+    }
+}
+
+private extension RaceActivityAttributes {
+    func matches(_ other: Self) -> Bool { track == other.track && race == other.race }
+}

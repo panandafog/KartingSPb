@@ -4,11 +4,13 @@ struct LiveTimingView: View {
     let scope: LiveTimingModel.Scope
     let isSelected: Bool
     let model: LiveTimingModel
+    let monitor: PersonalRaceMonitor
+    @State private var personalDisplay: PersonalRace?
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.appServices) private var services
     @Environment(PilotLibrary.self) private var library
     @State private var liveFavorites: [LiveFavoriteKey: ActivityBoxFavoritePilot] = [:]
-    @State private var racePortraits: ActivityBoxRacePortraits?
+    private var racePortraits: ActivityBoxRacePortraits? { model.racePortraits }
     @State private var display: DriverDisplay.Request?
     @State private var choosingFavorite: ActivityBoxLivePilot?
 
@@ -23,25 +25,27 @@ struct LiveTimingView: View {
         isWatching && model.scope == scope && model.origin == .activityBox ? track : nil
     }
 
-    private var rankingDate: Date? {
-        race?.rankingSlot ?? model.startedAt ?? race?.startReceivedAt
-    }
-
-    private struct PortraitRequest: Equatable {
-        let track: RaceTrack
-        let startedAt: Date
-        let finished: Bool
-    }
-
-    private var portraitRequest: PortraitRequest? {
-        guard isWatching, model.origin == .activityBox, scope.signedIntoActivityBox, let race, let start = rankingDate,
-              race.drivers.contains(where: { $0.activityBoxPersonID == nil && $0.kart != nil && $0.bestLap != nil }) else { return nil }
-        return PortraitRequest(track: track, startedAt: start, finished: race.flag == .finished)
-    }
-
     var body: some View {
         let raceHeading = race.map { RacePresentation.live($0, on: track, start: model.startedAt) }
         List {
+            if let personal = monitor.current {
+                Section {
+                    Button {
+                        personalDisplay = personal
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "speedometer").font(.title)
+                            VStack(alignment: .leading) {
+                                Text("Открыть экран пилота").font(.headline)
+                                Text(personal.scope.track.clubName).font(.subheadline).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if let kart = personal.state.kart { Text("#" + kart).font(.title2.bold()) }
+                            Image(systemName: "chevron.right").font(.caption.bold())
+                        }
+                    }
+                }
+            }
             Section {
                 if let race, let raceHeading {
                     if !raceHeading.title.isEmpty {
@@ -138,6 +142,9 @@ struct LiveTimingView: View {
                 }
             }
         }
+        .fullScreenCover(item: $personalDisplay) { personal in
+            DriverDisplay(model: monitor.board(personal.scope.track), scope: personal.scope, initial: personal.target)
+        }
         .fullScreenCover(item: $display) { DriverDisplay(model: model, scope: scope, initial: $0.target) }
         #if DEBUG
         .modifier(DebugOptionsToolbar(report: {
@@ -158,22 +165,11 @@ struct LiveTimingView: View {
         .onChange(of: race?.id) { _, id in
             liveFavorites = liveFavorites.filter { $0.key.raceID == id }
         }
-        .task(id: supplementalTrack) { [supplementalTrack] in
-            guard supplementalTrack != nil else { return }
-            await model.watchPublicBoard(scope: scope, source: services.liveTiming)
-        }
         .task(id: archiveHeatID) { [heatID = archiveHeatID] in
             if let heatID { await model.loadArchiveStart(heatID: heatID, track: track, archive: services.archive) }
         }
         .onChange(of: confirmedLinks, initial: true) { _, links in
             library.rememberConfirmed(links, on: track)
-        }
-        .task(id: portraitRequest) { [request = portraitRequest] in
-            guard let request else { return }
-            if let portraits = await services.activityBoxAccounts.racePortraits(on: request.track, startedAt: request.startedAt),
-               !Task.isCancelled {
-                racePortraits = portraits
-            }
         }
     }
 
@@ -237,7 +233,7 @@ struct LiveTimingView: View {
 
     private var confirmedLinks: [PilotLink] {
         guard supplementalTrack != nil, scope.signedIntoActivityBox, let race else { return [] }
-        let portraits = racePortraits?.track == track && racePortraits?.startedAt == rankingDate ? racePortraits : nil
+        let portraits = racePortraits
         return race.drivers.compactMap { driver in
             guard let archive = model.links.pilot(for: driver, in: race.id), let name = driver.name else { return nil }
             let direct = ActivityBoxPilotIdentity.id(driver.activityBoxPersonID)
@@ -249,7 +245,7 @@ struct LiveTimingView: View {
 
     private func presentation(for pilot: ActivityBoxLivePilot) -> PilotPresentation {
         let current = pilot.track == track && race?.id == pilot.raceID && model.scope == scope
-        let matchingRace = current && racePortraits?.track == pilot.track && rankingDate == racePortraits?.startedAt
+        let matchingRace = current && racePortraits?.track == pilot.track
         let archive = current ? model.links.pilot(for: pilot.driver, in: pilot.raceID) : nil
         return .resolve(name: pilot.name, on: pilot.track, library: library, archive: archive,
                         personID: pilot.driver.activityBoxPersonID,

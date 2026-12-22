@@ -32,7 +32,11 @@ struct LiveDriver: Identifiable, Hashable, Sendable {
     }
 
     func profile(on track: RaceTrack) -> TimingProfileReference? {
-        guard track != .drive, track != .primo, let id = Int(id) else { return nil }
+        track == .drive ? nil : archiveReference(on: track)
+    }
+
+    fileprivate func archiveReference(on track: RaceTrack) -> TimingProfileReference? {
+        guard track != .primo, let id = Int(id) else { return nil }
         return TimingProfileReference(track: track, kind: .driver, id: id)
     }
 
@@ -277,7 +281,7 @@ struct LiveBoardLinks {
     }
 
     mutating func update(primary: LiveRace, secondary: LiveRace, track: RaceTrack) {
-        guard let race = primary.id, let heat = secondary.id, (Int(heat) ?? 0) > 0, track.usesActivityBox,
+        guard let race = primary.id, let heat = secondary.id, (Int(heat) ?? 0) > 0, track != .primo,
               !primary.drivers.isEmpty else { self = Self(); return }
         if raceID != race || heatID != heat { self = Self() }
         let board = Dictionary(grouping: secondary.drivers, by: Key.init)
@@ -285,7 +289,7 @@ struct LiveBoardLinks {
         var verified: [String: Match] = [:]
         for row in primary.drivers {
             guard let key = Key(row), roster[key]?.count == 1, let candidates = board[key], candidates.count == 1,
-                  let driver = candidates.first, let reference = driver.profile(on: track) else { continue }
+                  let driver = candidates.first, let reference = driver.archiveReference(on: track) else { continue }
             verified[row.id] = Match(key: key, pilot: Pilot(reference: reference, name: driver.name))
         }
         // The archive can still show the preceding heat when the club starts a new one.
@@ -302,7 +306,7 @@ struct LiveBoardLinks {
             guard let existing = matches[row.id], let key = Key(row), roster[key]?.count == 1, board[key] == nil,
                   pilot(for: row, in: race) != nil,
                   secondary.drivers.contains(where: {
-                      $0.profile(on: track) == existing.pilot.reference && Key($0)?.name == key.name && Key($0)?.kart == key.kart
+                      $0.archiveReference(on: track) == existing.pilot.reference && Key($0)?.name == key.name && Key($0)?.kart == key.kart
                   }) else { continue }
             verified[row.id] = existing
         }
