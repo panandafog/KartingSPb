@@ -22,6 +22,9 @@ targets:
     dependencies:
       - target: RaceWidget
     settings:
+      configs:
+        Debug:
+          INFOPLIST_FILE: DebugRace.plist
       base:
         INFOPLIST_KEY_NSSupportsLiveActivities: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

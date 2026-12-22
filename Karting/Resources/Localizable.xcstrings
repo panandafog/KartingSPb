@@ -1,6 +1,17 @@
 {
   "sourceLanguage" : "ru",
   "strings" : {
+    "Хронометраж заезда" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Race timing"
+          }
+        }
+      }
+    },
     "Открыть экран пилота" : {
       "extractionState" : "manual",
       "localizations" : {

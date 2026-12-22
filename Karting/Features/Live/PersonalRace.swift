@@ -111,9 +111,61 @@ final class PersonalRaceMonitor {
     @ObservationIgnored private var assertion: UIBackgroundTaskIdentifier = .invalid
     @ObservationIgnored private var completion: Task<Void, Never>?
 
-    // Finish only the lap already being timed. Never chain assertions or start a new activity here.
+    #if DEBUG
+    @available(iOS 26.0, *)
+    private func continueTiming(_ entry: PersonalRace, library: PilotLibrary, primo: PrimoSession) {
+        board(entry.id).recordDiagnostic("Continued: entering background")
+        completion = Task { [weak self] in
+            while !Task.isCancelled, RaceContinuation.shared.running(for: entry) {
+                guard let self, let sample = self.candidate(entry.id, library: library, primo: primo),
+                      sample.sameEntry(as: entry) else {
+                    RaceContinuation.shared.finish("lost race or participant")
+                    return
+                }
+                let updated = await self.publisher.updateInBackground(sample)
+                guard !Task.isCancelled else { return }
+                guard updated else {
+                    RaceContinuation.shared.finish("activity unavailable")
+                    return
+                }
+                RaceContinuation.shared.report(sample)
+                do { try await Task.sleep(for: .seconds(3)) } catch { return }
+            }
+        }
+    }
+
+    private func observeContinuation() {
+        guard #available(iOS 26.0, *) else { return }
+        guard let current, publisher.isActive(current) else {
+            RaceContinuation.shared.finish("no matching activity")
+            return
+        }
+        RaceContinuation.shared.observe(current, on: board(current.id)) { [weak self] in
+            guard let self, self.completion != nil, self.assertion == .invalid else { return }
+            self.endBackgroundWork()
+        }
+    }
+    #endif
+
+    func disconnect() {
+        endBackgroundWork(resuming: true)
+        #if DEBUG
+        if #available(iOS 26.0, *) { RaceContinuation.shared.finish("monitor disconnected") }
+        #endif
+    }
+
+    // Without a running continued task, finish only the lap already being timed.
     func enterBackground(library: PilotLibrary, primo: PrimoSession) {
-        guard assertion == .invalid, !backgroundFinished else { return }
+        guard assertion == .invalid, completion == nil, !backgroundFinished else { return }
+        #if DEBUG
+        if #available(iOS 26.0, *) {
+            if let current, RaceContinuation.shared.running(for: current) {
+                continueTiming(current, library: library, primo: primo)
+                return
+            }
+            RaceContinuation.shared.finish("not launched before background")
+        }
+        #endif
         guard let entry = current, entry.canFinishLap, publisher.isActive(entry) else {
             backgroundFinished = true
             return
@@ -160,11 +212,15 @@ final class PersonalRaceMonitor {
                     < (second.race.latestTiming?.date ?? second.race.startedAt ?? second.received)
             }
             await publisher.refresh(current)
+            #if DEBUG
+            if !Task.isCancelled { observeContinuation() }
+            #endif
             do { try await Task.sleep(for: .seconds(3)) } catch { return }
         }
     }
 
     func stop() async {
+        disconnect()
         current = nil
         await publisher.refresh(nil, immediately: true)
     }

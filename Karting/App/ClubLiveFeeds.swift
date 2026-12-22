@@ -25,7 +25,7 @@ struct ClubLiveFeeds: View {
                 if next == .active { monitor.endBackgroundWork(resuming: true) }
                 if next == .background && !demo.active { monitor.enterBackground(library: library, primo: primo) }
             }
-            .onDisappear { monitor.endBackgroundWork(resuming: true) }
+            .onDisappear { monitor.disconnect() }
             .task(id: phase) {
                 guard phase == .active else { return }
                 if demo.active {

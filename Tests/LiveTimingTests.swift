@@ -976,3 +976,36 @@ struct PersonalRaceTests {
         #expect(find("second") == nil)
     }
 }
+
+#if DEBUG
+struct RaceWorkProgressTests {
+    private func sample(_ progress: LiveRace.Progress?, after seconds: Int = 0, finished: Bool = false) -> PersonalRace {
+        let row = LiveDriver(id: "1", kart: "4")
+        let board = LiveRace(id: "123", name: "Heat", drivers: [row], flag: finished ? .finished : .running,
+                             progress: progress)
+        return PersonalRace(scope: .init(track: .premium, api: .activityBox, signedIntoActivityBox: true),
+                            driver: row, race: board, origin: .activityBox, received: Date(timeIntervalSince1970: Double(seconds)))
+    }
+
+    @Test func measureOnlyTheRemainingLapsWhenJoiningMidRace() {
+        let work = RaceWorkProgress(sample(.remainingLaps(6, total: 15)))
+        #expect(work.total == 6)
+        #expect(work.completed(sample(.remainingLaps(4, total: 15))) == 2)
+        #expect(work.completed(sample(.remainingLaps(8, total: 15))) == 0)
+        #expect(work.completed(sample(nil, finished: true)) == 6)
+    }
+
+    @Test func countdownComesFromTheFeed() {
+        let work = RaceWorkProgress(sample(.remainingTime(seconds: 430)))
+        #expect(work.completed(sample(.remainingTime(seconds: 430), after: 12)) == 0)
+        #expect(work.completed(sample(.remainingTime(seconds: 400), after: 35)) == 30)
+        #expect(work.completed(sample(.elapsed(seconds: 45))) == nil)
+    }
+
+    @Test func observationWindowIsBoundedByReceivedPackets() {
+        let work = RaceWorkProgress(sample(nil))
+        #expect(work.completed(sample(nil, after: 8)) == 8)
+        #expect(work.completed(sample(nil, after: 9999)) == RaceWorkProgress.maximumDuration)
+    }
+}
+#endif
