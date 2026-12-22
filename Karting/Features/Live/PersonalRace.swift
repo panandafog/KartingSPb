@@ -3,12 +3,28 @@ import SwiftUI
 import UIKit
 
 struct PersonalRace: Identifiable {
+    static let bannerSetting = "showsPersonalRaceBanner"
+
     var id: RaceTrack { scope.track }
     let scope: LiveTimingModel.Scope
     let driver: LiveDriver
     let race: LiveRace
     let origin: LiveTimingOrigin
     let received: Date
+
+    struct BannerID: Equatable {
+        let track: RaceTrack
+        let race: String
+        let start: Date?
+    }
+
+    var bannerID: BannerID {
+        BannerID(track: id, race: race.id ?? race.name, start: race.id == nil ? race.startedAt : nil)
+    }
+
+    func shouldShowBanner(visibleTrack: RaceTrack?, dismissed: BannerID?) -> Bool {
+        visibleTrack != id && dismissed != bannerID && race.flag != .finished
+    }
 
     var target: DriverDisplayTarget { DriverDisplayTarget(driver: driver, race: race, origin: origin) }
 
@@ -44,6 +60,17 @@ struct PersonalRace: Identifiable {
         if let before = previous.driver.lapStartedAt, let now = driver.lapStartedAt { return now > before }
         return false
     }
+
+    #if DEBUG
+    func testUpdate(scope: LiveTimingModel.Scope, race: LiveRace, origin: LiveTimingOrigin, received: Date) -> Self? {
+        guard scope == self.scope, let row = target.resolve(race, origin: origin),
+              row.id == driver.id, row.kart == driver.kart else { return nil }
+        if let before = driver.laps, let now = row.laps, now < before { return nil }
+        if self.race.flag == .finished && race.flag != .finished { return nil }
+        if race.id == nil, let start = self.race.startedAt, let next = race.startedAt, start != next { return nil }
+        return Self(scope: scope, driver: row, race: race, origin: origin, received: received)
+    }
+    #endif
 
     // Row IDs belong to the feed, not necessarily to the pilot.
     struct Identity {
@@ -82,6 +109,7 @@ struct PersonalRace: Identifiable {
 final class PersonalRaceMonitor {
     private let boards = Dictionary(uniqueKeysWithValues: RaceTrack.allCases.map { ($0, LiveTimingModel()) })
     private(set) var current: PersonalRace?
+    let engineer = RaceEngineer()
     private let publisher = RaceActivityPublisher()
     var primoMatch: (member: String, reference: PrimoLiveDriverReference)?
 
@@ -90,11 +118,53 @@ final class PersonalRaceMonitor {
         boards[track]!
     }
 
+    #if DEBUG
+    var bannerPreviewTrack: RaceTrack?
+    private(set) var testPilot: PersonalRace?
+    private var clearTestActivity = false
+
+    func testEntries(on track: RaceTrack) -> [PersonalRace] {
+        let model = board(track)
+        guard model.connection == .connected, let scope = model.scope, let origin = model.origin,
+              let race = model.race, let received = model.lastPacketAt,
+              Date.now.timeIntervalSince(received) < 90 else { return [] }
+        switch race.phase(at: .now) {
+        case .running, .warmup, .snapshot: break
+        default: return []
+        }
+        return race.drivers.compactMap { driver in
+            let sample = PersonalRace(scope: scope, driver: driver, race: race, origin: origin, received: received)
+            return sample.testUpdate(scope: scope, race: race, origin: origin, received: received)
+        }
+    }
+
+    func startPilotTest(_ entry: PersonalRace) {
+        guard let fresh = testEntries(on: entry.id).first(where: { $0.sameEntry(as: entry) }) else { return }
+        engineer.stop()
+        testPilot = fresh
+        current = fresh
+        engineer.observe(fresh)
+    }
+
+    func stopPilotTest() {
+        guard testPilot != nil else { return }
+        testPilot = nil
+        current = nil
+        engineer.stop()
+        clearTestActivity = true
+    }
+    #endif
+
     private func candidate(_ track: RaceTrack, library: PilotLibrary, primo: PrimoSession) -> PersonalRace? {
         let model = board(track)
         guard let scope = model.scope, let origin = model.origin, let race = model.race,
               model.connection == .connected, let received = model.lastPacketAt,
               Date.now.timeIntervalSince(received) < 90 else { return nil }
+        #if DEBUG
+        if let testPilot {
+            return testPilot.testUpdate(scope: scope, race: race, origin: origin, received: received)
+        }
+        #endif
         var verified: PrimoLiveDriverReference?
         if track == .primo, case .signedIn(let ranking) = primo.status, ranking.memberID == primoMatch?.member {
             verified = primoMatch?.reference
@@ -122,6 +192,7 @@ final class PersonalRaceMonitor {
                     RaceContinuation.shared.finish("lost race or participant")
                     return
                 }
+                self.engineer.observe(sample)
                 let updated = await self.publisher.updateInBackground(sample)
                 guard !Task.isCancelled else { return }
                 guard updated else {
@@ -148,6 +219,10 @@ final class PersonalRaceMonitor {
     #endif
 
     func disconnect() {
+        #if DEBUG
+        stopPilotTest()
+        #endif
+        engineer.stop()
         endBackgroundWork(resuming: true)
         #if DEBUG
         if #available(iOS 26.0, *) { RaceContinuation.shared.finish("monitor disconnected") }
@@ -166,7 +241,7 @@ final class PersonalRaceMonitor {
             RaceContinuation.shared.finish("not launched before background")
         }
         #endif
-        guard let entry = current, entry.canFinishLap, publisher.isActive(entry) else {
+        guard let entry = current, entry.canFinishLap, publisher.isActive(entry) || engineer.settings.enabled else {
             backgroundFinished = true
             return
         }
@@ -184,7 +259,9 @@ final class PersonalRaceMonitor {
             while !Task.isCancelled, ContinuousClock.now < deadline {
                 guard let self, let sample = self.candidate(entry.id, library: library, primo: primo),
                       sample.sameEntry(as: entry) else { break }
-                guard await self.publisher.updateInBackground(sample), !Task.isCancelled else { break }
+                self.engineer.observe(sample)
+                let updated = await self.publisher.updateInBackground(sample)
+                guard !Task.isCancelled, updated || self.engineer.settings.enabled else { break }
                 if sample.completedLap(since: entry) { break }
                 do { try await Task.sleep(for: .seconds(1)) } catch { return }
             }
@@ -211,6 +288,17 @@ final class PersonalRaceMonitor {
                 return (first.race.latestTiming?.date ?? first.race.startedAt ?? first.received)
                     < (second.race.latestTiming?.date ?? second.race.startedAt ?? second.received)
             }
+            #if DEBUG
+            if testPilot != nil {
+                if let current { testPilot = current } else { stopPilotTest() }
+            }
+            if clearTestActivity {
+                clearTestActivity = false
+                await publisher.refresh(nil, immediately: true)
+                guard !Task.isCancelled else { return }
+            }
+            #endif
+            engineer.observe(current)
             await publisher.refresh(current)
             #if DEBUG
             if !Task.isCancelled { observeContinuation() }

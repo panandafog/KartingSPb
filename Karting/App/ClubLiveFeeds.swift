@@ -12,6 +12,10 @@ struct ClubLiveFeeds: View {
     @Environment(\.appServices) private var services
     @Environment(\.demo) private var demo
 
+    #if DEBUG
+    @AppStorage("showsDebugOptions") private var debugOptions = false
+    #endif
+
     var body: some View {
         Color.clear
             .background {
@@ -25,6 +29,14 @@ struct ClubLiveFeeds: View {
                 if next == .active { monitor.endBackgroundWork(resuming: true) }
                 if next == .background && !demo.active { monitor.enterBackground(library: library, primo: primo) }
             }
+            #if DEBUG
+            .onChange(of: debugOptions) { _, enabled in
+                if !enabled {
+                    monitor.bannerPreviewTrack = nil
+                    monitor.stopPilotTest()
+                }
+            }
+            #endif
             .onDisappear { monitor.disconnect() }
             .task(id: phase) {
                 guard phase == .active else { return }
@@ -59,7 +71,12 @@ struct ClubLiveFeeds: View {
         let signedIn = effective == .activityBox && library.hasActivityBoxSession(on: track)
         let scope = LiveTimingModel.Scope(track: track, api: effective, signedIntoActivityBox: signedIn)
         let hasArchive = library.myProfile(on: track) != nil
-        let enabled = selected == track || (!demo.active && (signedIn || hasArchive || (track == .primo && primoSignedIn)))
+        #if DEBUG
+        let followsTestPilot = debugOptions && monitor.testPilot?.id == track
+        #else
+        let followsTestPilot = false
+        #endif
+        let enabled = selected == track || followsTestPilot || (!demo.active && (signedIn || hasArchive || (track == .primo && primoSignedIn)))
         let publicBoard = enabled && !demo.active && model.scope == scope && (
             (track == .drive && hasArchive && model.origin == .standard) ||
             (model.origin == .activityBox && (hasArchive || (signedIn && selected == track && liveTab)))

@@ -25,6 +25,8 @@ targets:
       configs:
         Debug:
           INFOPLIST_FILE: DebugRace.plist
+        Release:
+          INFOPLIST_FILE: ReleaseRace.plist
       base:
         INFOPLIST_KEY_NSSupportsLiveActivities: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

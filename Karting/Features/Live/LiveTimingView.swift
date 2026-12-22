@@ -6,6 +6,7 @@ struct LiveTimingView: View {
     let model: LiveTimingModel
     let monitor: PersonalRaceMonitor
     @State private var personalDisplay: PersonalRace?
+    @State private var showingEngineerSettings = false
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.appServices) private var services
     @Environment(PilotLibrary.self) private var library
@@ -44,6 +45,12 @@ struct LiveTimingView: View {
                             Image(systemName: "chevron.right").font(.caption.bold())
                         }
                     }
+                    voiceControls
+                    #if DEBUG
+                    if monitor.testPilot != nil {
+                        Button("Остановить проверку", systemImage: "stop.circle") { monitor.stopPilotTest() }
+                    }
+                    #endif
                 }
             }
             Section {
@@ -135,6 +142,9 @@ struct LiveTimingView: View {
         }
         .navigationTitle("Сейчас")
         .navigationBarTitleDisplayMode(.large)
+        .navigationDestination(isPresented: $showingEngineerSettings) {
+            RaceEngineerSettings()
+        }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Экран пилота", systemImage: "speedometer") {
@@ -170,6 +180,32 @@ struct LiveTimingView: View {
         }
         .onChange(of: confirmedLinks, initial: true) { _, links in
             library.rememberConfirmed(links, on: track)
+        }
+    }
+
+    private var voiceControls: some View {
+        @Bindable var engineer = monitor.engineer
+        return HStack(spacing: 12) {
+            Toggle(isOn: $engineer.settings.enabled) {
+                Label {
+                    Text("Голосовые объявления")
+                } icon: {
+                    Image(systemName: engineer.settings.enabled ? "speaker.wave.2.fill" : "speaker.slash")
+                        .foregroundStyle(engineer.settings.enabled ? Color.accentColor : .secondary)
+                }
+            }
+            .tint(Color.accentColor)
+            Divider().frame(height: 24)
+            Button {
+                showingEngineerSettings = true
+            } label: {
+                Image(systemName: "gearshape")
+                    .font(.title3)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Настройки голосовых объявлений")
         }
     }
 

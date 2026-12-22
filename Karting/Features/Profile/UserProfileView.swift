@@ -56,7 +56,7 @@ struct UserProfileView: View {
                         }
                     }
                     if !demo.active {
-                        NavigationLink { APISettingsView(api: $archiveAPI) } label: {
+                        NavigationLink { APISettingsView(api: $archiveAPI, track: track) } label: {
                             Label("Настройки", systemImage: "gearshape")
                         }
                     }

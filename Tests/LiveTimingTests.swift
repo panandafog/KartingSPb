@@ -918,6 +918,81 @@ struct PersonalRaceTests {
                             driver: row, race: board, origin: .activityBox, received: .now)
     }
 
+    #if DEBUG
+    @Test func testPilotFollowsOnlyTheSelectedRaceAndRow() {
+        let start = sample(driver)
+        func update(_ entry: PersonalRace) -> PersonalRace? {
+            start.testUpdate(scope: entry.scope, race: entry.race, origin: entry.origin, received: entry.received)
+        }
+        var row = driver
+        row.laps = 7
+        #expect(update(sample(row))?.driver.laps == 7)
+        #expect(update(sample(row, flag: .finished))?.state.finished == true)
+        #expect(update(sample(row, heat: "next")) == nil)
+        #expect(update(sample(LiveDriver(id: "other", kart: "9"))) == nil)
+        row.laps = 0
+        #expect(update(sample(row)) == nil)
+        row.laps = 7
+        row.kart = "8"
+        #expect(update(sample(row)) == nil)
+    }
+    #endif
+
+    @Test func raceBannerFollowsTheClubAndHeatRatherThanLapUpdates() {
+        let entry = sample(driver)
+        #expect(entry.shouldShowBanner(visibleTrack: nil, dismissed: nil))
+        #expect(entry.shouldShowBanner(visibleTrack: .revo, dismissed: nil))
+        #expect(!entry.shouldShowBanner(visibleTrack: .premium, dismissed: nil))
+        var next = driver
+        next.laps = 7
+        #expect(!sample(next).shouldShowBanner(visibleTrack: nil, dismissed: entry.bannerID))
+        #expect(sample(next, heat: "next").shouldShowBanner(visibleTrack: nil, dismissed: entry.bannerID))
+        #expect(!sample(next, flag: .finished).shouldShowBanner(visibleTrack: nil, dismissed: nil))
+    }
+
+    @Test func engineerSpeaksOnlyNewLapsAndOneFinish() {
+        var settings = EngineerSettings()
+        settings.enabled = true
+        settings.language = "ru"
+        var events = RaceAnnouncements()
+        var row = driver
+        row.lastLap = 32_500
+        #expect(events.next(sample(row), settings: settings) == nil)
+        row.laps = 7
+        row.lastLap = 32_040
+        let text = events.next(sample(row), settings: settings)
+        #expect(text?.contains("32 точка 0 4") == true)
+        #expect(text?.contains("Быстрее на") == true)
+        #expect(events.next(sample(row), settings: settings) == nil)
+        let finish = sample(row, flag: .finished)
+        #expect(events.next(finish, settings: settings)?.contains("Финиш") == true)
+        #expect(events.next(finish, settings: settings) == nil)
+        #expect(events.next(sample(row, heat: "other", flag: .finished), settings: settings) == nil)
+    }
+
+    @Test func engineerRespectsFrequencyAndPersonalBests() {
+        var events = RaceAnnouncements()
+        var settings = EngineerSettings()
+        settings.enabled = true
+        settings.frequency = 3
+        settings.language = "en"
+        var row = driver
+        #expect(events.next(sample(row), settings: settings) == nil)
+        row.laps = 7
+        row.lastLap = 32_030
+        #expect(events.next(sample(row), settings: settings) == nil)
+        row.laps = 8
+        row.lastLap = 31_990
+        row.bestLap = 31_990
+        #expect(events.next(sample(row), settings: settings)?.contains("Personal best") == true)
+        row.laps = 9
+        #expect(events.next(sample(row), settings: settings)?.contains("Position") == true)
+        row.laps = 10
+        #expect(events.next(sample(row, heat: "13"), settings: settings) == nil)
+        settings.enabled = false
+        #expect(events.next(sample(row, heat: "13", flag: .finished), settings: settings) == nil)
+    }
+
     @Test func backgroundOnlyFinishesTheCurrentLap() {
         let initial = sample(driver)
         #expect(initial.canFinishLap)
