@@ -54,7 +54,7 @@ struct KartsView: View {
                     Text("Результатов за этот период пока нет").foregroundStyle(.secondary)
                 }
             } else {
-                LoadingIndicator("Загрузка рейтинга картов…")
+                LoadingRows("Загрузка рейтинга картов…", .fact, count: 6)
             }
         } header: {
             Text("Рейтинг картов")

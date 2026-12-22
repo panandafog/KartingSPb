@@ -37,7 +37,8 @@ struct ActivityBoxProfileView: View {
                         .disabled(loading)
                 }
             } else {
-                LoadingIndicator("Загрузка профиля…")
+                List { LoadingProfile() }
+                    .navigationBarTitleDisplayMode(.inline)
             }
         }
         .navigationTitle("Профиль")
@@ -176,22 +177,28 @@ struct ActivityBoxProfileView: View {
 extension ActivityBoxProfileView {
     private func profile(_ pilot: PersonalPilotPresentation) -> some View {
         List {
-            ProfileHeader(name: pilot.name, subtitle: pilot.alias, payload: raceLicenseQR,
-                          expanded: $showingRaceLicense) { size in
-                ActivityBoxPortrait(pilot: library.account(on: track), size: size, fallbackName: pilot.name, allowsPreview: true)
+            Section {
+                ProfileHeader(name: pilot.name, subtitle: pilot.alias, payload: raceLicenseQR, waitingForCode: raceLicenseQR == nil && loading,
+                              expanded: $showingRaceLicense) { size in
+                    ActivityBoxPortrait(pilot: library.account(on: track), size: size, fallbackName: pilot.name, allowsPreview: true)
+                }
             }
-            DataSourceNotice(showingSavedProfile ? .onDevice : .activityBoxProfile)
-            if raceLicenseQR == nil && !loading {
-                Text("Activity Box пока не вернул QR-код лицензии.").font(.footnote).foregroundStyle(.secondary)
-            }
-            if showingSavedProfile {
-                if loading {
-                    LoadingIndicator("Обновление профиля…")
-                } else {
+            Section {
+                DataSourceNotice(showingSavedProfile ? .onDevice : .activityBoxProfile)
+                if raceLicenseQR == nil && !loading {
+                    Text("Activity Box пока не вернул QR-код лицензии.").font(.footnote).foregroundStyle(.secondary)
+                }
+                if showingSavedProfile && !loading {
                     Text("Показан сохранённый профиль").font(.footnote).foregroundStyle(.secondary)
                 }
             }
+            if showingSavedProfile && loading && pilot.races.isEmpty {
+                Section("Мои лучшие круги") { LoadingChart("Обновление профиля…") }
+            }
             ActivityBoxProfileHistory(track: track, pilot: pilot, saved: showingSavedProfile)
+            if showingSavedProfile && loading && !pilot.races.isEmpty {
+                Section { LoadingIndicator("Обновление профиля…") }
+            }
             if pilot.historyUnavailable && !loading {
                 Button("Повторить загрузку заездов") { action = .reload }
             }

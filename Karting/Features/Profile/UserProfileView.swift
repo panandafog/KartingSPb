@@ -95,7 +95,7 @@ private struct PrimoProfileView: View {
         List {
             switch session.status {
             case .checking:
-                LoadingIndicator("Проверка сессии Primo…")
+                LoadingProfile(primo: true)
             case .unavailable(let message):
                 LoadErrorView(message: message) { Task { await session.restore() } }
                 Button("Закрыть сессию Primo", role: .destructive, action: signOut)

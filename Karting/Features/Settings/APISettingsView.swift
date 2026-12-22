@@ -69,6 +69,9 @@ struct APISettingsView: View {
             Section("Debug options") {
                 Toggle("Show debug options", isOn: $showsDebugOptions)
                 Toggle("Показывать источники данных", isOn: $showsDataSources)
+                if showsDebugOptions {
+                    NavigationLink("Анимация загрузки") { LoadingStyleSettings() }
+                }
             }
 
             if api == .activityBox {

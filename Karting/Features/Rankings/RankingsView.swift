@@ -61,7 +61,7 @@ private struct PrimoRecordsView: View {
         case .signedIn(let ranking) where !showPublic:
             PrimoBestTimesView(ranking: ranking, isSelected: isSelected, showPublic: $showPublic)
         case .checking:
-            LoadingIndicator("Проверка сессии Primo…")
+            List { LoadingRows("Проверка сессии Primo…", .pilot, count: 8) }
         default:
             PrimoPublicRecordsView(isSelected: isSelected, showPublic: $showPublic)
         }
@@ -101,7 +101,7 @@ private struct PrimoPublicRecordsView: View {
             if let error {
                 LoadErrorView(message: error) { retry += 1 }
             } else if results == nil {
-                LoadingIndicator("Загрузка рекордов…")
+                LoadingRows("Загрузка рекордов…", .pilot, count: 8)
             } else if groups.isEmpty && query.isEmpty {
                 Text("Результатов за этот период пока нет").foregroundStyle(.secondary)
             }
@@ -283,6 +283,7 @@ private struct PrimoBestTimesResults: View {
                     .task(id: isSelected) {
                         if isSelected { await loadPage() }
                     }
+                if rows.isEmpty { LoadingRows("Загрузка рекордов…", .pilot, count: 6) }
             } else if rows.isEmpty {
                 Text("Результатов за этот период пока нет").foregroundStyle(.secondary)
             }

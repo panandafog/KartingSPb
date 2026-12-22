@@ -72,7 +72,7 @@ struct PrimoLiveDriverView: View {
             if let failure, current != nil {
                 LoadErrorView(message: failure) { attempt += 1 }
             } else if details == nil, current != nil {
-                LoadingIndicator("Загрузка данных пилота…")
+                LoadingChart("Загрузка данных пилота…")
             }
         }
         .navigationTitle(name)
