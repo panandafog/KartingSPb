@@ -15,10 +15,13 @@ struct APISettingsView: View {
     @Environment(\.requestLocalReset) private var requestLocalReset
     @State private var confirmingReset = false
     @Binding var api: ArchiveAPI
+    let track: RaceTrack
     @AppStorage(PilotIndexSchedule.setting) private var refreshPilotIndex = false
+    @AppStorage(PersonalRace.bannerSetting) private var showsRaceBanner = true
     #if DEBUG
     @AppStorage("showsDataSources") private var showsDataSources = false
     @AppStorage("showsDebugOptions") private var showsDebugOptions = false
+    @Environment(PersonalRaceMonitor.self) private var monitor
     @Environment(\.appServices) private var services
     @State private var retry = 0
     @State private var checks: [ActivityBoxAccessCheck] = []
@@ -48,6 +51,12 @@ struct APISettingsView: View {
             }
 
             Section {
+                Toggle("Баннер моего заезда", isOn: $showsRaceBanner)
+                NavigationLink("Экран пилота") { DriverDisplaySettings() }
+                NavigationLink("Гоночный инженер") { RaceEngineerSettings() }
+            }
+
+            Section {
                 Toggle("Фоновое обновление профилей", isOn: $refreshPilotIndex)
             } footer: {
                 Text("Раз в сутки, пока приложение открыто, сверяем рейтинги Activity Box и ваши заезды, чтобы чаще находить профили пилотов.")
@@ -69,6 +78,14 @@ struct APISettingsView: View {
             Section("Debug options") {
                 Toggle("Show debug options", isOn: $showsDebugOptions)
                 Toggle("Показывать источники данных", isOn: $showsDataSources)
+                if showsDebugOptions {
+                    Button("Показать тестовый баннер", systemImage: "bell.badge") {
+                        monitor.bannerPreviewTrack = monitor.testPilot?.id ?? track
+                    }
+                    NavigationLink("Проверка участия в заезде") {
+                        PersonalRaceTestSettings(track: track)
+                    }
+                }
             }
 
             if api == .activityBox {
@@ -244,3 +261,52 @@ struct DemoSignInHint: View {
         }
     }
 }
+
+#if DEBUG
+private struct PersonalRaceTestSettings: View {
+    let track: RaceTrack
+    @Environment(PersonalRaceMonitor.self) private var monitor
+
+    var body: some View {
+        let entries = monitor.testEntries(on: track)
+        List {
+            if let active = monitor.testPilot {
+                Section("Пилот для проверки") {
+                    pilot(active.driver)
+                    Button("Остановить проверку", role: .destructive) { monitor.stopPilotTest() }
+                }
+            }
+            Section {
+                if entries.isEmpty {
+                    Text("Сейчас на табло нет доступных пилотов.").foregroundStyle(.secondary)
+                } else {
+                    ForEach(entries, id: \.driver.id) { entry in
+                        Button {
+                            monitor.startPilotTest(entry)
+                        } label: {
+                            pilot(entry.driver)
+                        }
+                        .disabled(monitor.testPilot?.sameEntry(as: entry) == true)
+                    }
+                }
+            } header: {
+                Text(track.clubName)
+            } footer: {
+                Text("Выберите пилота для проверки личного заезда. Профиль не изменится. Для голосовых объявлений включите гоночного инженера.")
+            }
+        }
+        .navigationTitle("Проверка участия в заезде")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func pilot(_ driver: LiveDriver) -> some View {
+        HStack {
+            if let position = driver.position { Text(verbatim: "P\(position)").foregroundStyle(.secondary) }
+            Text(driver.name ?? driver.id)
+            Spacer()
+            if let kart = driver.kart { Text(verbatim: "#\(kart)").bold() }
+        }
+        .monospacedDigit()
+    }
+}
+#endif

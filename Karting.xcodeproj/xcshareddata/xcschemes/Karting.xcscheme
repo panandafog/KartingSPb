@@ -15,7 +15,7 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "2DB4433A7CC4E6972F850387"
+               BlueprintIdentifier = "31AECA9C91B8CAECEC271D6D"
                BuildableName = "Karting.app"
                BlueprintName = "Karting"
                ReferencedContainer = "container:Karting.xcodeproj">
@@ -32,7 +32,7 @@
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "2DB4433A7CC4E6972F850387"
+            BlueprintIdentifier = "31AECA9C91B8CAECEC271D6D"
             BuildableName = "Karting.app"
             BlueprintName = "Karting"
             ReferencedContainer = "container:Karting.xcodeproj">
@@ -44,7 +44,7 @@
             parallelizable = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "7A2B3DB6B515906BEAED3384"
+               BlueprintIdentifier = "CF9C293DCF9AEE00C5ABF1E3"
                BuildableName = "KartingTests.xctest"
                BlueprintName = "KartingTests"
                ReferencedContainer = "container:Karting.xcodeproj">
@@ -68,7 +68,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "2DB4433A7CC4E6972F850387"
+            BlueprintIdentifier = "31AECA9C91B8CAECEC271D6D"
             BuildableName = "Karting.app"
             BlueprintName = "Karting"
             ReferencedContainer = "container:Karting.xcodeproj">
@@ -85,7 +85,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "2DB4433A7CC4E6972F850387"
+            BlueprintIdentifier = "31AECA9C91B8CAECEC271D6D"
             BuildableName = "Karting.app"
             BlueprintName = "Karting"
             ReferencedContainer = "container:Karting.xcodeproj">

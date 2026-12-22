@@ -5,6 +5,7 @@ struct AppServices: Sendable {
     let primoResults: @Sendable () async throws -> PrimoPublicResults
     let pilots: any PilotCatalog
     let liveTiming: any LiveTimingSource
+    var archiveBoard: (any LiveTimingSource)?
     let primoLiveDetails: any PrimoLiveDetailsSource
     let activityBoxLiveTiming: any LiveTimingSource
     let activityBox: any ActivityBoxAccessChecking
@@ -28,6 +29,7 @@ struct AppServices: Sendable {
             primoResults: { try await PrimoRecords(http: http).results() },
             pilots: TimingProfiles(http: publicArchive),
             liveTiming: liveTiming,
+            archiveBoard: LiveTimingClient(http: http, webSocket: webSocket, useArchiveForDrive: true),
             primoLiveDetails: PrimoLiveDetailsClient(http: http),
             activityBoxLiveTiming: ActivityBoxLiveTimingSource(
                 accounts: activityBoxAccounts, webSocket: webSocket, fallback: liveTiming, kartLaps: kartLaps, raceArchive: raceArchive

@@ -772,6 +772,41 @@ struct ActivityBoxLiveArchiveTests {
 }
 
 struct DriverDisplayTests {
+    @Test func displayPresetsAndCustomFields() {
+        for layout in DisplayLayout.allCases {
+            #expect(Set(layout.defaults).count == layout.defaults.count)
+            #expect(layout.fields("") == layout.defaults)
+            for field in layout.defaults {
+                #expect(DisplayReadings.sample.value(field)?.0.isEmpty == false)
+            }
+        }
+        #expect(DisplayLayout.split.fields("kart,position") == [.kart, .position])
+        #expect(DisplayLayout.split.fields("last,last") == DisplayLayout.split.defaults)
+    }
+
+    @Test func finishUsesFastestValidLapAcrossTheBoard() {
+        let driver = LiveDriver(id: "1", bestLap: 32_500)
+        let race = LiveRace(name: "Heat", drivers: [
+            driver, LiveDriver(id: "2", bestLap: 0), LiveDriver(id: "3", bestLap: 32_100)
+        ], flag: .finished)
+        let results = DisplayReadings.finish(driver: driver, race: race, previous: nil)
+        #expect(results.value(.raceBest)?.0 == "32.100")
+        #expect(results.value(.raceDelta)?.0 == "+0.400")
+        #expect(results.value(.average)?.0 == nil)
+        #expect(!DisplayLayout.driving.contains(.finish))
+        #expect(DisplayLayout.finish.fields("kart,position,laps,last") == [.kart, .position, .laps, .last])
+        #expect(DisplayLayout.finish.fields("progress,position,laps,last") == DisplayLayout.finish.defaults)
+    }
+
+    @Test func displayUsesOnlyAvailableMeasurements() {
+        let readings = DisplayReadings(driver: LiveDriver(id: "1", lastLap: 32000, bestLap: 0),
+                                       previous: 32500, progress: nil, highlight: nil)
+        #expect(readings.value(.delta)?.0 == "−0.500")
+        for field in [DisplayField.toBest, .best, .position, .leader, .progress, .average] {
+            #expect(readings.value(field)?.0 == nil)
+        }
+    }
+
     @Test func consecutiveLapsAndMissingPackets() {
         let now = Date.now
         var state = DriverDisplayLaps()
@@ -872,3 +907,215 @@ struct LiveBoardLinkTests {
         #expect(await store.observe(start, on: .revo, at: signal) == nil)
     }
 }
+
+struct PersonalRaceTests {
+    private let driver = LiveDriver(id: "71", position: 2, name: "Alex", kart: "9", laps: 6,
+                                    bestLap: 32005, activityBoxPersonID: "123")
+
+    private func sample(_ row: LiveDriver, heat: String = "12", flag: LiveRace.Phase = .running) -> PersonalRace {
+        let board = LiveRace(id: heat, name: "Heat", drivers: [row], flag: flag)
+        return PersonalRace(scope: .init(track: .premium, api: .activityBox, signedIntoActivityBox: true),
+                            driver: row, race: board, origin: .activityBox, received: .now)
+    }
+
+    #if DEBUG
+    @Test func testPilotFollowsOnlyTheSelectedRaceAndRow() {
+        let start = sample(driver)
+        func update(_ entry: PersonalRace) -> PersonalRace? {
+            start.testUpdate(scope: entry.scope, race: entry.race, origin: entry.origin, received: entry.received)
+        }
+        var row = driver
+        row.laps = 7
+        #expect(update(sample(row))?.driver.laps == 7)
+        #expect(update(sample(row, flag: .finished))?.state.finished == true)
+        #expect(update(sample(row, heat: "next")) == nil)
+        #expect(update(sample(LiveDriver(id: "other", kart: "9"))) == nil)
+        row.laps = 0
+        #expect(update(sample(row)) == nil)
+        row.laps = 7
+        row.kart = "8"
+        #expect(update(sample(row)) == nil)
+    }
+    #endif
+
+    @Test func raceBannerFollowsTheClubAndHeatRatherThanLapUpdates() {
+        let entry = sample(driver)
+        #expect(entry.shouldShowBanner(visibleTrack: nil, dismissed: nil))
+        #expect(entry.shouldShowBanner(visibleTrack: .revo, dismissed: nil))
+        #expect(!entry.shouldShowBanner(visibleTrack: .premium, dismissed: nil))
+        var next = driver
+        next.laps = 7
+        #expect(!sample(next).shouldShowBanner(visibleTrack: nil, dismissed: entry.bannerID))
+        #expect(sample(next, heat: "next").shouldShowBanner(visibleTrack: nil, dismissed: entry.bannerID))
+        #expect(!sample(next, flag: .finished).shouldShowBanner(visibleTrack: nil, dismissed: nil))
+    }
+
+    @Test func engineerSpeaksOnlyNewLapsAndOneFinish() {
+        var settings = EngineerSettings()
+        settings.enabled = true
+        settings.language = "ru"
+        var events = RaceAnnouncements()
+        var row = driver
+        row.lastLap = 32_500
+        #expect(events.next(sample(row), settings: settings) == nil)
+        row.laps = 7
+        row.lastLap = 32_040
+        let text = events.next(sample(row), settings: settings)
+        #expect(text?.contains("32 точка 0 4") == true)
+        #expect(text?.contains("Быстрее на") == true)
+        #expect(events.next(sample(row), settings: settings) == nil)
+        let finish = sample(row, flag: .finished)
+        #expect(events.next(finish, settings: settings)?.contains("Финиш") == true)
+        #expect(events.next(finish, settings: settings) == nil)
+        #expect(events.next(sample(row, heat: "other", flag: .finished), settings: settings) == nil)
+    }
+
+    @Test func engineerRespectsFrequencyAndPersonalBests() {
+        var events = RaceAnnouncements()
+        var settings = EngineerSettings()
+        settings.enabled = true
+        settings.frequency = 3
+        settings.language = "en"
+        var row = driver
+        #expect(events.next(sample(row), settings: settings) == nil)
+        row.laps = 7
+        row.lastLap = 32_030
+        #expect(events.next(sample(row), settings: settings) == nil)
+        row.laps = 8
+        row.lastLap = 31_990
+        row.bestLap = 31_990
+        #expect(events.next(sample(row), settings: settings)?.contains("Personal best") == true)
+        row.laps = 9
+        #expect(events.next(sample(row), settings: settings)?.contains("Position") == true)
+        row.laps = 10
+        #expect(events.next(sample(row, heat: "13"), settings: settings) == nil)
+        settings.enabled = false
+        #expect(events.next(sample(row, heat: "13", flag: .finished), settings: settings) == nil)
+    }
+
+    @Test func backgroundOnlyFinishesTheCurrentLap() {
+        let initial = sample(driver)
+        #expect(initial.canFinishLap)
+        var row = driver
+        row.position = 1
+        #expect(sample(row).sameEntry(as: initial))
+        #expect(!sample(row).completedLap(since: initial))
+        row.laps = 7
+        #expect(sample(row).completedLap(since: initial))
+        #expect(!sample(row, heat: "13").sameEntry(as: initial))
+        row.kart = "4"
+        #expect(!sample(row).sameEntry(as: initial))
+        #expect(!sample(driver, flag: .finished).canFinishLap)
+        #expect(!sample(driver, flag: .waiting).canFinishLap)
+        #expect(sample(driver, flag: .finished).completedLap(since: initial))
+    }
+
+    @Test func backgroundCanUsePassingTimeWithoutALapCounter() {
+        var row = driver
+        row.laps = nil
+        #expect(!sample(row).canFinishLap)
+        row.lapStartedAt = .now
+        let first = sample(row)
+        row.lapStartedAt = row.lapStartedAt?.addingTimeInterval(32)
+        #expect(sample(row).completedLap(since: first))
+    }
+
+    @Test func personalDisplayIncludesFinishedBoardAndActualKart() {
+        let board = LiveRace(id: "1234", name: "Final", drivers: [driver], flag: .finished)
+        let race = PersonalRace(scope: .init(track: .revo, api: .activityBox, signedIntoActivityBox: true),
+                                driver: driver, race: board, origin: .activityBox, received: .now)
+        #expect(race.target.resolve(board, origin: .activityBox)?.kart == "9")
+        #expect(race.state.best == "32.005")
+        #expect(race.state.finished)
+        #expect(race.state.remaining == nil)
+        #expect(race.state.position == 2)
+        #expect(race.state.laps == 6)
+    }
+
+    @Test func requiresAnUnambiguousAccountInsteadOfRowIDOrName() {
+        var other = LiveDriver(id: "123", name: "Alex", kart: "5", activityBoxPersonID: "71")
+        func find(_ rows: [LiveDriver]) -> LiveDriver? {
+            PersonalRace.match(in: LiveRace(name: "Final", drivers: rows), track: .premium, origin: .activityBox,
+                               links: .init(), identity: .init(person: "123"))
+        }
+        #expect(find([other]) == nil)
+        #expect(find([other, driver]) == driver)
+        other.activityBoxPersonID = "123"
+        #expect(find([other, driver]) == nil)
+    }
+
+    @Test func ambiguousKartCannotLaunchThePersonalDisplay() {
+        let board = LiveRace(name: "Race", drivers: [
+            LiveDriver(id: "kart:9:0", kart: "9", activityBoxPersonID: "123"),
+            LiveDriver(id: "kart:9:1", kart: "9", activityBoxPersonID: "456")
+        ])
+        #expect(PersonalRace.match(in: board, track: .premium, origin: .activityBox,
+                                   links: .init(), identity: .init(person: "123")) == nil)
+    }
+
+    @Test func archiveIDIsScopedToTrackAndFeed() {
+        let race = LiveRace(id: "4", name: "Race", drivers: [driver], progress: .remainingLaps(2, total: 8))
+        func find(_ track: RaceTrack, _ owner: RaceTrack) -> LiveDriver? {
+            PersonalRace.match(in: race, track: track, origin: .standard, links: .init(),
+                               identity: .init(archive: .init(track: owner, kind: .driver, id: 71)))
+        }
+        #expect(find(.revo, .revo) == driver)
+        #expect(find(.revo, .premium) == nil)
+        #expect(find(.drive, .drive) == nil)
+        let personal = PersonalRace(scope: .init(track: .revo, api: .standard, signedIntoActivityBox: false),
+                                    driver: driver, race: race, origin: .standard, received: .now)
+        #expect(personal.state.remaining == 2)
+    }
+
+    @Test func driveNeedsMatchingArchiveResult() {
+        let race = LiveRace(id: "kc1", name: "Race", drivers: [driver])
+        let archive = LiveRace(id: "4", name: "Race", drivers: [LiveDriver(id: "17", name: "Alex", kart: "9", bestLap: 32005)])
+        var links = LiveBoardLinks()
+        links.update(primary: race, secondary: archive, track: .drive)
+        let identity = PersonalRace.Identity(archive: .init(track: .drive, kind: .driver, id: 17))
+        #expect(PersonalRace.match(in: race, track: .drive, origin: .standard, links: links, identity: identity) == driver)
+    }
+
+    @Test func primoVerificationDoesNotCarryOverToAnotherHeat() {
+        let identity = PersonalRace.Identity(verifiedPrimo: .init(raceID: "first", driverID: "r71"))
+        func find(_ id: String) -> LiveDriver? {
+            PersonalRace.match(in: LiveRace(id: id, name: "Race", drivers: [driver]), track: .primo,
+                               origin: .standard, links: .init(), identity: identity)
+        }
+        #expect(find("first") == driver)
+        #expect(find("second") == nil)
+    }
+}
+
+#if DEBUG
+struct RaceWorkProgressTests {
+    private func sample(_ progress: LiveRace.Progress?, after seconds: Int = 0, finished: Bool = false) -> PersonalRace {
+        let row = LiveDriver(id: "1", kart: "4")
+        let board = LiveRace(id: "123", name: "Heat", drivers: [row], flag: finished ? .finished : .running,
+                             progress: progress)
+        return PersonalRace(scope: .init(track: .premium, api: .activityBox, signedIntoActivityBox: true),
+                            driver: row, race: board, origin: .activityBox, received: Date(timeIntervalSince1970: Double(seconds)))
+    }
+
+    @Test func measureOnlyTheRemainingLapsWhenJoiningMidRace() {
+        let work = RaceWorkProgress(sample(.remainingLaps(6, total: 15)))
+        #expect(work.total == 6)
+        #expect(work.completed(sample(.remainingLaps(4, total: 15))) == 2)
+        #expect(work.completed(sample(.remainingLaps(8, total: 15))) == 0)
+        #expect(work.completed(sample(nil, finished: true)) == 6)
+    }
+
+    @Test func countdownComesFromTheFeed() {
+        let work = RaceWorkProgress(sample(.remainingTime(seconds: 430)))
+        #expect(work.completed(sample(.remainingTime(seconds: 430), after: 12)) == 0)
+        #expect(work.completed(sample(.remainingTime(seconds: 400), after: 35)) == 30)
+        #expect(work.completed(sample(.elapsed(seconds: 45))) == nil)
+    }
+
+    @Test func observationWindowIsBoundedByReceivedPackets() {
+        let work = RaceWorkProgress(sample(nil))
+        #expect(work.completed(sample(nil, after: 8)) == 8)
+        #expect(work.completed(sample(nil, after: 9999)) == RaceWorkProgress.maximumDuration)
+    }
+}
+#endif
