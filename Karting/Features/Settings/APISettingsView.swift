@@ -123,7 +123,7 @@ struct APISettingsView: View {
 private struct AboutKartingView: View {
     var body: some View {
         List {
-            Section("Karting SPb") {
+            Section("Картинг СПб") {
                 Text("Бесплатное независимое приложение для просмотра и анализа заездов на картодромах Санкт-Петербурга.")
                 Text("Приложение не представляет клубы или поставщиков хронометража. Данные и сопоставления профилей могут содержать ошибки.")
                 let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"

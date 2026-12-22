@@ -11,7 +11,7 @@ ISSUES = "https://github.com/panandafog/KartingSPb/issues"
 SUPPORT = {
     "ru": (
         "Поддержка", "Конфиденциальность",
-        "Karting SPb — бесплатное независимое приложение для просмотра и анализа заездов на картодромах Санкт-Петербурга. Мы не представляем клубы и сервисы хронометража.",
+        "Картинг СПб — бесплатное независимое приложение для просмотра и анализа заездов на картодромах Санкт-Петербурга. Мы не представляем клубы и сервисы хронометража.",
         "Связаться с разработчиком",
         "Укажите клуб, экран, версию приложения и iOS. Если пропал результат, добавьте дату и примерное время заезда. Не присылайте пароль, код входа, QR-код или данные других людей.",
         "Можно ли смотреть результаты без входа?",
@@ -50,6 +50,7 @@ def policy(lang):
 
 def render(lang, privacy):
     support, label, intro, contact, help_text, *items = SUPPORT[lang]
+    brand = "Картинг СПб" if lang == "ru" else "Karting SPb"
     prefix = "en/" if lang == "en" else ""
     other, name = ("ru", "Русский") if lang == "en" else ("en", "English")
     suffix = "privacy/" if privacy else ""
@@ -70,11 +71,11 @@ def render(lang, privacy):
 <html lang="{lang}">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Karting SPb · {label if privacy else support}</title>
+<title>{brand} · {label if privacy else support}</title>
 <link rel="icon" href="{root}helmet.svg">
 <link rel="stylesheet" href="{root}style.css">
 <header>
-<a class="brand" href="{home}"><img width="42" height="42" alt="" src="{root}helmet.svg">Karting SPb</a>
+<a class="brand" href="{home}"><img width="42" height="42" alt="" src="{root}helmet.svg">{brand}</a>
 <a href="{switch}" lang="{other}" hreflang="{other}">{name}</a>
 </header>
 <nav><a href="{home}">{support}</a><a href="{home}privacy/">{label}</a></nav>

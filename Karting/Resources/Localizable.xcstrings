@@ -1,6 +1,17 @@
 {
   "sourceLanguage" : "ru",
   "strings" : {
+    "Картинг СПб" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Karting SPb"
+          }
+        }
+      }
+    },
     "Вымышленные заезды и профиль. Вход без подключения к клубу." : {
       "extractionState" : "manual",
       "localizations" : {
