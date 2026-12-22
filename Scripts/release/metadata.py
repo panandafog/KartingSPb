@@ -60,7 +60,7 @@ def listing():
             raise ReleaseError(f"Check {locale} URLs.")
         for title, (key, limit) in fields.items():
             value = blocks[title].strip()
-            if not value or len(value.encode() if key == "keywords" else value) > limit:
+            if not value or len(value) > limit:
                 raise ReleaseError(f"Check {locale} {title}.")
             attrs[key] = value
         locales[locale] = attrs

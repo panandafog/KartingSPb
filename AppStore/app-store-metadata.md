@@ -89,7 +89,7 @@ The demo uses fictional drivers and a race replay. Try Live, Club > My races, Ra
 ### Name
 
 ```text
-Karting SPb
+Картинг СПб
 ```
 
 ### Subtitle
@@ -126,7 +126,7 @@ Karting SPb — бесплатный независимый проект. При
 ### Keywords
 
 ```text
-гонки,круги,время,пилоты,заезды,табло,хронометраж
+гонки,круги,время,пилоты,заезды,табло,хронометраж,картинг,спб,санкт-петербург,санкт,петербург
 ```
 
 ### App Review Notes
