@@ -4,7 +4,7 @@ import Foundation
 struct DemoCircuit: RaceArchive, PilotCatalog, LiveTimingSource {
     static let track = RaceTrack.premium
     static let names = ["Nova", "Comet", "Sparrow", "Orion", "Luna", "Blaze", "Vector", "Echo"]
-    static let license = "LIVE KARTING DEMO - NOT A VALID LICENSE"
+    static let license = "KARTING SPB DEMO - NOT A VALID LICENSE"
     static let lapCount = 12
 
     struct Race: Sendable {

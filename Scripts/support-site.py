@@ -11,7 +11,7 @@ ISSUES = "https://github.com/panandafog/KartingSPb/issues"
 SUPPORT = {
     "ru": (
         "Поддержка", "Конфиденциальность",
-        "Live Karting — бесплатное независимое приложение для просмотра и анализа заездов на картодромах Санкт-Петербурга. Мы не представляем клубы и сервисы хронометража.",
+        "Karting SPb — бесплатное независимое приложение для просмотра и анализа заездов на картодромах Санкт-Петербурга. Мы не представляем клубы и сервисы хронометража.",
         "Связаться с разработчиком",
         "Укажите клуб, экран, версию приложения и iOS. Если пропал результат, добавьте дату и примерное время заезда. Не присылайте пароль, код входа, QR-код или данные других людей.",
         "Можно ли смотреть результаты без входа?",
@@ -24,7 +24,7 @@ SUPPORT = {
     ),
     "en": (
         "Support", "Privacy",
-        "Live Karting is a free, independent app for viewing and analyzing kart races in Saint Petersburg. We do not represent the clubs or timing services.",
+        "Karting SPb is a free, independent app for viewing and analyzing kart races in Saint Petersburg. We do not represent the clubs or timing services.",
         "Contact the developer",
         "Include the club, screen, app version and iOS version. For missing results, include the race date and approximate start time. Never send passwords, sign-in codes, QR codes or other people’s personal information.",
         "Can I view results without signing in?",
@@ -70,11 +70,11 @@ def render(lang, privacy):
 <html lang="{lang}">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Live Karting · {label if privacy else support}</title>
+<title>Karting SPb · {label if privacy else support}</title>
 <link rel="icon" href="{root}helmet.svg">
 <link rel="stylesheet" href="{root}style.css">
 <header>
-<a class="brand" href="{home}"><img width="42" height="42" alt="" src="{root}helmet.svg">Live Karting</a>
+<a class="brand" href="{home}"><img width="42" height="42" alt="" src="{root}helmet.svg">Karting SPb</a>
 <a href="{switch}" lang="{other}" hreflang="{other}">{name}</a>
 </header>
 <nav><a href="{home}">{support}</a><a href="{home}privacy/">{label}</a></nav>

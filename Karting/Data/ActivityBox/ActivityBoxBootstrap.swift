@@ -7,7 +7,7 @@ struct ActivityBoxBootstrap: Sendable {
         var session = try await guestRoutes(on: track)
         let request = try session.request("device.token", method: "GET", query: [
             URLQueryItem(name: "os", value: "1"), URLQueryItem(name: "kind", value: String(device.rawValue)),
-            URLQueryItem(name: "locale", value: "ru"), URLQueryItem(name: "userAgent", value: "Live Karting / iOS")
+            URLQueryItem(name: "locale", value: "ru"), URLQueryItem(name: "userAgent", value: "Karting SPb / iOS")
         ])
         let data = try await http.data(for: request, retry: false)
         let token = try JSONDecoder().decode(String.self, from: data)

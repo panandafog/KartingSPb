@@ -1,10 +1,10 @@
-# Live Karting — App Store metadata
+# Karting SPb — App Store metadata
 
 ## App Store Connect
 
 | Field | Value |
 | --- | --- |
-| Name | Live Karting |
+| Name | Karting SPb |
 | Version / Build | 0.1.0 / 14 |
 | Bundle ID | `com.panandafog.karting` |
 | Platforms | iPhone and iPad, iOS 17 or later |
@@ -34,7 +34,7 @@ Check the links without signing in after merging to main. The privacy links use 
 ### Name
 
 ```text
-Live Karting
+Karting SPb
 ```
 
 ### Subtitle
@@ -52,7 +52,7 @@ Follow a race in Saint Petersburg, then compare laps side by side. See where you
 ### Description
 
 ```text
-Did you get faster over the whole session, or did one great lap stand out? Live Karting brings race results from karting clubs in Saint Petersburg, Russia, together on your iPhone or iPad.
+Did you get faster over the whole session, or did one great lap stand out? Karting SPb brings race results from karting clubs in Saint Petersburg, Russia, together on your iPhone or iPad.
 
 Follow a race
 Watch the running order, gaps and lap times. Estimated lap progress shows how far each driver is into the current lap.
@@ -65,7 +65,7 @@ Save favorite drivers, review past races and see how your best times change over
 
 Browse public results without signing in. At supported clubs, connect an existing club account to view your own race history. Available features and data vary by track.
 
-Live Karting is a free, independent project. It is not affiliated with the clubs or timing providers.
+Karting SPb is a free, independent project. It is not affiliated with the clubs or timing providers.
 ```
 
 ### Keywords
@@ -77,7 +77,7 @@ kart,go-kart,racing,motorsport,circuit,driver,results,standings,sectors,pace,sai
 ### App Review Notes
 
 ```text
-Live Karting is a free, independent app for karting in Saint Petersburg, Russia. Public results are available without signing in. The app combines club timing and archive data on the device, including driver profile matching. Personal features use existing Activity Box or Primo Karting accounts.
+Karting SPb is a free, independent app for karting in Saint Petersburg, Russia. Public results are available without signing in. The app combines club timing and archive data on the device, including driver profile matching. Personal features use existing Activity Box or Primo Karting accounts.
 
 To try the local demo, tap the club name above the tab bar, choose PitStop Premium, then open Profile. Enter demo@demo.com and the password demo. Tap Sign In to Demo Mode. No email code is sent.
 
@@ -89,7 +89,7 @@ The demo uses fictional drivers and a race replay. Try Live, Club > My races, Ra
 ### Name
 
 ```text
-Live Karting
+Karting SPb
 ```
 
 ### Subtitle
@@ -107,7 +107,7 @@ Live Karting
 ### Description
 
 ```text
-Вы стали быстрее на всей дистанции или особенно удался один круг? Live Karting собирает результаты заездов с картодромов Санкт-Петербурга на вашем iPhone или iPad.
+Вы стали быстрее на всей дистанции или особенно удался один круг? Karting SPb собирает результаты заездов с картодромов Санкт-Петербурга на вашем iPhone или iPad.
 
 Следите за гонкой
 На табло видны позиции, отрывы и время круга. Полоска под именем пилота показывает, какую часть круга он уже проехал по оценке приложения.
@@ -120,7 +120,7 @@ Live Karting
 
 Публичные результаты доступны без входа. На некоторых трассах можно подключить существующий аккаунт клуба и посмотреть личную историю заездов. Набор данных и функций зависит от трассы.
 
-Live Karting — бесплатный независимый проект. Приложение не представляет клубы и поставщиков хронометража.
+Karting SPb — бесплатный независимый проект. Приложение не представляет клубы и поставщиков хронометража.
 ```
 
 ### Keywords
@@ -132,7 +132,7 @@ Live Karting — бесплатный независимый проект. Пр�
 ### App Review Notes
 
 ```text
-Live Karting — бесплатное независимое приложение для картодромов Санкт-Петербурга. Публичные результаты доступны без входа. Приложение объединяет данные хронометража и архивов на устройстве, в том числе сопоставляет профили пилотов. Для личных функций используются существующие аккаунты Activity Box или Primo Karting.
+Karting SPb — бесплатное независимое приложение для картодромов Санкт-Петербурга. Публичные результаты доступны без входа. Приложение объединяет данные хронометража и архивов на устройстве, в том числе сопоставляет профили пилотов. Для личных функций используются существующие аккаунты Activity Box или Primo Karting.
 
 Для локальной демонстрации нажмите название клуба над панелью вкладок, выберите «Пит-Стоп Премиум» и откройте «Профиль». Введите demo@demo.com и пароль demo. Нажмите «Войти в деморежим». Код из письма не нужен.
 

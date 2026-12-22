@@ -24,7 +24,7 @@ targets:
         CURRENT_PROJECT_VERSION: 14
         PRODUCT_BUNDLE_IDENTIFIER: com.panandafog.karting
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: Live Karting
+        INFOPLIST_KEY_CFBundleDisplayName: Karting SPb
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         TARGETED_DEVICE_FAMILY: '1,2'

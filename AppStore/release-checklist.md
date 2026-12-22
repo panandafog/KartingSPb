@@ -1,4 +1,4 @@
-# Live Karting · first submission
+# Karting SPb · first submission
 
 - [ ] Verify the support and privacy links from [the listing](app-store-metadata.md) without a GitHub login after merging to main. Check the review contact and phone in App Store Connect.
 - [ ] Confirm the permitted scope of access and redistribution with each timing provider and club, including profile matching, photos and results. Retain evidence for [5.2.2](https://developer.apple.com/app-store/review/guidelines/#intellectual-property). Review consent for third-party driver data under [5.1.1](https://developer.apple.com/app-store/review/guidelines/#privacy) before confirming Content Rights and territories.

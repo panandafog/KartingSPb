@@ -1,6 +1,6 @@
-# Live Karting Privacy Policy
+# Karting SPb Privacy Policy
 
-Live Karting is an independent app for viewing and analyzing kart races. It has no account server of its own. You can view public results without signing in.
+Karting SPb is an independent app for viewing and analyzing kart races. It has no account server of its own. You can view public results without signing in.
 
 ## Sources and requests
 
@@ -30,4 +30,4 @@ The developer does not sell data or use advertising trackers. When you open dire
 
 ## Contact
 
-For privacy questions, withdrawal of consent, corrections or deletion requests, email the Live Karting developer at panandafog@gmail.com. Include the club and screen involved. Do not send passwords, codes or QR codes. Correspondence is used to respond to your request and retained as needed to resolve it or as required by law.
+For privacy questions, withdrawal of consent, corrections or deletion requests, email the Karting SPb developer at panandafog@gmail.com. Include the club and screen involved. Do not send passwords, codes or QR codes. Correspondence is used to respond to your request and retained as needed to resolve it or as required by law.
