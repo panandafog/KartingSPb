@@ -772,6 +772,41 @@ struct ActivityBoxLiveArchiveTests {
 }
 
 struct DriverDisplayTests {
+    @Test func displayPresetsAndCustomFields() {
+        for layout in DisplayLayout.allCases {
+            #expect(Set(layout.defaults).count == layout.defaults.count)
+            #expect(layout.fields("") == layout.defaults)
+            for field in layout.defaults {
+                #expect(DisplayReadings.sample.value(field)?.0.isEmpty == false)
+            }
+        }
+        #expect(DisplayLayout.split.fields("kart,position") == [.kart, .position])
+        #expect(DisplayLayout.split.fields("last,last") == DisplayLayout.split.defaults)
+    }
+
+    @Test func finishUsesFastestValidLapAcrossTheBoard() {
+        let driver = LiveDriver(id: "1", bestLap: 32_500)
+        let race = LiveRace(name: "Heat", drivers: [
+            driver, LiveDriver(id: "2", bestLap: 0), LiveDriver(id: "3", bestLap: 32_100)
+        ], flag: .finished)
+        let results = DisplayReadings.finish(driver: driver, race: race, previous: nil)
+        #expect(results.value(.raceBest)?.0 == "32.100")
+        #expect(results.value(.raceDelta)?.0 == "+0.400")
+        #expect(results.value(.average)?.0 == nil)
+        #expect(!DisplayLayout.driving.contains(.finish))
+        #expect(DisplayLayout.finish.fields("kart,position,laps,last") == [.kart, .position, .laps, .last])
+        #expect(DisplayLayout.finish.fields("progress,position,laps,last") == DisplayLayout.finish.defaults)
+    }
+
+    @Test func displayUsesOnlyAvailableMeasurements() {
+        let readings = DisplayReadings(driver: LiveDriver(id: "1", lastLap: 32000, bestLap: 0),
+                                       previous: 32500, progress: nil, highlight: nil)
+        #expect(readings.value(.delta)?.0 == "−0.500")
+        for field in [DisplayField.toBest, .best, .position, .leader, .progress, .average] {
+            #expect(readings.value(field)?.0 == nil)
+        }
+    }
+
     @Test func consecutiveLapsAndMissingPackets() {
         let now = Date.now
         var state = DriverDisplayLaps()

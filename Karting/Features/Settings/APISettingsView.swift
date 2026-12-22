@@ -48,6 +48,10 @@ struct APISettingsView: View {
             }
 
             Section {
+                NavigationLink("Экран пилота") { DriverDisplaySettings() }
+            }
+
+            Section {
                 Toggle("Фоновое обновление профилей", isOn: $refreshPilotIndex)
             } footer: {
                 Text("Раз в сутки, пока приложение открыто, сверяем рейтинги Activity Box и ваши заезды, чтобы чаще находить профили пилотов.")

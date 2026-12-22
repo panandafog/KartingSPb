@@ -15,6 +15,7 @@ enum StoreScene: String {
 
 @main
 struct KartingApp: App {
+    @UIApplicationDelegateAdaptor(KartingOrientationDelegate.self) private var orientationDelegate
     @AppStorage("raceTrack") private var track = RaceTrack.drive
     @AppStorage("archiveAPI") private var archiveAPI = ArchiveAPI.activityBox
     @State private var services = AppServices.live
@@ -64,7 +65,8 @@ struct KartingApp: App {
             try await services.clearLocalData()
             try pilots.clearLocalData()
             for key in ["raceTrack", "archiveAPI", "showsDataSources", PilotIndexSchedule.setting,
-                        "showsDebugOptions", "kartRankingSort", "rankingCategory", "kartRankingPeriod", "pilotRankingPeriod"] {
+                        "showsDebugOptions", "kartRankingSort", "rankingCategory", "kartRankingPeriod", "pilotRankingPeriod"]
+                + DriverPreferences.keys {
                 UserDefaults.standard.removeObject(forKey: key)
             }
             services = .live
