@@ -11,6 +11,7 @@ struct PilotDetailsView: View {
     var onSelect: (() -> Void)?
     @Environment(\.appServices) private var services
     @Environment(PilotLibrary.self) private var library
+    @Environment(TabSnapshots.self) private var snapshots
     @State private var loader = PilotArchiveLoader()
     @State private var loaded: PilotCardDetails?
     @State private var message: String?
@@ -54,7 +55,10 @@ struct PilotDetailsView: View {
         .navigationTitle(isPersonalProfile ? String(localized: "Профиль") : name)
         .navigationBarTitleDisplayMode(.inline)
         .task(id: archiveRetry) {
-            if let archive { await loader.load(archive, services: services, library: library, preview: onSelect == nil) }
+            if let archive {
+                await loader.load(archive, services: services, library: library, preview: onSelect == nil,
+                                  snapshots: isPersonalProfile ? snapshots : nil)
+            }
         }
         .task(id: retry) {
             guard let box, onSelect == nil else { return }
@@ -245,12 +249,13 @@ struct PilotArchiveHistorySection: View {
     let pilot: Pilot
     @Environment(\.appServices) private var services
     @Environment(PilotLibrary.self) private var library
+    @Environment(TabSnapshots.self) private var snapshots
     @State private var loader = PilotArchiveLoader()
     @State private var retry = 0
 
     var body: some View {
         Group {
-            if let error = loader.error {
+            if let error = loader.error, loader.profile == nil {
                 LoadErrorView(message: error) { retry += 1 }
             } else if loader.profile == nil {
                 Section { LoadingRows("Загрузка заездов пилота…", .race) }
@@ -259,7 +264,7 @@ struct PilotArchiveHistorySection: View {
                                     isPersonal: true, hasDetails: false)
             }
         }
-        .task(id: retry) { await loader.load(pilot, services: services, library: library, preview: true) }
+        .task(id: retry) { await loader.load(pilot, services: services, library: library, preview: true, snapshots: snapshots) }
     }
 }
 

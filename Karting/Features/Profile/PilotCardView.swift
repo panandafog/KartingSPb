@@ -157,6 +157,7 @@ struct ActivityBoxPortrait: View {
     var allowsPreview = false
     @Environment(\.appServices) private var services
     @Environment(PilotLibrary.self) private var library
+    @Environment(PortraitCache.self) private var cache
     @State private var portrait: (Request, UIImage)?
 
     private struct Request: Equatable {
@@ -184,10 +185,16 @@ struct ActivityBoxPortrait: View {
             }
         }
         .task(id: request) {
-            portrait = nil
-            guard let request, let data = await services.activityBoxAccounts.racingPortrait(personID: request.personID, on: request.track),
-                  !Task.isCancelled, let image = UIImage(data: data) else { return }
-            portrait = (request, image)
+            guard let request else { portrait = nil; return }
+            let key = PortraitCache.Key.activityBox(request.track, request.personID, request.version)
+            let accounts = services.activityBoxAccounts
+            let loaded = await cache.image(key) {
+                guard let data = await accounts.racingPortrait(personID: request.personID, on: request.track),
+                      let image = UIImage(data: data) else { return nil }
+                return await image.byPreparingForDisplay() ?? image
+            }
+            guard !Task.isCancelled else { return }
+            portrait = loaded.map { (request, $0) }
         }
     }
 

@@ -19,10 +19,16 @@ actor ActivityBoxAccountClient: ActivityBoxAccounts {
     private var signingIn: Set<RaceTrack> = []
     private var renewals: [RaceTrack: Renewal] = [:]
     private var raceLicenseDebug: [RaceTrack: [String: String]] = [:]
-    private let portraits: NSCache<NSString, NSData> = {
-        let cache = NSCache<NSString, NSData>()
+    private final class PortraitBytes {
+        let data: Data
+        let expires = ContinuousClock.now.advanced(by: .seconds(60))
+        init(_ data: Data) { self.data = data }
+    }
+
+    private let portraits: NSCache<NSString, PortraitBytes> = {
+        let cache = NSCache<NSString, PortraitBytes>()
         cache.countLimit = 128
-        cache.totalCostLimit = 16 * 1024 * 1024
+        cache.totalCostLimit = 4 * 1024 * 1024
         return cache
     }()
 
@@ -112,13 +118,13 @@ actor ActivityBoxAccountClient: ActivityBoxAccounts {
         guard let personID = ActivityBoxPilotIdentity.id(personID),
               let session = try? savedSession(on: track), session.deviceToken != nil else { return nil }
         let key = "\(track.rawValue):\(personID)" as NSString
-        if let cached = portraits.object(forKey: key) { return cached as Data }
+        if let cached = portraits.object(forKey: key), cached.expires > .now { return cached.data }
         let query = [URLQueryItem(name: "personId", value: personID),
                      URLQueryItem(name: "width", value: "256"), URLQueryItem(name: "height", value: "256")]
         guard let data = try? await readWithCurrentRoutes("person.picture", on: track, query: query, accept: "image/*", retry: false)?.data,
               !Task.isCancelled, !data.isEmpty, data.count <= 5_000_000,
               (try? savedSession(on: track)?.matchesAuthorization(session)) == true else { return nil }
-        portraits.setObject(data as NSData, forKey: key, cost: data.count)
+        portraits.setObject(PortraitBytes(data), forKey: key, cost: data.count)
         return data
     }
 
@@ -567,7 +573,7 @@ extension ActivityBoxAccountClient {
         case .fields:
             try? profileCache.remove(for: track)
         case .photo(let photo):
-            portraits.setObject(photo as NSData, forKey: "\(track.rawValue):\(owner)" as NSString, cost: photo.count)
+            portraits.setObject(PortraitBytes(photo), forKey: "\(track.rawValue):\(owner)" as NSString, cost: photo.count)
         }
     }
 }

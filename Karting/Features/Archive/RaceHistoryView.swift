@@ -24,6 +24,7 @@ private struct ClubView: View {
     @Environment(\.archiveAPI) private var api
     @Environment(PilotLibrary.self) private var library
     @Environment(\.demo) private var demo
+    @Environment(TabSnapshots.self) private var snapshots
     @State private var hours: ClubDashboardItem.Schedule?
     @State private var failedHours = false
     @State private var recent: [HeatSummary]?
@@ -68,9 +69,17 @@ private struct ClubView: View {
                 }
             }
         }
-        .task(id: isSelected) { if isSelected { await reload() } }
-        .task(id: showsHours && isSelected) {
-            if showsHours && isSelected { await loadHours() }
+        .refreshTab(id: isSelected ? track : nil, every: 60) {
+            if recent == nil { recent = snapshots.races[track] }
+            await reload()
+        }
+        .refreshTab(id: showsHours && isSelected ? track : nil, every: 1800) {
+            if let cached = snapshots.hours.value(for: track) {
+                hours = cached
+                failedHours = false
+            } else {
+                await loadHours()
+            }
         }
         .refreshable {
             async let history: Void = reload()
@@ -134,6 +143,7 @@ private struct ClubView: View {
             let schedule = try await services.activityBoxAccounts.schedule(on: track)
             try Task.checkCancellation()
             hours = schedule ?? .init(closed: nil, days: [])
+            if let hours { snapshots.hours.save(hours, for: track) }
             failedHours = false
         } catch {
             if !Task.isCancelled { failedHours = true }
@@ -146,6 +156,7 @@ private struct ClubView: View {
             let page = try await services.archive.history(track: track, before: nil)
             try Task.checkCancellation()
             recent = Array(page.days.flatMap(\.heats).prefix(5))
+            snapshots.races[track] = recent
         } catch {
             if !Task.isCancelled { failure = error.localizedDescription }
         }
@@ -159,6 +170,7 @@ private struct MyRacesView: View {
     @Environment(\.openPersonalProfile) private var openProfile
     @Environment(PilotLibrary.self) private var library
     @Environment(PrimoSession.self) private var primo
+    @Environment(TabSnapshots.self) private var snapshots
     @State private var filter = ProgressFilter()
     @State private var races: [ActivityBoxRaceSummary]?
     @State private var pageSize: Int?
@@ -169,7 +181,8 @@ private struct MyRacesView: View {
         List {
             if let failure {
                 LoadErrorView(message: failure) { Task { await load() } }
-            } else if let races {
+            }
+            if let races {
                 let dates = races.compactMap(\.startedAt)
                 let intervals = filter.period.intervals(for: dates)
                 let interval = filter.interval(in: intervals)
@@ -186,19 +199,21 @@ private struct MyRacesView: View {
                 }
             } else if let pageSize {
                 PrimoPersonalRaceHistory(pageSize: pageSize)
-            } else if !loaded {
-                LoadingRows("Загрузка ваших заездов…", .race)
-            } else if let pilot = library.myProfile(on: track) {
-                PilotArchiveHistorySection(pilot: pilot)
-            } else {
-                Button("Открыть профиль") { openProfile?(track) }
+            } else if failure == nil {
+                if !loaded {
+                    LoadingRows("Загрузка ваших заездов…", .race)
+                } else if let pilot = library.myProfile(on: track) {
+                    PilotArchiveHistorySection(pilot: pilot)
+                } else {
+                    Button("Открыть профиль") { openProfile?(track) }
+                }
             }
         }
         .navigationTitle("Мои заезды")
         #if DEBUG
         .modifier(DebugOptionsToolbar(report: coverageReport))
         #endif
-        .task { if !loaded { await load() } }
+        .task { await load() }
         .refreshable { await load() }
     }
 
@@ -213,10 +228,17 @@ private struct MyRacesView: View {
         failure = nil
         do {
             if api == .activityBox || library.myProfile(on: track) == nil && track.usesActivityBox && library.hasActivityBoxSession(on: track) {
-                races = try await services.activityBoxAccounts.recentRaces(on: track)
+                let owner = library.account(on: track)?.id
+                races = snapshots.savedRaces(on: track, personID: owner)
+                let fresh = try await services.activityBoxAccounts.recentRaces(on: track)
+                try Task.checkCancellation()
+                guard owner == library.account(on: track)?.id else { return }
+                races = fresh
+                if let owner, let fresh { snapshots.history[track] = (owner, fresh) }
             } else if track == .primo {
                 await primo.restore()
                 if case .signedIn = primo.status {
+                    pageSize = primo.lastProfile?.historyPageSize
                     pageSize = try await primo.memberProfile().historyPageSize
                 } else {
                     pageSize = nil

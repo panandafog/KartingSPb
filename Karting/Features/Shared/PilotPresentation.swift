@@ -380,12 +380,19 @@ final class PilotArchiveLoader {
     private(set) var searching = false
     private(set) var incomplete = false
 
-    func load(_ pilot: Pilot, services: AppServices, library: PilotLibrary, preview: Bool) async {
-        guard profile == nil else { return }
+    func load(_ pilot: Pilot, services: AppServices, library: PilotLibrary, preview: Bool,
+              snapshots: TabSnapshots? = nil) async {
+        guard !searching, profile == nil || snapshots != nil else { return }
+        let track = pilot.reference.track
+        if profile == nil, let saved = snapshots?.profiles[track], saved.reference == pilot.reference {
+            profile = saved.profile
+            history = PilotHistory(profile: saved.profile)
+        }
         error = nil
         do {
             let value = try await services.pilots.profile(pilot.reference, period: .fortnight)
             try Task.checkCancellation()
+            snapshots?.profiles[track] = (pilot.reference, value)
             profile = value
             history = PilotHistory(profile: value)
             library.updateName(value.name, for: pilot.reference, nickname: pilot.nickname)

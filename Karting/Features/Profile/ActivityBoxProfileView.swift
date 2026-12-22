@@ -6,6 +6,7 @@ struct ActivityBoxProfileView: View {
     @Environment(PilotLibrary.self) private var library
     @Environment(\.demo) private var demo
     @FocusState private var focus: Field?
+    @Environment(TabSnapshots.self) private var snapshots
     @State private var personalPilot: PersonalPilotPresentation?
     @State private var raceLicenseQR: String?
     @State private var raceLicenseSignInCode: String?
@@ -45,7 +46,9 @@ struct ActivityBoxProfileView: View {
         #if DEBUG
         .modifier(DebugOptionsToolbar(report: { await services.activityBoxAccounts.raceLicenseDebugReport(on: track) }))
         #endif
-        .task { await loadAccount() }
+        .refreshTab(id: track, every: 120) {
+            if !ready || personalPilot != nil { await loadAccount(allowCache: true) }
+        }
         .sheet(item: $linking) { pilot in
             PilotLinkSheet(pilot: pilot, initialSearch: library.legacyProfile(on: track)?.name ?? pilot.name)
         }
@@ -218,7 +221,7 @@ extension ActivityBoxProfileView {
         .toolbar {
             if let profile = pilot.editableProfile, !showingSavedProfile {
                 ToolbarItem(placement: .topBarLeading) {
-                    ActivityBoxEditButton(track: track, profile: profile, onSaved: loadAccount)
+                    ActivityBoxEditButton(track: track, profile: profile, onSaved: { await loadAccount() })
                         .labelStyle(.iconOnly)
                         .disabled(loading)
                 }
@@ -250,17 +253,25 @@ extension ActivityBoxProfileView {
 }
 
 extension ActivityBoxProfileView {
-    private func loadAccount() async {
+    private func loadAccount(allowCache: Bool = false) async {
         guard !loading, !Task.isCancelled else { return }
         loading = true
         error = nil
         defer { loading = false }
         do {
             let accounts = services.activityBoxAccounts
-            if personalPilot == nil, let cached = try await accounts.cachedAccount(on: track) {
-                try Task.checkCancellation()
-                applyAccount(cached)
-                showingSavedProfile = true
+            if allowCache, personalPilot == nil {
+                if let profile = snapshots.boxProfiles[track], profile.personId == library.account(on: track)?.id {
+                    let preview = ActivityBoxAccount(profile: profile, races: [], historyUnavailable: true,
+                                                     raceLicenseQR: nil, raceLicenseSignInCode: nil)
+                    personalPilot = PersonalPilotPresentation(account: withSavedHistory(preview))
+                    showingSavedProfile = true
+                }
+                if let cached = try? await accounts.cachedAccount(on: track) {
+                    try Task.checkCancellation()
+                    applyAccount(withSavedHistory(cached))
+                    showingSavedProfile = true
+                }
             }
             try await refreshAccount(using: accounts)
         } catch {
@@ -329,15 +340,27 @@ extension ActivityBoxProfileView {
         }
     }
 
+    private func withSavedHistory(_ account: ActivityBoxAccount) -> ActivityBoxAccount {
+        guard account.historyUnavailable,
+              let races = snapshots.savedRaces(on: track, personID: account.profile.personId) else { return account }
+        return ActivityBoxAccount(profile: account.profile, races: races, historyUnavailable: true,
+                                  raceLicenseQR: account.raceLicenseQR, raceLicenseSignInCode: account.raceLicenseSignInCode)
+    }
+
     private func refreshAccount(using accounts: any ActivityBoxAccounts) async throws {
         let loaded = try await accounts.account(on: track)
         try Task.checkCancellation()
-        applyAccount(loaded)
+        if let loaded, !loaded.historyUnavailable {
+            snapshots.history[track] = (loaded.profile.personId, loaded.races)
+        }
+        applyAccount(loaded.map(withSavedHistory))
         ready = true
         await linkExistingProfile(using: loaded)
     }
 
     private func applyAccount(_ account: ActivityBoxAccount?) {
+        snapshots.boxProfiles[track] = account?.profile
+        if account == nil { snapshots.history[track] = nil }
         personalPilot = account.map { PersonalPilotPresentation(account: $0) }
         if raceLicenseQR != account?.raceLicenseQR { showingRaceLicense = false }
         raceLicenseQR = account?.raceLicenseQR
