@@ -5,7 +5,7 @@
 | Field | Value |
 | --- | --- |
 | Name | Karting SPb |
-| Version / Build | 0.1.0 / 14 |
+| Version / Build | 0.1.1 / 15 |
 | Bundle ID | `com.panandafog.karting` |
 | Platforms | iPhone and iPad, iOS 17 or later |
 | Primary category | Sports |
