@@ -15,12 +15,17 @@ struct ClubLiveFeeds: View {
     var body: some View {
         Color.clear
             .background {
-                if phase == .active {
-                    ForEach(RaceTrack.allCases, id: \.self) { track in
+                ForEach(RaceTrack.allCases, id: \.self) { track in
+                    if phase != .background || (!monitor.backgroundFinished && monitor.current?.id == track) {
                         feed(track)
                     }
                 }
             }
+            .onChange(of: phase) { _, next in
+                if next == .active { monitor.endBackgroundWork(resuming: true) }
+                if next == .background && !demo.active { monitor.enterBackground(library: library, primo: primo) }
+            }
+            .onDisappear { monitor.endBackgroundWork(resuming: true) }
             .task(id: phase) {
                 guard phase == .active else { return }
                 if demo.active {
@@ -33,6 +38,7 @@ struct ClubLiveFeeds: View {
                 if !demo.active { await primo.restore() }
             }
             .task(id: primoCandidate) { [candidate = primoCandidate] in
+                guard phase == .active else { return }
                 monitor.primoMatch = nil
                 guard let candidate else { return }
                 while !Task.isCancelled {
@@ -58,7 +64,7 @@ struct ClubLiveFeeds: View {
             (track == .drive && hasArchive && model.origin == .standard) ||
             (model.origin == .activityBox && (hasArchive || (signedIn && selected == track && liveTab)))
         )
-        let request = enabled && signedIn && model.connection == .connected ? model.portraitRequest : nil
+        let request = phase == .active && enabled && signedIn && model.connection == .connected ? model.portraitRequest : nil
         return Color.clear
             .task(id: request) {
                 guard let request else { return }

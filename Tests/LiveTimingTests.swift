@@ -877,6 +877,39 @@ struct PersonalRaceTests {
     private let driver = LiveDriver(id: "71", position: 2, name: "Alex", kart: "9", laps: 6,
                                     bestLap: 32005, activityBoxPersonID: "123")
 
+    private func sample(_ row: LiveDriver, heat: String = "12", flag: LiveRace.Phase = .running) -> PersonalRace {
+        let board = LiveRace(id: heat, name: "Heat", drivers: [row], flag: flag)
+        return PersonalRace(scope: .init(track: .premium, api: .activityBox, signedIntoActivityBox: true),
+                            driver: row, race: board, origin: .activityBox, received: .now)
+    }
+
+    @Test func backgroundOnlyFinishesTheCurrentLap() {
+        let initial = sample(driver)
+        #expect(initial.canFinishLap)
+        var row = driver
+        row.position = 1
+        #expect(sample(row).sameEntry(as: initial))
+        #expect(!sample(row).completedLap(since: initial))
+        row.laps = 7
+        #expect(sample(row).completedLap(since: initial))
+        #expect(!sample(row, heat: "13").sameEntry(as: initial))
+        row.kart = "4"
+        #expect(!sample(row).sameEntry(as: initial))
+        #expect(!sample(driver, flag: .finished).canFinishLap)
+        #expect(!sample(driver, flag: .waiting).canFinishLap)
+        #expect(sample(driver, flag: .finished).completedLap(since: initial))
+    }
+
+    @Test func backgroundCanUsePassingTimeWithoutALapCounter() {
+        var row = driver
+        row.laps = nil
+        #expect(!sample(row).canFinishLap)
+        row.lapStartedAt = .now
+        let first = sample(row)
+        row.lapStartedAt = row.lapStartedAt?.addingTimeInterval(32)
+        #expect(sample(row).completedLap(since: first))
+    }
+
     @Test func personalDisplayIncludesFinishedBoardAndActualKart() {
         let board = LiveRace(id: "1234", name: "Final", drivers: [driver], flag: .finished)
         let race = PersonalRace(scope: .init(track: .revo, api: .activityBox, signedIntoActivityBox: true),

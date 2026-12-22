@@ -1,5 +1,6 @@
 import ActivityKit
 import SwiftUI
+import UIKit
 
 struct PersonalRace: Identifiable {
     var id: RaceTrack { scope.track }
@@ -22,6 +23,26 @@ struct PersonalRace: Identifiable {
                      position: driver.position.flatMap { $0 > 0 ? $0 : nil },
                      best: driver.bestLap.flatMap { $0 > 0 ? liveLapTime($0) : nil },
                      remaining: remaining, laps: driver.laps, finished: race.flag == .finished, updatedAt: received)
+    }
+
+    var canFinishLap: Bool {
+        guard driver.laps != nil || driver.lapStartedAt != nil else { return false }
+        switch race.phase(at: received) {
+        case .running, .warmup, .snapshot: return true
+        case .finished, .stopped, .paused, .waiting: return false
+        }
+    }
+
+    func sameEntry(as previous: Self) -> Bool {
+        scope == previous.scope && origin == previous.origin && attributes.matches(previous.attributes)
+            && driver.id == previous.driver.id && driver.kart == previous.driver.kart
+    }
+
+    func completedLap(since previous: Self) -> Bool {
+        if !canFinishLap { return true }
+        if let before = previous.driver.laps, let now = driver.laps { return now != before }
+        if let before = previous.driver.lapStartedAt, let now = driver.lapStartedAt { return now > before }
+        return false
     }
 
     // Row IDs belong to the feed, not necessarily to the pilot.
@@ -69,24 +90,70 @@ final class PersonalRaceMonitor {
         boards[track]!
     }
 
+    private func candidate(_ track: RaceTrack, library: PilotLibrary, primo: PrimoSession) -> PersonalRace? {
+        let model = board(track)
+        guard let scope = model.scope, let origin = model.origin, let race = model.race,
+              model.connection == .connected, let received = model.lastPacketAt,
+              Date.now.timeIntervalSince(received) < 90 else { return nil }
+        var verified: PrimoLiveDriverReference?
+        if track == .primo, case .signedIn(let ranking) = primo.status, ranking.memberID == primoMatch?.member {
+            verified = primoMatch?.reference
+        }
+        let person = scope.signedIntoActivityBox ? library.account(on: track)?.id : nil
+        let identity = PersonalRace.Identity(person: person, archive: library.myProfile(on: track)?.reference,
+                                             verifiedPrimo: verified, portraits: model.racePortraits)
+        guard let driver = PersonalRace.match(in: race, track: track, origin: origin, links: model.links,
+                                              identity: identity) else { return nil }
+        return .init(scope: scope, driver: driver, race: race, origin: origin, received: received)
+    }
+
+    private(set) var backgroundFinished = false
+    @ObservationIgnored private var assertion: UIBackgroundTaskIdentifier = .invalid
+    @ObservationIgnored private var completion: Task<Void, Never>?
+
+    // Finish only the lap already being timed. Never chain assertions or start a new activity here.
+    func enterBackground(library: PilotLibrary, primo: PrimoSession) {
+        guard assertion == .invalid, !backgroundFinished else { return }
+        guard let entry = current, entry.canFinishLap, publisher.isActive(entry) else {
+            backgroundFinished = true
+            return
+        }
+        let app = UIApplication.shared
+        assertion = app.beginBackgroundTask(withName: "Finish current kart lap") { [weak self] in
+            self?.endBackgroundWork()
+        }
+        guard assertion != .invalid else {
+            backgroundFinished = true
+            return
+        }
+        board(entry.id).recordDiagnostic("Background: finishing current lap")
+        completion = Task { [weak self] in
+            let deadline = ContinuousClock.now.advanced(by: .seconds(25))
+            while !Task.isCancelled, ContinuousClock.now < deadline {
+                guard let self, let sample = self.candidate(entry.id, library: library, primo: primo),
+                      sample.sameEntry(as: entry) else { break }
+                guard await self.publisher.updateInBackground(sample), !Task.isCancelled else { break }
+                if sample.completedLap(since: entry) { break }
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            }
+            if !Task.isCancelled { self?.endBackgroundWork() }
+        }
+    }
+
+    func endBackgroundWork(resuming: Bool = false) {
+        backgroundFinished = !resuming
+        completion?.cancel()
+        completion = nil
+        guard assertion != .invalid else { return }
+        if let current { board(current.id).recordDiagnostic("Background: lap update ended") }
+        let token = assertion
+        assertion = .invalid
+        UIApplication.shared.endBackgroundTask(token)
+    }
+
     func run(library: PilotLibrary, primo: PrimoSession) async {
         while !Task.isCancelled {
-            let candidates = RaceTrack.allCases.compactMap { track -> PersonalRace? in
-                let model = board(track)
-                guard let scope = model.scope, let origin = model.origin, let race = model.race,
-                      model.connection == .connected, let received = model.lastPacketAt,
-                      Date.now.timeIntervalSince(received) < 90 else { return nil }
-                var verified: PrimoLiveDriverReference?
-                if track == .primo, case .signedIn(let ranking) = primo.status, ranking.memberID == primoMatch?.member {
-                    verified = primoMatch?.reference
-                }
-                let person = scope.signedIntoActivityBox ? library.account(on: track)?.id : nil
-                let identity = PersonalRace.Identity(person: person, archive: library.myProfile(on: track)?.reference,
-                                                     verifiedPrimo: verified, portraits: model.racePortraits)
-                guard let driver = PersonalRace.match(in: race, track: track, origin: origin, links: model.links,
-                                                      identity: identity) else { return nil }
-                return .init(scope: scope, driver: driver, race: race, origin: origin, received: received)
-            }
+            let candidates = RaceTrack.allCases.compactMap { candidate($0, library: library, primo: primo) }
             current = candidates.max { first, second in
                 if (first.race.flag == .finished) != (second.race.flag == .finished) { return first.race.flag == .finished }
                 return (first.race.latestTiming?.date ?? first.race.startedAt ?? first.received)
@@ -110,6 +177,14 @@ private final class RaceActivityPublisher {
     private var requested: RaceActivityAttributes?
     private var dismissed: RaceActivityAttributes?
 
+    func isActive(_ race: PersonalRace) -> Bool {
+        Live.activities.contains { $0.attributes.matches(race.attributes) && $0.activityState == .active }
+    }
+
+    func updateInBackground(_ race: PersonalRace) async -> Bool {
+        await Self.updateExisting(race.attributes, state: race.state)
+    }
+
     func refresh(_ race: PersonalRace?, immediately: Bool = false) async {
         // Allow a short reconnect or a partial roster without recreating the island.
         guard let race else {
@@ -132,7 +207,7 @@ private final class RaceActivityPublisher {
         if await Self.updateExisting(attributes, state: state) {
             requested = attributes
         } else {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, UIApplication.shared.applicationState == .active else { return }
             if requested?.matches(attributes) == true {
                 // A user-dismissed activity disappears from Activity.activities.
                 dismissed = attributes
