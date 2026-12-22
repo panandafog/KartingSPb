@@ -85,6 +85,7 @@ struct APISettingsView: View {
                     NavigationLink("Проверка участия в заезде") {
                         PersonalRaceTestSettings(track: track)
                     }
+                    NavigationLink("Анимация загрузки") { LoadingStyleSettings() }
                 }
             }
 

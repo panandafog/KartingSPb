@@ -64,7 +64,8 @@ struct KartingApp: App {
             try primoSession.signOut()
             try await services.clearLocalData()
             try pilots.clearLocalData()
-            for key in [EngineerSettings.key, PersonalRace.bannerSetting, "raceTrack", "archiveAPI", "showsDataSources", PilotIndexSchedule.setting,
+            for key in [EngineerSettings.key, PersonalRace.bannerSetting, LoadingStyle.key, "raceTrack", "archiveAPI",
+                        "showsDataSources", PilotIndexSchedule.setting,
                         "showsDebugOptions", "kartRankingSort", "rankingCategory", "kartRankingPeriod", "pilotRankingPeriod"]
                 + DriverPreferences.keys {
                 UserDefaults.standard.removeObject(forKey: key)

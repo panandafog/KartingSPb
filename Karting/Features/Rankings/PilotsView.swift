@@ -107,7 +107,7 @@ struct PilotsView: View {
                 }
                 activityBoxRows(entries, range: period.title)
             } else if activityBoxIssues[scope] == nil {
-                LoadingIndicator("Загрузка рейтинга Activity Box…")
+                LoadingRows("Загрузка рейтинга Activity Box…", .pilot, count: 6)
             }
         }
     }
@@ -119,7 +119,7 @@ private extension PilotsView {
         Section("Пилоты Activity Box") {
             switch activityBoxSearchState {
             case .loading:
-                LoadingIndicator("Загрузка каталога…")
+                LoadingRows("Загрузка каталога…", .pilot, count: 6)
             case .results(let directory):
                 DataSourceNotice(sources: directory.dataSources)
                 if matches.isEmpty && unidentified.isEmpty {
@@ -189,7 +189,7 @@ private extension PilotsView {
                 pilotRow(entry.pilot, bestLap: entry.bestLap, scale: scale)
             }
         } else {
-            LoadingIndicator("Загрузка пилотов…")
+            LoadingRows("Загрузка пилотов…", .pilot, count: 6)
         }
     }
 

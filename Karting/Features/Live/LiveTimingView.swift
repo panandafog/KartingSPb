@@ -82,6 +82,9 @@ struct LiveTimingView: View {
                 }
             }
 
+            if race == nil && (model.scope != scope || model.connection == .connecting) {
+                Section("Результаты") { LoadingRows("Загрузка результатов…", .pilot) }
+            }
             if track == .primo, race?.drivers.isEmpty != false {
                 Section {
                     Link("Открыть на сайте", destination: URL(string: "https://www.apex-timing.com/live-timing/primo-karting/")!)

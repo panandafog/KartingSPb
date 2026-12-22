@@ -38,8 +38,10 @@ struct PilotDetailsView: View {
         let entries = loader.history.entries(victories: details?.victories ?? [], appearances: appearances)
         List {
             if let onSelect { Button(selectionTitle, action: onSelect) }
-            ProfileHeader(name: name, subtitle: subtitle) { size in
-                ActivityBoxPortrait(pilot: box, size: size, fallbackName: name, showsSource: true, allowsPreview: true)
+            Section {
+                ProfileHeader(name: name, subtitle: subtitle) { size in
+                    ActivityBoxPortrait(pilot: box, size: size, fallbackName: name, showsSource: true, allowsPreview: true)
+                }
             }
             if let archive {
                 archiveSections(archive, points: entries.compactMap(\.point))
@@ -89,7 +91,7 @@ struct PilotDetailsView: View {
         } else if let error = loader.error {
             LoadErrorView(message: error) { archiveRetry += 1 }
         } else {
-            LoadingIndicator("Загрузка результатов…")
+            Section { LoadingRows("Загрузка результатов…", .fact, count: 3) }
         }
     }
 
@@ -123,7 +125,7 @@ struct PilotDetailsView: View {
                 Button("Обновить") { retry += 1 }
             }
         } else {
-            LoadingIndicator("Загрузка карточки…")
+            Section { LoadingRows("Загрузка карточки…", .fact, count: 3) }
         }
     }
 
@@ -251,7 +253,7 @@ struct PilotArchiveHistorySection: View {
             if let error = loader.error {
                 LoadErrorView(message: error) { retry += 1 }
             } else if loader.profile == nil {
-                LoadingIndicator("Загрузка заездов пилота…")
+                Section { LoadingRows("Загрузка заездов пилота…", .race) }
             } else {
                 PilotHistorySection(archive: pilot, box: nil, loader: loader, entries: loader.history.entries(victories: [], appearances: []),
                                     isPersonal: true, hasDetails: false)
@@ -306,7 +308,7 @@ struct TimingProfileView: View {
             } else if let error {
                 LoadErrorView(message: error) { retry += 1 }
             } else {
-                LoadingIndicator("Загрузка результатов…")
+                LoadingRows("Загрузка результатов…", .race)
             }
             if let url = services.pilots.profileURL(reference, period: period) { Link("Открыть на сайте", destination: url) }
         }

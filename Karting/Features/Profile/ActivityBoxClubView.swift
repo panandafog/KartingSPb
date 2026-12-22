@@ -282,7 +282,7 @@ private struct ClubOrdersView: View {
                 }
                 .refreshable { await load() }
             } else {
-                LoadingIndicator("Загрузка заказов…")
+                List { LoadingRows("Загрузка заказов…", .race) }
             }
         }
         .navigationTitle("Заказы и чеки")
@@ -324,7 +324,7 @@ private struct ClubReceiptView: View {
             } else if let error {
                 LoadErrorView(message: error) { retry += 1 }
             } else {
-                LoadingIndicator("Загрузка чека…")
+                List { LoadingRows("Загрузка чека…", .fact) }
             }
         }
         .navigationTitle("Чек")

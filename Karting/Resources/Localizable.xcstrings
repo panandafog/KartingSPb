@@ -1359,9 +1359,7 @@
         }
       }
     },
-    "%@." : {
-
-    },
+    "%@." : {},
     "%lld д %lld ч назад" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1429,9 +1427,7 @@
         }
       }
     },
-    "+%@" : {
-
-    },
+    "+%@" : {},
     "+%@ поз." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1821,9 +1817,7 @@
         }
       }
     },
-    "ID %@" : {
-
-    },
+    "ID %@" : {},
     "ID Activity Box" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1923,9 +1917,7 @@
         }
       }
     },
-    "P%@" : {
-
-    },
+    "P%@" : {},
     "P%lld" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3536,9 +3528,7 @@
         }
       }
     },
-    "Заездов: %@" : {
-
-    },
+    "Заездов: %@" : {},
     "Заездов: %lld" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4397,9 +4387,7 @@
         }
       }
     },
-    "Кругов: %@" : {
-
-    },
+    "Кругов: %@" : {},
     "Кругов: %lld" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4917,9 +4905,7 @@
         }
       }
     },
-    "Найдено профилей: %@" : {
-
-    },
+    "Найдено профилей: %@" : {},
     "Найдено профилей: %lld" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5976,9 +5962,7 @@
         }
       }
     },
-    "Пилотов в каталоге: %@" : {
-
-    },
+    "Пилотов в каталоге: %@" : {},
     "Пилотов в каталоге: %lld" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6904,9 +6888,7 @@
         }
       }
     },
-    "Просмотрено протоколов: %@" : {
-
-    },
+    "Просмотрено протоколов: %@" : {},
     "Просмотрено протоколов: %lld" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6929,9 +6911,7 @@
         }
       }
     },
-    "Протоколов без списка участников: %@" : {
-
-    },
+    "Протоколов без списка участников: %@" : {},
     "Протоколов без списка участников: %lld" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8951,6 +8931,61 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Clear"
+          }
+        }
+      }
+    },
+    "Анимация загрузки" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading animation"
+          }
+        }
+      }
+    },
+    "Блик" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shimmer"
+          }
+        }
+      }
+    },
+    "Пульс" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pulse"
+          }
+        }
+      }
+    },
+    "Системная" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System"
+          }
+        }
+      }
+    },
+    "Пример загрузки" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading preview"
           }
         }
       }

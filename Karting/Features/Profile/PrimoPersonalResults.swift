@@ -18,19 +18,23 @@ struct PrimoPersonalResults: View {
     private var portraitURL: URL? { card?.portrait ?? profile?.portrait }
 
     var body: some View {
-        ProfileHeader(name: name, payload: card?.qrPayload, label: "Карта участника", expanded: $showingCard) { size in
-            avatar(size: size)
-        }
-        .sheet(isPresented: $showingCard) {
-            if let payload = card?.qrPayload {
-                PrimoMemberCardSheet(name: name, portrait: portrait, payload: payload)
+        Section {
+            ProfileHeader(name: name, payload: card?.qrPayload,
+                          waitingForCode: linkedMemberID == nil && card == nil && !cardFailed,
+                          label: "Карта участника", expanded: $showingCard) { size in
+                avatar(size: size)
             }
+            .sheet(isPresented: $showingCard) {
+                if let payload = card?.qrPayload {
+                    PrimoMemberCardSheet(name: name, portrait: portrait, payload: payload)
+                }
+            }
+            .task(id: attempt) { if profile == nil { await load() } }
+            .task(id: cardAttempt) {
+                if linkedMemberID == nil, card == nil { await loadCard() }
+            }
+            .task(id: portraitURL) { await loadPortrait() }
         }
-        .task(id: attempt) { if profile == nil { await load() } }
-        .task(id: cardAttempt) {
-            if linkedMemberID == nil, card == nil { await loadCard() }
-        }
-        .task(id: portraitURL) { await loadPortrait() }
         DataSourceNotice(sources: card == nil ? [.apexMemberProfile] : [.apexMemberProfile, .apexMemberCard])
         if cardFailed {
             Button("Повторить загрузку карты") { cardAttempt += 1 }
@@ -48,7 +52,7 @@ struct PrimoPersonalResults: View {
             } else if let failure {
                 LoadErrorView(message: failure) { attempt += 1 }
             } else {
-                LoadingIndicator("Загрузка профиля…")
+                LoadingRows("Загрузка профиля…", .fact)
             }
         }
         if let profile {
@@ -245,6 +249,7 @@ struct PrimoPersonalRaceHistory: View {
                 LoadingIndicator("Загрузка заездов…")
                     .id(nextStart)
                     .task { await loadPage() }
+                if races.isEmpty { LoadingRows("Загрузка заездов…", .race, count: 4) }
             } else if races.isEmpty {
                 Text("Заездов пока нет").foregroundStyle(.secondary)
             }
@@ -309,7 +314,7 @@ private struct PrimoPersonalRaceDetails: View {
                 } else if let failure {
                     LoadErrorView(message: failure) { attempt += 1 }
                 } else {
-                    LoadingIndicator("Загрузка протокола…")
+                    LoadingRows("Загрузка протокола…", .pilot)
                 }
             }
         }
@@ -380,7 +385,7 @@ private struct PrimoProgressView: View {
             } else if let failure {
                 LoadErrorView(message: failure) { attempt += 1 }
             } else {
-                LoadingIndicator("Загрузка прогресса…")
+                LoadingChart("Загрузка прогресса…")
             }
         }
         .task(id: attempt) {

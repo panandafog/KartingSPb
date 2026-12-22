@@ -59,7 +59,7 @@ private struct ClubView: View {
                         RaceLink(item: .archived(heat, on: track, description: "\(ArchiveTime.displayDate(heat.date)) · \(heat.time)"))
                     }
                 } else if failure == nil {
-                    LoadingIndicator("Загрузка заездов…")
+                    LoadingRows("Загрузка заездов…", .race, count: 5)
                 }
                 NavigationLink {
                     TrackArchiveView(track: track).navigationTitle("Архив трассы")
@@ -187,7 +187,7 @@ private struct MyRacesView: View {
             } else if let pageSize {
                 PrimoPersonalRaceHistory(pageSize: pageSize)
             } else if !loaded {
-                LoadingIndicator("Загрузка ваших заездов…")
+                LoadingRows("Загрузка ваших заездов…", .race)
             } else if let pilot = library.myProfile(on: track) {
                 PilotArchiveHistorySection(pilot: pilot)
             } else {
@@ -345,7 +345,7 @@ private struct ActivityBoxProtocolSearchView: View {
                 } else if let personalStatus {
                     Text(personalStatus).foregroundStyle(.secondary)
                 } else {
-                    LoadingIndicator("Загрузка личных протоколов…")
+                    LoadingRows("Загрузка личных протоколов…", .race)
                 }
             }
         }
@@ -438,7 +438,7 @@ private struct TrackArchiveView: View {
                     Button("Обновить") { retry += 1 }
                 }
             } else {
-                LoadingIndicator("Загрузка заездов…")
+                LoadingRows("Загрузка заездов…", .race, count: 8)
             }
         }
     }

@@ -5,36 +5,44 @@ struct ProfileHeader<Portrait: View>: View {
     let name: String
     var subtitle: String?
     var payload: String?
+    var waitingForCode = false
     var label: LocalizedStringKey = "Гоночная лицензия"
     var expanded: Binding<Bool>?
     @ViewBuilder let portrait: (CGFloat) -> Portrait
 
     var body: some View {
         VStack(spacing: 4) {
-            if let payload, let expanded {
+            if waitingForCode || (payload != nil && expanded != nil) {
                 GeometryReader { proxy in
                     let side = max(0, (proxy.size.width - 18) / 3)
                     HStack(spacing: 18) {
                         portrait(side * 2)
-                        Button { expanded.wrappedValue = true } label: {
-                            VStack(spacing: 6) {
-                                ProfileCode(payload: payload)
-                                    .id(payload)
-                                    .padding(side * 0.081)
-                                    .frame(width: side * 0.9, height: side * 0.9)
-                                    .background(.white, in: RoundedRectangle(cornerRadius: 14))
-                                Text(label)
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(Color.accentColor)
-                                    .lineLimit(2)
-                                    .minimumScaleFactor(0.8)
+                        if waitingForCode {
+                            RoundedRectangle(cornerRadius: 14)
+                                .frame(width: side * 0.9, height: side * 0.9)
+                                .frame(width: side)
+                                .loadingEffect()
+                        } else if let payload, let expanded {
+                            Button { expanded.wrappedValue = true } label: {
+                                VStack(spacing: 6) {
+                                    ProfileCode(payload: payload)
+                                        .id(payload)
+                                        .padding(side * 0.081)
+                                        .frame(width: side * 0.9, height: side * 0.9)
+                                        .background(.white, in: RoundedRectangle(cornerRadius: 14))
+                                    Text(label)
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(Color.accentColor)
+                                        .lineLimit(2)
+                                        .minimumScaleFactor(0.8)
+                                }
+                                .frame(width: side)
+                                .contentShape(Rectangle())
                             }
-                            .frame(width: side)
-                            .contentShape(Rectangle())
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(Text(label))
+                            .privacySensitive()
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(Text(label))
-                        .privacySensitive()
                     }
                     .frame(maxHeight: .infinity)
                 }

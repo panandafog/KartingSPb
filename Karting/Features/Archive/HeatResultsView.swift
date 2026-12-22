@@ -54,7 +54,14 @@ struct HeatResultsView: View {
             } else if let error {
                 LoadErrorView(message: error) { retry += 1 }
             } else {
-                LoadingIndicator("Загрузка результатов…")
+                List {
+                    let preview = destination.summary
+                    raceHeader(preview)
+                    Section("Итоги") { LoadingRows("Загрузка результатов…", .fact, count: 3) }
+                    Section("Результаты") {
+                        LoadingRows("Загрузка результатов…", .pilot, count: preview.participantCount ?? 6)
+                    }
+                }
             }
         }
         .navigationTitle(details?.summary.title ?? destination.summary.title)
