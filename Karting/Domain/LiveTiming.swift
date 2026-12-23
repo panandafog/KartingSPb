@@ -76,19 +76,6 @@ enum LiveTimingEvent: Sendable {
     case diagnostic(String)
 }
 
-struct PrimoLiveDriverDetails: Sendable {
-    struct PitStop: Identifiable, Sendable {
-        let id: Int
-        let lap: Int?
-        let duration: Int
-    }
-
-    let laps: [LapResult]
-    let pits: [PitStop]
-    let memberID: String?
-    let infoAvailable: Bool
-}
-
 protocol PrimoLiveDetailsSource: Sendable {
     func details(for reference: PrimoLiveDriverReference, lapLimit: Int) async throws -> PrimoLiveDriverDetails
 }

@@ -112,7 +112,7 @@ struct LiveTimingTests {
         D12.P1#1|2|0|0|9530|0|0|0|0
         D12.INF#<info id="12" center="51" member="9801"><driver member="700"></driver></info>
         """
-        let details = PrimoLiveDetailsClient.parse(laps: laps, info: info, driverID: reference.driverID)
+        let details = PrimoLiveDriverDetails.parse(laps: laps, info: info, reference: reference)
         #expect(details.laps.map(\.id) == [2, 3])
         #expect(details.laps.last?.time == 28_066)
         #expect(details.laps.last?.sectors == [9_072, nil, 9_581])
@@ -120,8 +120,8 @@ struct LiveTimingTests {
         #expect(details.pits.first?.duration == 9_530)
         #expect(details.memberID == "9801")
         let differentCenter = info.replacingOccurrences(of: #"center="51""#, with: #"center="52""#)
-        #expect(PrimoLiveDetailsClient.parse(laps: laps, info: differentCenter, driverID: reference.driverID).memberID == nil)
-        let missingInfo = PrimoLiveDetailsClient.parse(laps: laps, info: nil, driverID: reference.driverID)
+        #expect(PrimoLiveDriverDetails.parse(laps: laps, info: differentCenter, reference: reference).memberID == nil)
+        let missingInfo = PrimoLiveDriverDetails.parse(laps: laps, info: nil, reference: reference)
         #expect(missingInfo.laps.count == 2)
         #expect(!missingInfo.infoAvailable)
     }
