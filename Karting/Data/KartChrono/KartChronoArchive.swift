@@ -3,15 +3,13 @@ import Foundation
 
 struct KartChronoArchive {
     let http: any HTTPTransport
-    private static let archiveURL = URL(string: "https://rodeodrive.kartchrono.com/archive/")!
 
     func history() async throws -> [RaceDay] {
-        try KartChronoParser.parseHistory(await http.html(at: Self.archiveURL))
+        try KartChronoParser.parseHistory(await http.html(at: TimingRoutes.kartChronoArchive))
     }
 
     func results(for heat: HeatSummary) async throws -> HeatDetails {
-        var url = Self.archiveURL
-        url.append(queryItems: [URLQueryItem(name: "runId", value: String(heat.id))])
+        let url = TimingRoutes.kartChronoResults(heat.id)
         return try KartChronoParser.parseResults(await http.html(at: url), heat: heat, url: url)
     }
 }

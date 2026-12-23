@@ -46,31 +46,40 @@ actor TimingArchive {
     }
 
     func results(track: RaceTrack, heatID: Int) async throws -> HeatDetails {
-        let url = TimingArchiveParser.archiveURL(for: track).appending(path: String(heatID))
+        let url = TimingRoutes.results(on: track, id: heatID)
         if let details = protocols.value(for: url) { return details }
-        if let page = try? await http.html(at: url), let details = try? TimingArchiveParser.parsePage(page, url: url) {
+        do {
+            let page = try await http.html(at: url)
+            let details = try TimingArchiveParser.parsePage(page, url: url)
             if !details.drivers.isEmpty, !details.lapDataUnavailable {
                 protocols.insert(details, for: url, dated: details.startedAt)
             }
             return details
+        } catch {
+            guard Self.canSwitchFormat(error) else { throw error }
         }
         try Task.checkCancellation()
         let data = try await http.data(at: url, accept: "application/json")
         return try TimingArchiveParser.parseResults(data, url: url)
     }
 
+    private static func canSwitchFormat(_ error: Error) -> Bool {
+        ReadPolicy.canSwitchFormat(status: (error as? HTTPResponseError)?.status,
+                                   malformed: error is ArchiveError || error is DecodingError)
+    }
+
     func startTime(track: RaceTrack, heatID: Int) async throws -> Date? {
-        let url = TimingArchiveParser.archiveURL(for: track).appending(path: String(heatID))
+        let url = TimingRoutes.results(on: track, id: heatID)
         let data = try await http.data(at: url, accept: "application/json")
         return try TimingArchiveParser.parseStartTime(data, url: url)
     }
 
     func protocolPilots(track: RaceTrack, heatID: Int) async throws -> [Pilot] {
-        let url = TimingArchiveParser.archiveURL(for: track).appending(path: String(heatID))
+        let url = TimingRoutes.results(on: track, id: heatID)
         do {
             let data = try await http.data(at: url, accept: "application/json")
             return try TimingArchiveParser.parseProtocolPilots(data, url: url)
-        } catch let error where error is ArchiveError || error is HTTPResponseError {
+        } catch let error where Self.canSwitchFormat(error) {
             try Task.checkCancellation()
             return try TimingArchiveParser.parseProtocolPilots(TimingArchiveParser.racePageData(await http.html(at: url)), url: url)
         }

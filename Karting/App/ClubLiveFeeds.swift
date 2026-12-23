@@ -104,7 +104,8 @@ struct ClubLiveFeeds: View {
             }
             .task(id: enabled ? scope : nil) {
                 guard enabled else { return }
-                let source = effective == .activityBox ? services.activityBoxLiveTiming : services.liveTiming
+                let plan = LiveFeedPlan(track: track, preferActivityBox: effective == .activityBox, supportsKartChronoLive: true)
+                let source = plan.primary == .activityBox ? services.activityBoxLiveTiming : services.liveTiming
                 await model.watch(scope: scope, source: source)
             }
             .task(id: publicBoard ? scope : nil) {

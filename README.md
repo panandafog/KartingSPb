@@ -24,10 +24,10 @@ Use [GitHub Issues](https://github.com/panandafog/KartingSPb/issues) to report b
 
 ## Build on macOS
 
-You need the iOS checkout and [KartingCore 0.1.0](https://github.com/panandafog/KartingCore/tree/0.1.0). Run this command from the iOS repository root if you don't already have a sibling `KartingCore` checkout.
+You need the iOS checkout and [KartingCore 0.2.0](https://github.com/panandafog/KartingCore/tree/0.2.0). Run this command from the iOS repository root if you don't already have a sibling `KartingCore` checkout.
 
 ```sh
-git clone --branch 0.1.0 --depth 1 https://github.com/panandafog/KartingCore.git ../KartingCore
+git clone --branch 0.2.0 --depth 1 https://github.com/panandafog/KartingCore.git ../KartingCore
 ```
 
 Xcode loads the package from `../KartingCore` and bundles its `Resources/ActivityBoxVenues.json` file. If you also work on Android, both apps can use the same checkout. Local changes to that checkout affect both builds.

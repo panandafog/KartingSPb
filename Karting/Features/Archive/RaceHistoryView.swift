@@ -477,26 +477,11 @@ private struct TrackArchiveView: View {
             if cursor == nil {
                 days = page.days
             } else {
-                append(page.days)
+                days = page.appending(to: days ?? [])
             }
             nextCursor = page.nextCursor
         } catch {
             if !Task.isCancelled { self.error = error.localizedDescription }
         }
-    }
-
-    private func append(_ olderDays: [RaceDay]) {
-        var merged = days ?? []
-        var seen = Set(merged.flatMap(\.heats).map(\.id))
-        for day in olderDays {
-            let heats = day.heats.filter { seen.insert($0.id).inserted }
-            guard !heats.isEmpty else { continue }
-            if let index = merged.indices.last, merged[index].id == day.id {
-                merged[index].heats.append(contentsOf: heats)
-            } else {
-                merged.append(RaceDay(id: day.id, heats: heats))
-            }
-        }
-        days = merged
     }
 }

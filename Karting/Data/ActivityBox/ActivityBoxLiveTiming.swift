@@ -16,6 +16,8 @@ struct ActivityBoxLiveTimingSource: LiveTimingSource {
             try await listenToActivityBox(track, onEvent: onEvent)
         } catch {
             try Task.checkCancellation()
+            let plan = LiveFeedPlan(track: track, preferActivityBox: true, supportsKartChronoLive: true)
+            guard plan.fallback == .publicBoard else { throw error }
             try await fallback.listen(to: track, onEvent: onEvent)
         }
     }
@@ -52,7 +54,7 @@ struct ActivityBoxLiveTimingSource: LiveTimingSource {
         try await withThrowingTaskGroup(of: ActivityBoxLiveSnapshot.self) { group in
             group.addTask { try await receive(from: socket) }
             group.addTask {
-                try await Task.sleep(for: .seconds(10))
+                try await Task.sleep(for: .seconds(LiveFeedPlan.firstSnapshotTimeout))
                 throw URLError(.timedOut)
             }
             do {

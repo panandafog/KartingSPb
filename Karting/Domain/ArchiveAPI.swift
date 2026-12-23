@@ -20,7 +20,7 @@ enum ArchiveAPI: String, CaseIterable, Identifiable, Sendable {
 }
 
 extension DataSource {
-    private static let publicSite = URL(string: "https://timing.batyrshin.name")!
+    private static let publicSite = URL(string: TimingRoutes.publicOrigin)!
     private static let kartChronoSite = URL(string: "https://rodeodrive.kartchrono.com")!
     private static let kartChronoSocket = URL(string: "wss://kartchrono.com:9180")!
     static var publicArchiveHost: String { publicSite.host ?? "" }

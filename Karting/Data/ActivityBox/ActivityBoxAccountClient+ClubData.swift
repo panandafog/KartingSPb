@@ -86,7 +86,7 @@ extension ActivityBoxAccountClient {
         let data: Data
         do {
             data = try await downloadReceipt(bill, session: active)
-        } catch let error as HTTPResponseError where error.status == 401 {
+        } catch let error as HTTPResponseError where ReadPolicy.action(status: error.status, authenticated: true) == .renewSession {
             let renewed = try await renewAuthorization(session, on: track)
             data = try await downloadReceipt(bill, session: renewed)
         }

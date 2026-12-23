@@ -59,8 +59,8 @@ struct URLSessionHTTPTransport: HTTPTransport {
     func data(for request: URLRequest, retry: Bool) async throws -> Data {
         do {
             return try await perform(request)
-        } catch let error where retry && Self.canRetry(error) {
-            try await Task.sleep(for: .seconds(1))
+        } catch let error where retry && request.httpMethod == "GET" && Self.canRetry(error) {
+            try await Task.sleep(for: .seconds(ReadPolicy.retryDelaySeconds))
             return try await perform(request)
         }
     }
@@ -84,11 +84,10 @@ struct URLSessionHTTPTransport: HTTPTransport {
     }
 
     private static func canRetry(_ error: Error) -> Bool {
-        if let status = (error as? HTTPResponseError)?.status {
-            return [408, 502, 503, 504].contains(status)
-        }
-        guard let code = (error as? URLError)?.code else { return false }
-        return [.timedOut, .networkConnectionLost, .cannotConnectToHost].contains(code)
+        let transient = (error as? URLError).map {
+            [URLError.Code.timedOut, .networkConnectionLost, .cannotConnectToHost].contains($0.code)
+        } ?? false
+        return ReadPolicy.action(status: (error as? HTTPResponseError)?.status, transientNetworkFailure: transient) == .retry
     }
 
     private final class NoRedirect: NSObject, URLSessionTaskDelegate {

@@ -13,9 +13,9 @@ struct RaceArchiveRepository: RaceArchive {
     }
 
     func history(track: RaceTrack, before cursor: Int?) async throws -> ArchivePage {
-        switch track {
-        case .drive: ArchivePage(days: try await kartChrono.history())
-        case .narvskaya, .premium, .pulkovo, .revo, .primo: try await publicHistory(track: track, before: cursor)
+        switch track.historyArchive {
+        case .kartChrono: ArchivePage(days: try await kartChrono.history())
+        case .timing, .kartCenter: try await publicHistory(track: track, before: cursor)
         }
     }
 
@@ -25,11 +25,11 @@ struct RaceArchiveRepository: RaceArchive {
     }
 
     func results(track: RaceTrack, heat: HeatSummary) async throws -> HeatDetails {
-        if track == .primo { return try await primo.results(for: heat.id) }
-        if heat.source == .kartChronoArchive {
-            return try await kartChrono.results(for: heat)
+        switch track.archive(for: heat) {
+        case .kartCenter: try await primo.results(for: heat.id)
+        case .kartChrono: try await kartChrono.results(for: heat)
+        case .timing: try await timing.results(track: track, heatID: heat.id)
         }
-        return try await timing.results(track: track, heatID: heat.id)
     }
 
     func startTime(track: RaceTrack, heatID: Int) async throws -> Date? {

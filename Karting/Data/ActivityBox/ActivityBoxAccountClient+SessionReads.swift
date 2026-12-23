@@ -13,7 +13,7 @@ extension ActivityBoxAccountClient {
             } else {
                 saved
             }
-        } catch let error as HTTPResponseError where error.status == 401 {
+        } catch let error as HTTPResponseError where ReadPolicy.action(status: error.status, authenticated: true) == .renewSession {
             let renewed = try await renewAuthorization(saved, on: track)
             let data = try await performRead(action, session: renewed, query: query, accept: accept, retry: retry)
             try Task.checkCancellation()
@@ -44,7 +44,7 @@ extension ActivityBoxAccountClient {
         let active = current.matchesTokens(session) ? session : current
         do {
             return try await performRead(action, session: active, query: query, accept: accept, retry: retry)
-        } catch let error as HTTPResponseError where error.status == 401 {
+        } catch let error as HTTPResponseError where ReadPolicy.action(status: error.status, authenticated: true) == .renewSession {
             let renewed = try await renewAuthorization(active, on: track)
             try Task.checkCancellation()
             return try await performRead(action, session: renewed, query: query, accept: accept, retry: retry)

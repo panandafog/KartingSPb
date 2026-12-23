@@ -377,8 +377,7 @@ extension ActivityBoxAccountClient {
             }
             pending[track] = nil
             return session
-        } catch let error as HTTPResponseError where error.status == 401 ||
-            (renewing == nil && [400, 403, 404].contains(error.status ?? 0)) {
+        } catch let error as HTTPResponseError where ReadPolicy.rejectsCode(status: error.status, renewing: renewing != nil) {
             raceLicenseDebug[track, default: [:]][step] = Self.raceLicenseError(error)
             throw ActivityBoxAccountError.invalidCode
         } catch {

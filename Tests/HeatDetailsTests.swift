@@ -2021,6 +2021,37 @@ struct PilotCalendarTests {
         """.utf8))
     }
 
+    private actor ProtocolTransport: HTTPTransport {
+        let status: Int?
+        var calls = 0
+
+        init(status: Int?) { self.status = status }
+
+        func data(for request: URLRequest, retry: Bool) async throws -> Data {
+            calls += 1
+            if let status { throw HTTPResponseError(status: status) }
+            guard request.value(forHTTPHeaderField: "Accept") == "application/json" else {
+                return Data("<html></html>".utf8)
+            }
+            return Data(#"{"id":42,"drivers":[{"id":9,"name":"A","position":1,"laps":[]}]}"#.utf8)
+        }
+    }
+
+    @Test func archiveChangesFormatOnlyForMissingRepresentations() async throws {
+        for status in [401, 403, 429, 503] {
+            let transport = ProtocolTransport(status: status)
+            let archive = TimingArchive(http: transport)
+            await #expect(throws: HTTPResponseError.self) {
+                try await archive.results(track: .premium, heatID: 42)
+            }
+            #expect(await transport.calls == 1)
+        }
+        let transport = ProtocolTransport(status: nil)
+        let details = try await TimingArchive(http: transport).results(track: .premium, heatID: 42)
+        #expect(details.drivers.first?.profile?.id == 9)
+        #expect(await transport.calls == 2)
+    }
+
     private actor LimitedArchive: HTTPTransport {
         var count = 0
 

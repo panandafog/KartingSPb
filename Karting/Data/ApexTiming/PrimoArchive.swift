@@ -20,7 +20,7 @@ struct PrimoArchive {
             guard seen.insert(date).inserted else { return nil }
             return RaceDay(id: date, heats: grouped[date, default: []].map(\.heat))
         }
-        return ArchivePage(days: days, nextCursor: sessions.last.map { Int($0.start.timeIntervalSince1970) })
+        return ArchivePage(days: days, nextCursor: sessions.last.map { Int($0.start.timeIntervalSince1970) }, before: cursor)
     }
 
     func sessions(before cursor: Int? = nil, from start: Date? = nil) async throws -> [Session] {
