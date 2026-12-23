@@ -14,8 +14,41 @@ enum LoadingStyle: String, CaseIterable {
     }
 }
 
+// Keep layout and loading tasks mounted even when the request finishes before the first shimmer.
+private struct DelayedShimmer: ViewModifier {
+    @Environment(\.shimmerPhase) private var parentPhase
+    @State private var ready = false
+    #if DEBUG
+    @AppStorage(LoadingStyle.key) private var style = LoadingStyle.shimmer
+    #else
+    private let style = LoadingStyle.shimmer
+    #endif
+
+    func body(content: Content) -> some View {
+        let waiting = parentPhase == .waiting || (parentPhase == .unset && style == .shimmer && !ready)
+        content
+            .opacity(waiting ? 0 : 1)
+            .accessibilityHidden(waiting)
+            .environment(\.shimmerPhase, waiting ? .waiting : .visible)
+            .task(id: style) {
+                ready = false
+                guard parentPhase == .unset, style == .shimmer else { return }
+                do { try await Task.sleep(for: .milliseconds(180)) } catch { return }
+                if !Task.isCancelled { ready = true }
+            }
+            .onDisappear { ready = false }
+    }
+}
+
+private enum ShimmerPhase { case unset, waiting, visible }
+
+private extension EnvironmentValues {
+    @Entry var shimmerPhase = ShimmerPhase.unset
+}
+
 private struct LoadingEffect: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.shimmerPhase) private var phase
     @Environment(\.layoutDirection) private var direction
     #if DEBUG
     @AppStorage(LoadingStyle.key) private var style = LoadingStyle.shimmer
@@ -24,7 +57,7 @@ private struct LoadingEffect: ViewModifier {
     #endif
 
     func body(content: Content) -> some View {
-        if reduceMotion || style == .system || style == .track {
+        if phase == .waiting || reduceMotion || style == .system || style == .track {
             content.opacity(0.65)
         } else {
             TimelineView(.animation(minimumInterval: 1.0 / 24)) { context in
@@ -46,11 +79,15 @@ private struct LoadingEffect: ViewModifier {
 }
 
 extension View {
-    func loadingEffect() -> some View {
+    fileprivate func placeholderShape() -> some View {
         foregroundStyle(Color.secondary.opacity(0.32))
             .modifier(LoadingEffect())
             .accessibilityHidden(true)
             .allowsHitTesting(false)
+    }
+
+    func loadingEffect() -> some View {
+        placeholderShape().modifier(DelayedShimmer())
     }
 }
 
@@ -84,6 +121,7 @@ struct LoadingIndicator: View {
         .frame(maxWidth: .infinity, minHeight: 22)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(title))
+        .modifier(DelayedShimmer())
     }
 }
 
@@ -162,11 +200,12 @@ struct LoadingRows: View {
                     Image(systemName: "chevron.right").font(.caption.bold())
                 }
             }
-            .loadingEffect()
+            .placeholderShape()
             .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
             .overlay {
                 if index == 0 { LoadingOverlay(title: title) }
             }
+            .modifier(DelayedShimmer())
         }
     }
 
@@ -200,8 +239,9 @@ struct LoadingChart: View {
             }
             .frame(height: 180)
         }
-        .loadingEffect()
+        .placeholderShape()
         .overlay { LoadingOverlay(title: title) }
+        .modifier(DelayedShimmer())
     }
 }
 
@@ -214,6 +254,7 @@ struct LoadingProfile: View {
                 Circle().frame(width: size, height: size).loadingEffect()
             }
             .redacted(reason: .placeholder)
+            .modifier(DelayedShimmer())
             .accessibilityHidden(true)
         }
         Section {
