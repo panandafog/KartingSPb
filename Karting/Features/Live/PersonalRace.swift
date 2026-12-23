@@ -73,36 +73,11 @@ struct PersonalRace: Identifiable {
     }
     #endif
 
-    // Row IDs belong to the feed, not necessarily to the pilot.
-    struct Identity {
-        var person: String?
-        var archive: TimingProfileReference?
-        var verifiedPrimo: PrimoLiveDriverReference?
-        var portraits: ActivityBoxRacePortraits?
-    }
+    typealias Identity = PersonalTiming.Identity
 
     static func match(in race: LiveRace, track: RaceTrack, origin: LiveTimingOrigin, links: LiveBoardLinks,
                       identity: Identity) -> LiveDriver? {
-        let matches = race.drivers.filter { driver in
-            if track == .primo {
-                guard let verifiedPrimo = identity.verifiedPrimo else { return false }
-                return PrimoLiveDriverReference(raceID: race.id, driverID: driver.id) == verifiedPrimo
-            }
-            if origin == .activityBox, let person = identity.person {
-                if let id = ActivityBoxPilotIdentity.id(driver.activityBoxPersonID) { return id == person }
-                if let name = driver.name, let portraits = identity.portraits, portraits.track == track,
-                   let ranked = portraits.pilot(name: name, kart: driver.kart, bestLap: driver.bestLap) {
-                    return ranked.id == person
-                }
-            }
-            guard let archive = identity.archive, archive.track == track else { return false }
-            if origin == .activityBox || track == .drive {
-                return links.pilot(for: driver, in: race.id)?.reference == archive
-            }
-            return driver.profile(on: track) == archive
-        }
-        guard matches.count == 1, let row = matches.first else { return nil }
-        return DriverDisplayTarget(driver: row, race: race, origin: origin).resolve(race, origin: origin)
+        PersonalTiming.match(in: race, track: track, origin: origin, links: links, identity: identity)
     }
 }
 

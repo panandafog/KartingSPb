@@ -20,8 +20,9 @@ final class LiveTimingModel {
     private(set) var race: LiveRace?
     private(set) var lastPacketAt: Date?
     private(set) var scope: Scope?
-    private(set) var initialLapStarts: [String: Date] = [:]
-    private(set) var typicalLapDuration: TimeInterval?
+    private var estimates = LiveLapEstimates()
+    var initialLapStarts: [String: Date] { estimates.initialLapStarts }
+    var typicalLapDuration: TimeInterval? { estimates.typicalLapDuration }
     private(set) var links = LiveBoardLinks()
     private var portraits: ActivityBoxRacePortraits?
 
@@ -152,15 +153,14 @@ final class LiveTimingModel {
             recordDiagnostic(message)
         case .connected(let origin):
             if self.origin != origin { resetRace() }
-            initialLapStarts = [:]
-            typicalLapDuration = nil
+            estimates = LiveLapEstimates()
             self.origin = origin
             connection = .connected
         case .update(let receivedAt, let snapshot):
             lastPacketAt = receivedAt
             if let snapshot {
                 if origin == .activityBox || scope.track == .drive { reconcile(snapshot, track: scope.track) }
-                seedLapStarts(for: snapshot, at: receivedAt)
+                estimates.update(snapshot, at: receivedAt)
                 #if DEBUG
                 if origin == .activityBox, !snapshot.drivers.isEmpty {
                     lastBoard = (snapshot, receivedAt)
@@ -229,34 +229,6 @@ final class LiveTimingModel {
         portraits = nil
         publicBoard = nil
         links = LiveBoardLinks()
-        initialLapStarts = [:]
-        typicalLapDuration = nil
-    }
-
-    private func seedLapStarts(for snapshot: LiveRace, at receivedAt: Date) {
-        guard snapshot.supportsLapProgress(at: receivedAt) else {
-            initialLapStarts = [:]
-            typicalLapDuration = nil
-            return
-        }
-        if race?.id != snapshot.id { initialLapStarts = [:] }
-        let durations = snapshot.drivers.compactMap(\.estimatedLapDuration).sorted()
-        typicalLapDuration = durations.isEmpty ? nil : durations[durations.count / 2]
-        let driversNeedingEstimates = snapshot.drivers.filter { $0.lapStartedAt == nil }
-        let driverIDs = Set(driversNeedingEstimates.map(\.id))
-        var starts = initialLapStarts.filter { driverIDs.contains($0.key) }
-        let raceTime: TimeInterval?
-        if case .elapsed(let seconds) = snapshot.progress {
-            raceTime = TimeInterval(seconds)
-        } else {
-            raceTime = snapshot.startedAt.map { receivedAt.timeIntervalSince($0) }
-        }
-        for driver in driversNeedingEstimates where starts[driver.id] == nil {
-            guard let duration = driver.estimatedLapDuration ?? typicalLapDuration else { continue }
-            let pastLaps = Double(driver.laps ?? 0) * duration
-            let offset = max(0, (raceTime ?? 0) - pastLaps).truncatingRemainder(dividingBy: duration)
-            starts[driver.id] = receivedAt.addingTimeInterval(-offset)
-        }
-        initialLapStarts = starts
+        estimates = LiveLapEstimates()
     }
 }

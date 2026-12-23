@@ -1,67 +1,6 @@
 import KartingCore
 import SwiftUI
 
-struct DriverDisplayTarget {
-    let raceID: String?
-    let raceName: String
-    let origin: LiveTimingOrigin?
-    let driverID: String
-    let kart: String?
-
-    init(driver: LiveDriver, race: LiveRace, origin: LiveTimingOrigin?) {
-        raceID = race.id
-        raceName = race.name
-        self.origin = origin
-        driverID = driver.id
-        kart = driver.kart
-    }
-
-    func resolve(_ race: LiveRace?, origin: LiveTimingOrigin?) -> LiveDriver? {
-        guard self.origin == origin, let race, race.id == raceID, raceID != nil || race.name == raceName else { return nil }
-        if driverID.hasPrefix("kart:") {
-            guard let kart, !kart.isEmpty else { return nil }
-            let matches = race.drivers.filter { $0.kart == kart }
-            return matches.count == 1 ? matches.first : nil
-        }
-        let matches = race.drivers.filter { $0.id == driverID }
-        return matches.count == 1 ? matches.first : nil
-    }
-}
-
-struct DriverDisplayLaps {
-    private(set) var laps: Int?
-    private(set) var last: Int?
-    private(set) var previous: Int?
-    private(set) var passing: Date?
-    private(set) var record = false
-    private var best: Int?
-
-    var delta: Int? {
-        guard let last, let previous else { return nil }
-        return last - previous
-    }
-
-    mutating func update(_ driver: LiveDriver?, at now: Date) {
-        guard let driver else { self = Self(); return }
-        let time = driver.lastLap.flatMap { $0 > 0 ? $0 : nil }
-        let supplied = driver.previousLap.flatMap { $0 > 0 ? $0 : nil }
-        if let count = driver.laps, let laps, count > laps, count - laps == 1 {
-            previous = supplied ?? last
-            passing = time == nil ? nil : now
-            record = time.map { current in best.map { current < $0 } ?? false } ?? false
-        } else if driver.laps != laps || time != last {
-            previous = supplied
-            passing = nil
-            record = false
-        } else if let supplied {
-            previous = supplied
-        }
-        last = time
-        laps = driver.laps
-        best = driver.bestLap
-    }
-}
-
 struct DriverDisplay: View {
     struct Request: Identifiable {
         let id = UUID()

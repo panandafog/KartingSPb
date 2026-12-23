@@ -76,18 +76,6 @@ enum LiveTimingEvent: Sendable {
     case diagnostic(String)
 }
 
-struct PrimoLiveDriverReference: Hashable, Sendable {
-    let raceID: String
-    let driverID: String
-
-    init?(raceID: String?, driverID: String) {
-        let digits = driverID.hasPrefix("r") ? String(driverID.dropFirst()) : driverID
-        guard let raceID, digits.wholeMatch(of: /[0-9]{1,12}/) != nil else { return nil }
-        self.raceID = raceID
-        self.driverID = digits
-    }
-}
-
 struct PrimoLiveDriverDetails: Sendable {
     struct PitStop: Identifiable, Sendable {
         let id: Int
@@ -103,10 +91,6 @@ struct PrimoLiveDriverDetails: Sendable {
 
 protocol PrimoLiveDetailsSource: Sendable {
     func details(for reference: PrimoLiveDriverReference, lapLimit: Int) async throws -> PrimoLiveDriverDetails
-}
-
-enum LiveTimingOrigin: Sendable {
-    case standard, activityBox
 }
 
 protocol LiveTimingSource: Sendable {
