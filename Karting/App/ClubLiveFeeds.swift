@@ -57,7 +57,7 @@ struct ClubLiveFeeds: View {
                 while !Task.isCancelled {
                     if let details = try? await services.primoLiveDetails.details(for: candidate.reference, lapLimit: 1),
                        !Task.isCancelled, let member = details.memberID {
-                        if member == candidate.member { monitor.primoMatch = (member, candidate.reference) }
+                        if let reference = candidate.verified(by: member) { monitor.primoMatch = (member, reference) }
                         return
                     }
                     do { try await Task.sleep(for: .seconds(45)) } catch { return }
@@ -119,19 +119,9 @@ struct ClubLiveFeeds: View {
         return false
     }
 
-    private struct PrimoCandidate: Equatable {
-        let member: String
-        let reference: PrimoLiveDriverReference
-    }
-
-    private var primoCandidate: PrimoCandidate? {
+    private var primoCandidate: PrimoLiveCandidate? {
         guard !demo.active, phase == .active, case .signedIn(let ranking) = primo.status,
-              let name = ranking.nickname?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty,
               let race = monitor.board(.primo).race else { return nil }
-        // Nickname only narrows the lookup. Require the actual member ID in the live detail response.
-        let rows = race.drivers.filter { $0.name?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == name.lowercased() }
-        guard rows.count == 1, let row = rows.first,
-              let reference = PrimoLiveDriverReference(raceID: race.id, driverID: row.id) else { return nil }
-        return .init(member: ranking.memberID, reference: reference)
+        return PrimoLiveCandidate(race: race, nickname: ranking.nickname, member: ranking.memberID)
     }
 }
