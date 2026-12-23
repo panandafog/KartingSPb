@@ -1,33 +1,7 @@
+import KartingCore
 import Foundation
 
-struct RaceDay: Identifiable, Sendable {
-    let id: String
-    var heats: [HeatSummary] = []
-}
-
-struct HeatSummary: Identifiable, Sendable {
-    let id: Int
-    let name: String
-    let date: String
-    let time: String
-    let driverCount: Int?
-    var configuration: String?
-    var source: DataSource = .publicArchive
-}
-
-struct ArchivePage: Sendable {
-    let days: [RaceDay]
-    var nextCursor: Int?
-}
-
-enum RaceTrack: String, CaseIterable, Codable, Sendable {
-    case drive
-    case narvskaya
-    case premium
-    case pulkovo
-    case revo
-    case primo
-
+extension RaceTrack {
     var name: String {
         switch self {
         case .drive: String(localized: "Драйв")
@@ -47,13 +21,6 @@ enum RaceTrack: String, CaseIterable, Codable, Sendable {
         case .pulkovo: String(localized: "Пит-Стоп Пулково")
         case .revo: String(localized: "Пит-Стоп Рево")
         case .primo: "Primo Karting"
-        }
-    }
-
-    var usesActivityBox: Bool {
-        switch self {
-        case .narvskaya, .premium, .pulkovo, .revo: true
-        case .drive, .primo: false
         }
     }
 }
@@ -111,29 +78,14 @@ extension RaceArchive {
         guard !finishes.isEmpty else { return [:] }
         let heats = try await heats(on: track, near: start)
         guard heats.count <= 4 else { return [:] }
-        var found: [Int: DriverResult] = [:]
-        var ambiguous: Set<Int> = []
+        var rosters: [[DriverResult]] = []
         for heat in heats {
             try Task.checkCancellation()
             let details = try await results(track: track, heat: heat)
             if let publishedStart = details.startedAt, abs(publishedStart.timeIntervalSince(start)) >= 60 { continue }
-            for (id, finish) in finishes where !ambiguous.contains(id) {
-                let matches = details.drivers.filter { finish.matches($0) || finish.matchesLaps($0) }
-                guard !matches.isEmpty else { continue }
-                guard found[id] == nil, matches.count == 1, let result = matches.first, let reference = result.profile,
-                      reference.track == track, reference.kind == .driver else {
-                    found[id] = nil
-                    ambiguous.insert(id)
-                    continue
-                }
-                found[id] = result
-            }
+            rosters.append(details.drivers)
         }
-        let counts = Dictionary(grouping: found.values.compactMap(\.profile), by: { $0 })
-        return found.filter { _, driver in
-            guard let reference = driver.profile else { return false }
-            return counts[reference]?.count == 1
-        }
+        return PilotRaceMatch.resolve(finishes, in: rosters, on: track)
     }
 }
 
@@ -144,18 +96,6 @@ struct ArchiveRacePilotLookup: Hashable, Sendable {
 
     func pilot(in archive: any RaceArchive) async throws -> Pilot? {
         try await archive.pilots(on: track, startedAt: startedAt, matching: [0: finish])[0]
-    }
-}
-
-enum ArchiveError: LocalizedError {
-    case server
-    case format
-
-    var errorDescription: String? {
-        switch self {
-        case .server: String(localized: "Архив заездов временно недоступен.")
-        case .format: String(localized: "Не удалось прочитать данные архива.")
-        }
     }
 }
 

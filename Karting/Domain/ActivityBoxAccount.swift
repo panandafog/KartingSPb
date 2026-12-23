@@ -1,147 +1,5 @@
+import KartingCore
 import Foundation
-
-struct ActivityBoxAccount: Sendable {
-    let profile: ActivityBoxProfile
-    let races: [ActivityBoxRaceSummary]
-    let historyUnavailable: Bool
-    let raceLicenseQR: String?
-    let raceLicenseSignInCode: String?
-}
-
-struct ActivityBoxProfile: Codable, Sendable {
-    let personId: String
-    let allowEdit: Bool?
-    let alias: String?
-    let firstName: String?
-    let name: String?
-    let bestTime: String?
-    let finishedRaces: Int?
-    let firstPlaces: Int?
-    let secondPlaces: Int?
-    let thirdPlaces: Int?
-    let memberSince: String?
-    let latestRace: String?
-    let memberships: [ActivityBoxMembership]?
-
-    var memberSinceDate: Date? { ActivityBoxDate.parse(memberSince) }
-    var latestRaceDate: Date? { ActivityBoxDate.parse(latestRace) }
-
-    var displayName: String {
-        let givenName = firstName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let suppliedName = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if !givenName.isEmpty && (suppliedName == givenName || suppliedName.hasPrefix("\(givenName) ")) { return suppliedName }
-        let fullName = [givenName, suppliedName]
-            .filter { !$0.isEmpty }.joined(separator: " ")
-        if !fullName.isEmpty { return fullName }
-        if let alias, !alias.isEmpty { return alias }
-        return String(localized: "Профиль Activity Box")
-    }
-}
-
-struct ActivityBoxMembership: Codable, Sendable {
-    let name: String?
-    let expires: String?
-
-    var expiration: Date? { ActivityBoxDate.parse(expires) }
-}
-
-struct ActivityBoxRaceSummary: Decodable, Identifiable, Sendable {
-    let id: String
-    let name: String?
-    let date: String?
-    let bestTime: String?
-    let bestTimeMs: String?
-    let finishPosition: Int?
-    let winner: String?
-    let winnerPersonID: ActivityBoxPilotIdentity.PersonID?
-
-    private enum CodingKeys: String, CodingKey {
-        case id, name, date, bestTime, bestTimeMs, finishPosition, winner
-        case winnerPersonID = "winnerPersonId"
-    }
-
-    var displayName: String {
-        guard let name, !name.isEmpty else { return String(localized: "Заезд") }
-        return name
-    }
-
-    var startedAt: Date? { ActivityBoxDate.parse(date) }
-
-    var winnerName: String? {
-        guard let winner = winner?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !winner.isEmpty, winner != "-" else { return nil }
-        return winner
-    }
-
-    var winnerPilotID: String? { winnerPersonID?.value }
-
-    var personalBestTime: String? { personalBestLap.map(ArchiveTime.formatted) }
-
-    var personalBestLap: Int? {
-        if let bestTimeMs, let milliseconds = Int(bestTimeMs), milliseconds > 0 {
-            return milliseconds
-        }
-        return ArchiveTime.milliseconds(bestTime)
-    }
-
-    var personalLapTrendPoint: LapTrendPoint? {
-        guard let date = startedAt, let milliseconds = personalBestLap, milliseconds > 0 else { return nil }
-        return LapTrendPoint(id: id, title: displayName, date: date, milliseconds: milliseconds)
-    }
-
-    func personalDriver(in details: HeatDetails) -> Int? {
-        guard let finishPosition, finishPosition > 0, let personalBestLap else { return nil }
-        let matches = details.drivers.filter {
-            $0.position == String(finishPosition) && ArchiveTime.milliseconds($0.bestLap) == personalBestLap
-        }
-        return matches.count == 1 ? matches.first?.id : nil
-    }
-
-    static func decodeList(_ data: Data) throws -> [Self] {
-        var seen: Set<String> = []
-        return try JSONDecoder().decode([Self].self, from: data)
-            .filter { !$0.id.isEmpty && seen.insert($0.id).inserted }
-            .sorted { ($0.startedAt ?? .distantPast) > ($1.startedAt ?? .distantPast) }
-    }
-}
-
-enum ActivityBoxDate {
-    static func parse(_ date: String?) -> Date? {
-        guard let date, date.count >= 10, !date.hasPrefix("0001-") else { return nil }
-        if date.count == 10 { return ArchiveTime.date(date, format: "yyyy-MM-dd") }
-        guard date.count >= 19 else { return nil }
-        let suffix = date.dropFirst(19)
-        if suffix.contains("+") || suffix.contains("-") || suffix.hasSuffix("Z") {
-            return (try? Date(date, strategy: .iso8601.time(includingFractionalSeconds: true))) ??
-                (try? Date(date, strategy: .iso8601))
-        }
-        return ArchiveTime.date(String(date.prefix(19)), format: "yyyy-MM-dd'T'HH:mm:ss")
-    }
-}
-
-struct ActivityBoxPilotRanking: Decodable, Hashable, Sendable {
-    let position: Int
-    let participant: String?
-    let profileID: ActivityBoxPilotIdentity.PersonID?
-    let kart: String?
-    let date: String?
-    let score: String?
-
-    private enum CodingKeys: String, CodingKey {
-        case position, participant, kart, date, score
-        case profileID = "personId"
-    }
-
-    var displayName: String {
-        guard let participant, !participant.isEmpty else { return String(localized: "Без имени") }
-        return participant
-    }
-
-    var lapTime: Int? { ArchiveTime.milliseconds(score) }
-    var recordedAt: Date? { ActivityBoxDate.parse(date) }
-    var personId: String? { profileID?.value }
-    var pilotID: String? { profileID?.value }
-}
 
 struct ActivityBoxRacePortraits: Sendable {
     private struct LapKey: Hashable {
@@ -318,29 +176,6 @@ struct ActivityBoxPilotSearchRecords: Sendable {
     }
 }
 
-struct ActivityBoxKartRecord: Identifiable, Sendable {
-    let id: String
-    let bestLap: Int
-    let recordCount: Int
-
-    static func group(_ ranking: [ActivityBoxPilotRanking]) -> [Self] {
-        let laps: [(kart: String, time: Int)] = ranking.compactMap { record in
-            guard let kart = kartNumber(record.kart), let time = record.lapTime else { return nil }
-            return (kart, time)
-        }
-        return Dictionary(grouping: laps, by: \.kart).compactMap { kart, entries in
-            guard let best = entries.map(\.time).min() else { return nil }
-            return Self(id: kart, bestLap: best, recordCount: entries.count)
-        }.sorted { ($0.bestLap, $0.id) < ($1.bestLap, $1.id) }
-    }
-
-    static func kartNumber(_ raw: String?) -> String? {
-        guard let number = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !number.isEmpty, number != "-", number != "0" else { return nil }
-        return number
-    }
-}
-
 struct ActivityBoxObservedKart: Identifiable, Sendable {
     let id: String
     let bestLap: Int
@@ -356,12 +191,6 @@ struct ActivityBoxObservedKart: Identifiable, Sendable {
             return Self(id: kart, bestLap: best, averageLap: average.flatMap { Int(exactly: $0.rounded()) }, heatCount: times.count)
         }
     }
-}
-
-struct ActivityBoxProtocolPilot: Hashable, Sendable {
-    let name: String
-    let personID: String?
-    var finish: PilotRaceMatch.Finish?
 }
 
 struct ActivityBoxProtocolEntry: Identifiable, Sendable {
@@ -458,9 +287,4 @@ extension ActivityBoxAccounts {
     func personalProtocols(on track: RaceTrack) async throws -> [ActivityBoxProtocolEntry]? {
         try await personalProtocols(on: track, limit: nil)
     }
-}
-
-enum ActivityBoxDeviceKind: Int, Codable, Sendable {
-    case phone = 1
-    case tablet = 2
 }

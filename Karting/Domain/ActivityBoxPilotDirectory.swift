@@ -1,24 +1,5 @@
+import KartingCore
 import Foundation
-
-enum ActivityBoxPilotIdentity {
-    static func id(_ value: String?) -> String? {
-        guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !value.isEmpty, !value.allSatisfy({ $0 == "0" || $0 == "-" }) else { return nil }
-        return UUID(uuidString: value)?.uuidString.lowercased() ?? value
-    }
-
-    struct PersonID: Decodable, Hashable, Sendable {
-        let value: String?
-
-        init(_ raw: String?) { value = ActivityBoxPilotIdentity.id(raw) }
-
-        init(from decoder: any Decoder) throws {
-            let field = try decoder.singleValueContainer()
-            let raw = (try? field.decode(String.self)) ?? (try? field.decode(UInt64.self)).map(String.init)
-            value = ActivityBoxPilotIdentity.id(raw)
-        }
-    }
-}
 
 struct ActivityBoxFavoritePilot: Equatable, Codable, Identifiable, Sendable {
     let track: RaceTrack

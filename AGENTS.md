@@ -20,6 +20,7 @@ Karting SPb is a SwiftUI app for iOS 17 and later. It brings together live timin
 
 - `Karting/App` contains the app entry point, tab navigation, and dependency configuration in `AppServices`.
 - `Karting/Features` contains screens. Reuse the race, driver, and kart presentation models in `Features/Shared` so they behave consistently across screens.
+- `../KartingCore` is the Swift package shared with Android. Keep common race and profile models, Activity Box authentication and response parsing, protocol parsing, pilot matching, live feed state and lap calculations there. Run `swift test --package-path ../KartingCore` when changing the package.
 - `Karting/Domain` contains data models, source interfaces such as `RaceArchive`, `PilotCatalog`, and `LiveTimingSource`, and logic shared across sources.
 - `Karting/Data` implements those interfaces and handles provider requests, parsing, and local storage. Keep HTTP and WebSocket transport in `Data/Transport`.
 

@@ -1,3 +1,4 @@
+import KartingCore
 import Foundation
 
 protocol HTTPTransport: Sendable {
@@ -117,7 +118,7 @@ actor PublicArchiveTransport: HTTPTransport {
     }
 
     func data(for request: URLRequest, retry: Bool) async throws -> Data {
-        guard let url = request.url, url.host == TimingArchive.baseURL.host, request.httpMethod == "GET" else {
+        guard let url = request.url, url.host == TimingArchiveParser.baseURL.host, request.httpMethod == "GET" else {
             return try await upstream.data(for: request, retry: retry)
         }
         try Task.checkCancellation()

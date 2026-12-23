@@ -1,3 +1,4 @@
+import KartingCore
 import Foundation
 
 enum ArchiveAPI: String, CaseIterable, Identifiable, Sendable {
@@ -18,13 +19,7 @@ enum ArchiveAPI: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-enum DataSource: Hashable, Sendable {
-    case kartChronoArchive, kartChronoLive, publicArchive, publicLive
-    case apexPhoto, apexMemberHistory, apexMemberStandings, apexMemberCard
-    case apexLive, apexRecords, apexBestTimes, apexMemberProfile, primoMobile, kartCenterArchive
-    case activityBoxProfile, activityBoxPhoto, activityBoxHistory, activityBoxProtocol, activityBoxRanking
-    case activityBoxClub, activityBoxLive, activityBoxSaved, activityBoxCatalogue, onDevice
-
+extension DataSource {
     private static let publicSite = URL(string: "https://timing.batyrshin.name")!
     private static let kartChronoSite = URL(string: "https://rodeodrive.kartchrono.com")!
     private static let kartChronoSocket = URL(string: "wss://kartchrono.com:9180")!
@@ -70,18 +65,6 @@ enum DataSource: Hashable, Sendable {
         case .activityBox: .activityBoxLive
         }
     }
-}
-
-extension RaceTrack {
-    var archiveDataSource: DataSource {
-        switch self {
-        case .drive: .kartChronoArchive
-        case .primo: .kartCenterArchive
-        default: .publicArchive
-        }
-    }
-
-    var publicCatalogSource: DataSource { self == .primo ? .kartCenterArchive : .publicArchive }
 }
 
 struct ActivityBoxAccessCheck: Identifiable, Sendable {

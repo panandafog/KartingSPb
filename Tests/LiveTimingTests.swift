@@ -1,3 +1,4 @@
+import KartingCore
 import Foundation
 import Testing
 @testable import Karting

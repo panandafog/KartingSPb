@@ -1,3 +1,4 @@
+import KartingCore
 import AVFoundation
 import SwiftUI
 import VisionKit

@@ -1,3 +1,4 @@
+import KartingCore
 import SwiftUI
 
 #if DEBUG && targetEnvironment(simulator)

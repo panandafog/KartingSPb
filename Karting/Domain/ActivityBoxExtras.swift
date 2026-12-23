@@ -1,3 +1,4 @@
+import KartingCore
 import Foundation
 
 struct RaceCards: Decodable, Sendable {

@@ -1,3 +1,4 @@
+import KartingCore
 import SwiftUI
 
 struct LiveLapScales {

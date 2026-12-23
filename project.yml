@@ -9,18 +9,24 @@ settings:
     MARKETING_VERSION: 0.1.1
     CURRENT_PROJECT_VERSION: 15
     DEVELOPMENT_TEAM: 3HG9ZBM8AV
+packages:
+  KartingCore:
+    path: ../KartingCore
 targets:
   Karting:
     type: application
     platform: iOS
     sources:
       - Karting
+      - path: ../KartingCore/Resources/ActivityBoxVenues.json
+        buildPhase: resources
       - Shared
       - path: AppIcon.icon
         type: file
         buildPhase: resources
     dependencies:
       - target: RaceWidget
+      - package: KartingCore
     settings:
       configs:
         Debug:

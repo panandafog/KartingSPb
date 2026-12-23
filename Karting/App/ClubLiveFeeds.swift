@@ -1,3 +1,4 @@
+import KartingCore
 import SwiftUI
 
 /// Own one live feed per eligible club, shared with the visible timing screen.

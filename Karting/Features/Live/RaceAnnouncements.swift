@@ -1,3 +1,4 @@
+import KartingCore
 import Foundation
 
 struct EngineerSettings: Codable, Equatable {

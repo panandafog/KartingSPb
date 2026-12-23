@@ -16,6 +16,14 @@ Supported tracks include Drive, Narvskaya, Premium, Pulkovo, and Revo. Data cove
 
 Use [GitHub Issues](https://github.com/panandafog/KartingSPb/issues) to report bugs, suggest features, and follow planned work.
 
+Clone [KartingCore](https://github.com/panandafog/KartingCore) next to this checkout before generating or opening the Xcode project. Run the following from the iOS project directory if the package is missing.
+
+```sh
+git clone --branch 0.1.0 --depth 1 https://github.com/panandafog/KartingCore.git ../KartingCore
+```
+
+The Xcode project uses the local package at `../KartingCore`. Run `swift test --package-path ../KartingCore` for its offline tests. CI checks out the corresponding commit in the same location.
+
 The app uses Swift 6, SwiftUI, and Swift Charts and requires iOS 17 or later. Open `Karting.xcodeproj` in Xcode and run the `Karting` scheme on an iOS simulator. Select your own development team in Xcode to build for a physical device.
 
 ```sh
@@ -39,7 +47,8 @@ The Xcode project is checked into Git. After adding, moving, or removing source 
 | --- | --- |
 | `Karting/App` | App entry point, tab navigation, and dependency configuration |
 | `Karting/Features` | Screens and shared presentation components |
-| `Karting/Domain` | Race and driver models and data interfaces |
+| `../KartingCore` | Shared models, Activity Box authorization, protocol and live timing parsers, pilot matching and lap calculations |
+| `Karting/Domain` | iOS data interfaces, domain extensions and source-specific logic |
 | `Karting/Data` | Source adapters, parsers, networking, and local storage |
 | `Tests` | Tests for parsing, race data, and app behavior |
 

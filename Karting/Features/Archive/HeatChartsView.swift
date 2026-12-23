@@ -1,3 +1,4 @@
+import KartingCore
 import Charts
 import SwiftUI
 

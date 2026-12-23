@@ -1,3 +1,4 @@
+import KartingCore
 import Foundation
 
 struct KartRankingHeat: Identifiable, Sendable {

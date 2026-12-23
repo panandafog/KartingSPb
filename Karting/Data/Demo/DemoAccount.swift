@@ -1,3 +1,4 @@
+import KartingCore
 import Foundation
 
 /// A signed-in, short-lived profile. Changes belong only to this instance.

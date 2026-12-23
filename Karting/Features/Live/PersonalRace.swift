@@ -1,3 +1,4 @@
+import KartingCore
 import ActivityKit
 import SwiftUI
 import UIKit
