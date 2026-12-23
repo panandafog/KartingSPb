@@ -434,6 +434,7 @@ protocol ActivityBoxAccounts: Sendable {
     func rememberSignInEmail(_ email: String, on track: RaceTrack) async throws
     func requestCode(email: String, device: ActivityBoxDeviceKind, on track: RaceTrack) async throws
     func confirm(code: String, on track: RaceTrack, remember: Bool) async throws
+    func signIn(scannedQR: String, device: ActivityBoxDeviceKind, on track: RaceTrack, remember: Bool) async throws
     func signIn(withSavedCode code: String, email: String, device: ActivityBoxDeviceKind, on track: RaceTrack, remember: Bool) async throws
     func cachedAccount(on track: RaceTrack) async throws -> ActivityBoxAccount?
     func account(on track: RaceTrack) async throws -> ActivityBoxAccount?

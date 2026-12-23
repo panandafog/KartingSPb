@@ -28,6 +28,7 @@ struct ActivityBoxBootstrap: Sendable {
         updated.deviceToken = session.deviceToken
         updated.authorizationID = session.authorizationID
         updated.signInAddress = session.signInAddress
+        updated.scannedCode = session.scannedCode
         updated.raceLicenseTag = session.raceLicenseTag
         updated.deviceKind = session.deviceKind
         updated.tokenGeneration = session.tokenGeneration
@@ -83,6 +84,10 @@ struct ActivityBoxBootstrap: Sendable {
         routes.formUnion(ActivityBoxProfileProbe.experimentalRoutes)
         return routes
     }()
+
+    static func venueID(for track: RaceTrack) throws -> String {
+        try venue(for: track).venue
+    }
 
     private static func venue(for track: RaceTrack) throws -> Venue {
         guard let resource = Bundle.main.url(forResource: "ActivityBoxVenues", withExtension: "json"),

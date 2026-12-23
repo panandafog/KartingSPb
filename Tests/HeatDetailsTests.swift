@@ -927,6 +927,36 @@ struct ActivityBoxCachedAccountTests {
     }
 
     @Test
+    func licenseSignInIsScopedAndVerified() async throws {
+        let sessions = MemoryTrackStorage()
+        let transport = SignInTransport()
+        let client = ActivityBoxAccountClient(http: transport, keychain: sessions, profileCache: MemoryTrackStorage(),
+                                              signInCodeStore: MemoryTrackStorage())
+        let qr = #"https://smstim.in?["pitstoppremium","code1234"]"#
+        #expect(LicenseScan("https://example.com?code1234") == nil)
+        #expect(LicenseScan("https://smstim.in?%5B%22pitstoppremium%22,%22code1234%22%5D")?.code == "code1234")
+        #expect(LicenseScan.transferPayload(license: qr, code: "code1234") == nil)
+        #expect(LicenseScan.transferPayload(license: qr, code: "other123") == "KartingSPb:login:1:pitstoppremium:other123")
+        await #expect(throws: LicenseScan.Failure.club) {
+            try await client.signIn(scannedQR: qr, device: .phone, on: .revo, remember: true)
+        }
+        #expect(await transport.loginInputs.isEmpty)
+        await #expect(throws: LicenseScan.Failure.rejected) {
+            try await client.signIn(scannedQR: "KartingSPb:login:1:pitstoppremium:other123", device: .phone, on: .premium, remember: true)
+        }
+        #expect(sessions.load(for: .premium) == nil)
+        try await client.signIn(scannedQR: qr, device: .phone, on: .premium, remember: false)
+        #expect(sessions.load(for: .premium) == nil)
+        #expect(try await client.account(on: .premium)?.raceLicenseSignInCode == "code1234")
+        try await client.signOut(on: .premium)
+        try await client.signIn(scannedQR: qr, device: .phone, on: .premium, remember: true)
+        await transport.expireDevice()
+        #expect(try await client.account(on: .premium)?.raceLicenseSignInCode == "code1234")
+        try await client.signOut(on: .premium)
+        #expect(sessions.load(for: .premium) == nil)
+    }
+
+    @Test
     func signInEmailIsAvailableOnAnotherTrackOnlyAfterConfirmation() async throws {
         let sessions = MemoryTrackStorage()
         let cache = MemoryTrackStorage()

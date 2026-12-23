@@ -10,6 +10,8 @@ struct ActivityBoxProfileView: View {
     @State private var personalPilot: PersonalPilotPresentation?
     @State private var raceLicenseQR: String?
     @State private var raceLicenseSignInCode: String?
+    @State private var scanning = false
+    @State private var scan: String?
     @State private var showingRaceLicense = false
     @State private var showingSavedProfile = false
     @State private var ready = false
@@ -51,6 +53,12 @@ struct ActivityBoxProfileView: View {
         }
         .sheet(item: $linking) { pilot in
             PilotLinkSheet(pilot: pilot, initialSearch: library.legacyProfile(on: track)?.name ?? pilot.name)
+        }
+        .sheet(isPresented: $scanning) {
+            LicenseScanner(club: track.name) { value in
+                scan = value
+                action = .scan
+            }
         }
         .sheet(isPresented: $showingRaceLicense) {
             if let raceLicenseQR, let personalPilot {
@@ -110,6 +118,11 @@ struct ActivityBoxProfileView: View {
                 }
             }
             if !DemoLogin.isReserved(email) {
+                Section {
+                    Button { focus = nil; scanning = true } label: {
+                        Label("Вход по QR-коду", systemImage: "qrcode.viewfinder")
+                    }.disabled(loading)
+                }
                 codeActions
                 SignInPrivacySection(isPrimo: false, remember: remember)
             }
@@ -299,8 +312,12 @@ extension ActivityBoxProfileView {
                 savedCodeRejected = false
                 code = ""
                 focus = .code
-            case .confirm:
-                if usesSavedCode {
+            case .confirm, .scan:
+                if action == .scan {
+                    guard let payload = scan else { return }
+                    scan = nil
+                    try await accounts.signIn(scannedQR: payload, device: device, on: track, remember: remember)
+                } else if usesSavedCode {
                     try await accounts.signIn(withSavedCode: trimmedCode, email: email, device: device, on: track, remember: remember)
                 } else {
                     try await accounts.confirm(code: trimmedCode, on: track, remember: remember)
@@ -380,109 +397,5 @@ extension ActivityBoxProfileView {
     }
 
     private enum Field { case email, code }
-    private enum Action: Equatable { case requestCode, confirm, forgetCode, signOut, reload }
-}
-
-private struct ActivityBoxRaceLicenseView: View {
-    let name: String
-    let nickname: String?
-    let portrait: ActivityBoxFavoritePilot?
-    let payload: String
-    let signInCode: String?
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.scenePhase) private var scenePhase
-    @State private var showsCode = false
-    @Environment(\.demo) private var demo
-    private let portraitSize: CGFloat = 72
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                if demo.active {
-                    Text("Демо · Лицензия недействительна").font(.headline).foregroundStyle(.secondary)
-                }
-                if let image = qrImage {
-                    licenseCard(image)
-                        .padding(.top, portraitSize / 2)
-                } else {
-                    Text("QR-код лицензии недоступен.").foregroundStyle(.secondary)
-                }
-            }
-            .safeAreaPadding(16)
-            .background(Color(uiColor: .systemGroupedBackground))
-            .onChange(of: scenePhase) { _, phase in
-                if phase != .active { showsCode = false }
-            }
-            .task(id: showsCode) {
-                guard showsCode else { return }
-                do { try await Task.sleep(for: .seconds(15)) } catch { return }
-                showsCode = false
-            }
-            .navigationTitle("Гоночная лицензия")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Готово") { dismiss() }
-                }
-            }
-        }
-    }
-
-    private func licenseCard(_ image: CGImage) -> some View {
-        VStack(spacing: 24) {
-            VStack(spacing: 4) {
-                Text(name)
-                    .font(.title3.weight(.semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.65)
-                if let nickname {
-                    Text(verbatim: "\"\(nickname)\"")
-                        .font(.subheadline)
-                        .multilineTextAlignment(.center)
-                }
-            }
-            .foregroundStyle(.black)
-
-            VStack(spacing: 16) {
-                Image(image, scale: 1, label: Text("QR-код лицензии"))
-                    .interpolation(.none)
-                    .resizable()
-                    .scaledToFit()
-                if let signInCode {
-                    if showsCode && scenePhase == .active {
-                        Text(verbatim: signInCode)
-                            .font(.title3.monospaced())
-                            .foregroundStyle(.black)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.65)
-                    }
-                    Button {
-                        showsCode.toggle()
-                    } label: {
-                        if showsCode {
-                            Label("Скрыть код входа", systemImage: "eye.slash")
-                        } else {
-                            Label("Показать код входа", systemImage: "eye")
-                        }
-                    }
-                    .font(.subheadline)
-                    .foregroundStyle(.black)
-                }
-            }
-        }
-        .padding(.top, portraitSize / 2 + 16)
-        .padding([.horizontal, .bottom], 24)
-        .frame(maxWidth: 340)
-        .background(.white, in: RoundedRectangle(cornerRadius: 22))
-        .overlay(alignment: .top) {
-            ActivityBoxPortrait(pilot: portrait, size: portraitSize)
-                .background(Color(uiColor: .systemGray5), in: Circle())
-                .overlay { Circle().strokeBorder(.white, lineWidth: 2) }
-                .offset(y: -portraitSize / 2)
-        }
-        .privacySensitive()
-        .frame(maxWidth: .infinity)
-    }
-
-    private var qrImage: CGImage? { KartingQRCode.image(for: payload) }
+    private enum Action: Equatable { case requestCode, confirm, scan, forgetCode, signOut, reload }
 }

@@ -1,6 +1,116 @@
 {
   "sourceLanguage" : "ru",
   "strings" : {
+    "Вход по QR-коду" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in with QR code"
+          }
+        }
+      }
+    },
+    "QR-код входа" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign-in QR code"
+          }
+        }
+      }
+    },
+    "Вернуться к лицензии" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back to license"
+          }
+        }
+      }
+    },
+    "Сканировать ещё раз" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan again"
+          }
+        }
+      }
+    },
+    "Войти в Activity Box · %@?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in to Activity Box · %@?"
+          }
+        }
+      }
+    },
+    "Нужен QR-код входа или лицензии Activity Box." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan an Activity Box license or sign-in QR code."
+          }
+        }
+      }
+    },
+    "QR-код другого клуба. Выберите его в приложении." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This QR code belongs to a different club. Select that club in the app."
+          }
+        }
+      }
+    },
+    "Клуб отклонил код. Попробуйте QR-код входа или войдите по почте." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The club rejected this code. Try the sign-in QR code or sign in by email."
+          }
+        }
+      }
+    },
+    "Покажите QR-код своей лицензии с другого телефона." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan your own race license QR code from another phone."
+          }
+        }
+      }
+    },
+    "Камера недоступна. Проверьте разрешение в настройках или войдите по почте." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Camera unavailable. Check camera access in Settings or sign in by email."
+          }
+        }
+      }
+    },
     "Показать тестовый баннер" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -822,28 +932,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Demo Mode"
-          }
-        }
-      }
-    },
-    "Показать код входа" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show Sign-In Code"
-          }
-        }
-      }
-    },
-    "Скрыть код входа" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hide Sign-In Code"
           }
         }
       }

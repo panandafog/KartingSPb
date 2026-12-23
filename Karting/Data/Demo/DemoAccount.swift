@@ -121,6 +121,9 @@ actor DemoAccount: ActivityBoxAccounts {
     func rememberSignInEmail(_ email: String, on track: RaceTrack) {}
     func requestCode(email: String, device: ActivityBoxDeviceKind, on track: RaceTrack) throws { throw ArchiveError.format }
     func confirm(code: String, on track: RaceTrack, remember: Bool) throws { throw ArchiveError.format }
+    func signIn(scannedQR: String, device: ActivityBoxDeviceKind, on track: RaceTrack, remember: Bool) throws {
+        throw ArchiveError.format
+    }
     func signIn(withSavedCode code: String, email: String, device: ActivityBoxDeviceKind, on track: RaceTrack, remember: Bool) throws {
         throw ArchiveError.format
     }

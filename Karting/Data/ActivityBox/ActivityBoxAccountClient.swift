@@ -276,7 +276,7 @@ extension ActivityBoxAccountClient {
     }
     private struct PendingLogin {
         let session: ActivityBoxSession
-        let email: String
+        let email: String?
     }
 
     private struct SavedSignInCode: Codable {
@@ -312,7 +312,9 @@ extension ActivityBoxAccountClient {
     }
 
     private func raceLicenseSignInCode(for session: ActivityBoxSession, on track: RaceTrack) -> String? {
-        guard session.raceLicenseQR != nil, let address = session.signInAddress, address.verifiedAt != nil else { return nil }
+        guard session.raceLicenseQR != nil else { return nil }
+        if let scanned = session.scannedCode { return scanned }
+        guard let address = session.signInAddress, address.verifiedAt != nil else { return nil }
         return temporary[track]?.code ?? savedSignInCode(for: address.email, on: track)
     }
 
@@ -386,6 +388,19 @@ extension ActivityBoxAccountClient {
         try await finishSignIn(code: input, login: PendingLogin(session: session, email: address), on: track, remember: remember)
     }
 
+    func signIn(scannedQR: String, device: ActivityBoxDeviceKind, on track: RaceTrack, remember: Bool) async throws {
+        guard track.usesActivityBox, let qr = LicenseScan(scannedQR) else { throw LicenseScan.Failure.invalid }
+        guard qr.venue == (try ActivityBoxBootstrap.venueID(for: track)) else { throw LicenseScan.Failure.club }
+        guard renewals[track] == nil, signingIn.insert(track).inserted else { throw ActivityBoxAccountError.busy }
+        defer { signingIn.remove(track) }
+        let session = try await ActivityBoxBootstrap(http: http).start(on: track, device: device)
+        do {
+            try await finishSignIn(code: qr.code, login: PendingLogin(session: session, email: nil), on: track, remember: remember)
+        } catch ActivityBoxAccountError.invalidCode {
+            throw LicenseScan.Failure.rejected
+        }
+    }
+
     private struct Renewal {
         let id: UUID
         let task: Task<ActivityBoxSession, Error>
@@ -400,7 +415,9 @@ extension ActivityBoxAccountClient {
         // Only interactive reads should start a shared login outside the refresh budget.
         guard HTTPRequestBudget.current == nil else { throw ActivityBoxAccountError.signInRequired }
         guard !signingIn.contains(track) else { throw ActivityBoxAccountError.busy }
-        guard let email = current.signInAddress?.email, let code = try temporary[track]?.code ?? savedSignInCodes(on: track)[email]?.code else {
+        let email = current.scannedCode == nil ? current.signInAddress?.email : nil
+        let available = current.scannedCode ?? temporary[track]?.code
+        guard let code = try available ?? email.flatMap({ try savedSignInCodes(on: track)[$0]?.code }) else {
             try clearAuthorization(on: track)
             throw ActivityBoxAccountError.signInRequired
         }
@@ -415,7 +432,7 @@ extension ActivityBoxAccountClient {
                 return try await finishSignIn(code: code, login: login, on: track, remember: temporary[track] == nil, renewing: current)
             } catch ActivityBoxAccountError.invalidCode {
                 try Task.checkCancellation()
-                if temporary[track] == nil {
+                if let email, temporary[track] == nil {
                     var codes = try savedSignInCodes(on: track)
                     codes[email] = SavedSignInCode(code: nil, confirmedAt: .now)
                     try signInCodeStore.save(JSONEncoder().encode(codes), for: track)
@@ -443,17 +460,18 @@ extension ActivityBoxAccountClient {
             try Task.checkCancellation()
             session.authorizationID = renewing?.authorizationID ?? UUID()
             session.tokenGeneration = UUID()
-            session.signInAddress = .init(email: login.email, verifiedAt: .now)
+            session.signInAddress = login.email.map { .init(email: $0, verifiedAt: .now) } ?? renewing?.signInAddress
+            session.scannedCode = login.email == nil ? code : nil
             if let tag = confirmation.tag, ActivityBoxSession.validRaceLicenseTag(tag) { session.raceLicenseTag = tag }
             if remember {
                 try keychain.save(JSONEncoder().encode(session), for: track)
                 temporary[track] = nil
-                try? saveSignInCode(code, for: login.email, on: track)
+                if let email = login.email { try? saveSignInCode(code, for: email, on: track) }
             } else {
                 if renewing == nil {
                     try profileCache.remove(for: track)
                     try keychain.remove(for: track)
-                    try removeCode(for: login.email, on: track)
+                    if let email = login.email { try removeCode(for: email, on: track) }
                 }
                 temporary[track] = TemporaryLogin(session: session, code: code)
             }

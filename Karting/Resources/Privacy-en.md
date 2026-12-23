@@ -12,6 +12,8 @@ The app processes names, nicknames, photos, identifiers, results, lap times and 
 
 When you request a code and sign in to Activity Box, the app sends your email, device details and the confirmation code to the selected club’s service. For Primo, the app sends your login and password to Apex Timing and Primo Karting to access your account and statistics. Saved credentials are used to sign you back in.
 
+For QR sign-in, the app reads the code on your device and sends it to the selected club for authentication after your confirmation. Camera images are never saved or uploaded. Signing out of that club removes the code saved with the QR session. Previously saved email codes are managed separately.
+
 After sign-in the app may retrieve your profile, photo, membership card or license, race history, memberships, messages and order details. Saving profile changes sends your edits and any selected photo to Activity Box. Keep your sign-in code and QR code private.
 
 ## Retention and deletion

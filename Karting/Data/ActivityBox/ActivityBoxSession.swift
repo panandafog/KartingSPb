@@ -60,6 +60,8 @@ struct ActivityBoxSession: Codable, Equatable, Sendable {
     var authorizationID: UUID?
     var signInAddress: SignInAddress?
     var raceLicenseTag: String?
+    // QR logins have no verified email. Keep their code scoped to this session only.
+    var scannedCode: String?
     var deviceKind: ActivityBoxDeviceKind?
     var tokenGeneration: UUID?
 
