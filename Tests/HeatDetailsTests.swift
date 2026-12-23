@@ -42,9 +42,9 @@ struct PresentationTests {
         #expect(!filter.includes(monday, in: filter.interval(in: weeks)))
         #expect(filter.includes(sunday, in: filter.interval(in: weeks)))
         #expect(ProgressFilter().includes(nil, in: nil))
-        #expect(PrimoBestTimesClient.progressDate("05/01/2026") == monday)
-        #expect(PrimoBestTimesClient.progressDate("2026-01-05 00:00:00") == monday)
-        #expect(PrimoBestTimesClient.progressDate("2026-01-04T21:00:00Z") == monday)
+        #expect(PrimoCabinet.progressDate("05/01/2026") == monday)
+        #expect(PrimoCabinet.progressDate("2026-01-05 00:00:00") == monday)
+        #expect(PrimoCabinet.progressDate("2026-01-04T21:00:00Z") == monday)
     }
 
     @Test
@@ -291,7 +291,7 @@ struct HeatDetailsTests {
         <div class="row" data-member="0" data-result="202"><div class="rank">2</div><div class="name">А &amp; Б</div></div>
         <div class="row" data-member="103" data-result="0"><div class="rank">3</div><div class="name">В</div></div>
         """
-        let roster = PrimoBestTimesClient.parsePersonalLapDrivers(html)
+        let roster = PrimoCabinet.parsePersonalLapDrivers(html)
         #expect(roster.map(\.name) == ["А & Б", "А & Б", "В"])
         #expect(roster.map(\.resultID) == ["201", "202", nil])
         #expect(roster.map(\.memberID) == ["101", nil, "103"])
@@ -301,7 +301,7 @@ struct HeatDetailsTests {
 
     @Test
     func primoMobileHistoryPreservesMissingLapsAndUpToFiveSectors() throws {
-        let laps = try PrimoBestTimesClient.parsePersonalLaps("""
+        let laps = try PrimoCabinet.parsePersonalLaps("""
         [
             {"lap":4,"time_millisecond":29150,"sector_1_millisecond":0,"sector_4_millisecond":8000,"sector_5_millisecond":7000},
             {"lap":2,"time_millisecond":28066,"sector_1_millisecond":14000,"sector_2_millisecond":14066},
@@ -313,7 +313,7 @@ struct HeatDetailsTests {
         #expect(laps.first?.time == 28_066)
         #expect(laps.first?.sectors == [14_000, 14_066, nil, nil, nil])
         #expect(laps.last?.sectors == [nil, nil, nil, 8_000, 7_000])
-        #expect(try PrimoBestTimesClient.parsePersonalLaps("[]").isEmpty)
+        #expect(try PrimoCabinet.parsePersonalLaps("[]").isEmpty)
     }
 
     @Test

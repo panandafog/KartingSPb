@@ -169,10 +169,6 @@ struct PrimoBestTimesClient {
         }
     }
 
-    static func attribute(_ name: String, in tag: String) -> String? {
-        PrimoCabinet.attribute(name, in: tag)
-    }
-
     static func isMobileURL(_ url: URL) -> Bool {
         url.scheme == "https" && url.host == "app.primokarting.ru" && (url.port == nil || url.port == 443)
             && url.user == nil && url.password == nil && url.path.hasPrefix("/gokarts/")
