@@ -5,13 +5,16 @@ import SwiftUI
 final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
     var settings = EngineerSettings.load() {
         didSet {
+            playbackError = nil
             if let data = try? JSONEncoder().encode(settings) {
                 UserDefaults.standard.set(data, forKey: EngineerSettings.key)
             }
-            if !settings.enabled || settings.headphonesOnly != oldValue.headphonesOnly { stop() }
+            if !settings.enabled || settings.headphonesOnly != oldValue.headphonesOnly ||
+                settings.trustedBluetoothID != oldValue.trustedBluetoothID { stop() }
         }
     }
 
+    private(set) var playbackError: String?
     @ObservationIgnored private var announcements = RaceAnnouncements()
     @ObservationIgnored private var synthesizer: AVSpeechSynthesizer?
     @ObservationIgnored private var current: ObjectIdentifier?
@@ -22,25 +25,27 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
     private var allowedRoute: Bool {
         guard settings.headphonesOnly else { return true }
         let outputs = audio.currentRoute.outputs
-        return !outputs.isEmpty && outputs.allSatisfy {
-            [AVAudioSession.Port.headphones, .bluetoothA2DP, .bluetoothHFP, .bluetoothLE].contains($0.portType)
-        }
+        return !outputs.isEmpty && outputs.allSatisfy { settings.permits($0.portType, uid: $0.uid) }
     }
 
     func observe(_ race: PersonalRace?) {
         guard let message = announcements.next(race, settings: settings) else { return }
-        _ = speak(message)
+        playbackError = allowedRoute ? speak(message) : nil
     }
 
     func preview() -> String? {
         let phrases = EngineerPhrases(settings: settings)
         let example = DisplayReadings.sample
-        let text = phrases.lap(example.driver, previous: example.previous, record: false, remaining: nil)
+        let text = phrases.lap(example.driver, previous: example.previous, record: false, remaining: nil,
+                               oldPosition: (example.driver.position ?? 1) + 1, ahead: 740, behind: 1230)
             ?? phrases.finish(example.driver)
-        return speak(text)
+        let error = speak(text)
+        playbackError = allowedRoute ? error : nil
+        return error
     }
 
     func stop() {
+        playbackError = nil
         announcements = RaceAnnouncements()
         stopSpeech()
     }
@@ -60,7 +65,7 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
     }
 
     private func speak(_ text: String) -> String? {
-        guard allowedRoute else { return String(localized: "Подключите наушники для голосовых объявлений.") }
+        guard allowedRoute else { return String(localized: "Подключите наушники или подтвердите устройство Bluetooth.") }
         let locale = settings.language == "ru" ? "ru-RU" : "en-US"
         guard let voice = AVSpeechSynthesisVoice(identifier: settings.voiceID) ?? AVSpeechSynthesisVoice(language: locale) else {
             return String(localized: "Выбранный голос недоступен.")
@@ -81,7 +86,7 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
         }
         guard allowedRoute else {
             stopSpeech()
-            return String(localized: "Подключите наушники для голосовых объявлений.")
+            return String(localized: "Подключите наушники или подтвердите устройство Bluetooth.")
         }
         if routeObserver == nil {
             routeObserver = Task { [weak self] in
@@ -113,6 +118,43 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
             guard let self, self.current == id else { return }
             self.current = nil
             self.releaseAudio()
+        }
+    }
+}
+
+extension EngineerSettings {
+    static func usesBluetooth(_ port: AVAudioSession.Port) -> Bool {
+        [.bluetoothA2DP, .bluetoothHFP, .bluetoothLE].contains(port)
+    }
+
+    func permits(_ port: AVAudioSession.Port, uid: String) -> Bool {
+        !headphonesOnly || port == .headphones || (Self.usesBluetooth(port) && !uid.isEmpty && uid == trustedBluetoothID)
+    }
+}
+
+struct EngineerAudioRoute: View {
+    @Environment(RaceEngineer.self) private var engineer
+    @State private var outputs = AVAudioSession.sharedInstance().currentRoute.outputs
+    var onlyWarnings = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if outputs.count == 1, let port = outputs.first, EngineerSettings.usesBluetooth(port.portType), !port.uid.isEmpty {
+                let trusted = engineer.settings.trustedBluetoothID == port.uid
+                if !trusted || !onlyWarnings {
+                    Text(verbatim: port.portName).font(.subheadline)
+                    Toggle("Это мои наушники", isOn: Binding(get: { trusted }, set: { enabled in
+                        engineer.settings.trustedBluetoothID = enabled ? port.uid : nil
+                    }))
+                    if !trusted { Text("До подтверждения голосовые объявления приостановлены.").font(.footnote) }
+                }
+            } else if outputs.isEmpty || !outputs.allSatisfy({ engineer.settings.permits($0.portType, uid: $0.uid) }) {
+                Text("Подключите наушники для голосовых объявлений.").foregroundStyle(.secondary)
+            }
+        }
+        .onAppear { outputs = AVAudioSession.sharedInstance().currentRoute.outputs }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification).receive(on: RunLoop.main)) { _ in
+            outputs = AVAudioSession.sharedInstance().currentRoute.outputs
         }
     }
 }

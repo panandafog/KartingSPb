@@ -18,6 +18,7 @@ struct RaceWidget: Widget {
                 }
             }
             .padding()
+            .widgetURL(context.attributes.liveURL)
             .activityBackgroundTint(.black)
             .foregroundStyle(.white)
             .activitySystemActionForegroundColor(.orange)
@@ -49,18 +50,23 @@ struct RaceWidget: Widget {
             } minimal: {
                 badge(context)
             }
+            .widgetURL(context.attributes.liveURL)
             .keylineTint(.orange)
         }
     }
 
     private func badge(_ context: Context) -> some View {
         Group {
-            if context.isStale {
-                Image(systemName: "clock")
-            } else if let kart = context.state.kart {
-                Text("#" + kart).bold().minimumScaleFactor(0.55)
-            } else {
-                Image(systemName: "flag.checkered")
+            switch context.state.status(stale: context.isStale) {
+            case .disconnected: Image(systemName: "wifi.slash")
+            case .stale: Image(systemName: "clock")
+            case .finished: Image(systemName: "flag.checkered")
+            case .live:
+                if let kart = context.state.kart {
+                    Text("#" + kart).bold().minimumScaleFactor(0.55)
+                } else {
+                    Image(systemName: "flag")
+                }
             }
         }
         .lineLimit(1)
@@ -69,12 +75,15 @@ struct RaceWidget: Widget {
 
     private func heading(_ context: Context) -> some View {
         HStack(spacing: 6) {
-            Image(systemName: context.isStale ? "clock" : "flag.checkered").foregroundStyle(.orange)
             Text(context.attributes.club).lineLimit(1)
             Spacer(minLength: 0)
-            if context.state.finished { Text("Finish") }
-            if context.isStale {
-                Text("Last update")
+            switch context.state.status(stale: context.isStale) {
+            case .live: Image(systemName: "dot.radiowaves.left.and.right").foregroundStyle(.orange)
+            case .finished: Label("Finish", systemImage: "flag.checkered")
+            case .disconnected: Label("Disconnected", systemImage: "wifi.slash").foregroundStyle(.red)
+            case .stale: Label("Outdated", systemImage: "clock").foregroundStyle(.orange)
+            }
+            if !context.state.finished && (context.isStale || context.state.disconnected == true) {
                 Text(context.state.updatedAt, style: .time)
             }
         }

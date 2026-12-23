@@ -1,22 +1,20 @@
 import SwiftUI
 
 struct DriverDisplayTarget {
-    let raceID: String?
-    let raceName: String
+    let sessionKey: String
     let origin: LiveTimingOrigin?
     let driverID: String
     let kart: String?
 
     init(driver: LiveDriver, race: LiveRace, origin: LiveTimingOrigin?) {
-        raceID = race.id
-        raceName = race.name
+        sessionKey = race.sessionKey
         self.origin = origin
         driverID = driver.id
         kart = driver.kart
     }
 
     func resolve(_ race: LiveRace?, origin: LiveTimingOrigin?) -> LiveDriver? {
-        guard self.origin == origin, let race, race.id == raceID, raceID != nil || race.name == raceName else { return nil }
+        guard self.origin == origin, let race, race.sessionKey == sessionKey else { return nil }
         if driverID.hasPrefix("kart:") {
             guard let kart, !kart.isEmpty else { return nil }
             let matches = race.drivers.filter { $0.kart == kart }
@@ -238,7 +236,7 @@ struct DriverDisplay: View {
         case .stopped: return String(localized: "Заезд остановлен")
         case .waiting: return String(localized: "Ожидаем заезд")
         default:
-            if let packet = model.lastPacketAt, date.timeIntervalSince(packet) > 60 {
+            if let packet = model.lastSnapshotAt, date.timeIntervalSince(packet) > 60 {
                 return String(localized: "Нет свежих данных")
             }
             return nil

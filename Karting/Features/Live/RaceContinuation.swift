@@ -1,8 +1,7 @@
-#if DEBUG
 import BackgroundTasks
 import UIKit
 
-/// For the on-device experiment only. Use progress reported by the board, never simulated laps.
+/// Use the remaining distance or time reported by the board.
 struct RaceWorkProgress {
     enum Unit { case laps, seconds, observation }
     let unit: Unit
@@ -42,11 +41,12 @@ final class RaceContinuation {
     static let shared = RaceContinuation()
     private let identifier = "com.panandafog.karting.personalRace"
     private var registered = false
-    private var attempted = Set<String>()
+    private var lastAttempt: String?
     private var entry: PersonalRace?
     private var task: BGContinuedProcessingTask?
     private var work: RaceWorkProgress?
     private weak var board: LiveTimingModel?
+    private var interruptedAt: Date?
     private var lastLog = Date.distantPast
     private var timeout: Task<Void, Never>?
     private var onEnd: (() -> Void)?
@@ -74,7 +74,9 @@ final class RaceContinuation {
         guard phase == .running || phase == .warmup || phase == .snapshot,
               UIApplication.shared.applicationState == .active else { return }
         let key = race.id.rawValue + ":" + race.attributes.race
-        guard attempted.insert(key).inserted else { return }
+        guard lastAttempt != key else { return }
+        let progress = RaceWorkProgress(race)
+        guard progress.unit != .observation else { return }
         guard registered else {
             board.recordDiagnostic("Continued: registration rejected")
             return
@@ -82,12 +84,13 @@ final class RaceContinuation {
         self.board = board
         self.entry = race
         self.onEnd = onEnd
-        work = RaceWorkProgress(race)
+        work = progress
         let request = BGContinuedProcessingTaskRequest(identifier: identifier, title: race.scope.track.clubName,
                                                        subtitle: String(localized: "Хронометраж заезда"))
         request.strategy = .fail
         do {
             try BGTaskScheduler.shared.submit(request)
+            lastAttempt = key
             board.recordDiagnostic("Continued: submitted, awaiting launch")
             timeout = Task { [weak self] in
                 do { try await Task.sleep(for: .seconds(RaceWorkProgress.maximumDuration)) } catch { return }
@@ -114,7 +117,25 @@ final class RaceContinuation {
         report(entry)
     }
 
-    func report(_ sample: PersonalRace) {
+    func update(_ sample: PersonalRace?) {
+        guard let entry else { return }
+        guard let sample else {
+            if let interruptedAt {
+                if Date.now.timeIntervalSince(interruptedAt) >= 20 { finish("lost race or participant") }
+            } else {
+                interruptedAt = .now
+            }
+            return
+        }
+        interruptedAt = nil
+        guard sample.sameEntry(as: entry) else {
+            finish("entry changed")
+            return
+        }
+        report(sample)
+    }
+
+    private func report(_ sample: PersonalRace) {
         guard let task, let work, running(for: sample) else { return }
         if let count = work.completed(sample) {
             task.progress.completedUnitCount = max(task.progress.completedUnitCount, Int64(count))
@@ -142,6 +163,7 @@ final class RaceContinuation {
         } else {
             BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: identifier)
         }
+        interruptedAt = nil
         task = nil
         entry = nil
         work = nil
@@ -152,4 +174,3 @@ final class RaceContinuation {
         callback?()
     }
 }
-#endif

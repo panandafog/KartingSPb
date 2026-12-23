@@ -18,6 +18,7 @@ final class LiveTimingModel {
     private(set) var origin: LiveTimingOrigin?
     private(set) var race: LiveRace?
     private(set) var lastPacketAt: Date?
+    private(set) var lastSnapshotAt: Date?
     private(set) var scope: Scope?
     private(set) var initialLapStarts: [String: Date] = [:]
     private(set) var typicalLapDuration: TimeInterval?
@@ -157,7 +158,9 @@ final class LiveTimingModel {
             connection = .connected
         case .update(let receivedAt, let snapshot):
             lastPacketAt = receivedAt
-            if let snapshot {
+            if var snapshot {
+                snapshot.identifySession(after: race, at: receivedAt)
+                lastSnapshotAt = receivedAt
                 if origin == .activityBox || scope.track == .drive { reconcile(snapshot, track: scope.track) }
                 seedLapStarts(for: snapshot, at: receivedAt)
                 #if DEBUG
@@ -224,6 +227,7 @@ final class LiveTimingModel {
         #endif
         race = nil
         lastPacketAt = nil
+        lastSnapshotAt = nil
         archiveStart = nil
         portraits = nil
         publicBoard = nil
@@ -238,7 +242,7 @@ final class LiveTimingModel {
             typicalLapDuration = nil
             return
         }
-        if race?.id != snapshot.id { initialLapStarts = [:] }
+        if race?.sessionKey != snapshot.sessionKey { initialLapStarts = [:] }
         let durations = snapshot.drivers.compactMap(\.estimatedLapDuration).sorted()
         typicalLapDuration = durations.isEmpty ? nil : durations[durations.count / 2]
         let driversNeedingEstimates = snapshot.drivers.filter { $0.lapStartedAt == nil }

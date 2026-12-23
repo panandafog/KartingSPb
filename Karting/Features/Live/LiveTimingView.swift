@@ -32,6 +32,7 @@ struct LiveTimingView: View {
             if let personal = monitor.current {
                 Section {
                     Button {
+                        monitor.startContinuation(for: personal)
                         personalDisplay = personal
                     } label: {
                         HStack(spacing: 12) {
@@ -46,11 +47,20 @@ struct LiveTimingView: View {
                         }
                     }
                     voiceControls
+                    EngineerStatus()
+                    if monitor.engineer.settings.enabled && monitor.engineer.settings.headphonesOnly {
+                        EngineerAudioRoute(onlyWarnings: true)
+                    }
                     #if DEBUG
                     if monitor.testPilot != nil {
                         Button("Остановить проверку", systemImage: "stop.circle") { monitor.stopPilotTest() }
                     }
                     #endif
+                }
+            } else if monitor.engineer.settings.enabled {
+                Section("Гоночный инженер") {
+                    EngineerStatus()
+                    voiceControls
                 }
             }
             Section {
@@ -189,7 +199,10 @@ struct LiveTimingView: View {
     private var voiceControls: some View {
         @Bindable var engineer = monitor.engineer
         return HStack(spacing: 12) {
-            Toggle(isOn: $engineer.settings.enabled) {
+            Toggle(isOn: Binding(get: { engineer.settings.enabled }, set: { enabled in
+                engineer.settings.enabled = enabled
+                if enabled, let race = monitor.current { monitor.startContinuation(for: race) }
+            })) {
                 Label {
                     Text("Голосовые объявления")
                 } icon: {

@@ -140,8 +140,39 @@ struct LiveRace: Equatable, Sendable {
     var progressObservedAt: Date?
     var startedAt: Date?
     var startReceivedAt: Date?
+    private(set) var localStart: Date?
+
+    // Some feeds send only a title, or a zero timestamp followed by the title.
+    private var stableID: String? {
+        guard let id, !id.isEmpty, id != "0", id != "0:" + name else { return nil }
+        return id
+    }
+
+    var sessionKey: String {
+        if let stableID { return stableID }
+        let start = localStart ?? startedAt ?? startReceivedAt
+        return "local:" + name + ":" + (start.map { String($0.timeIntervalSince1970) } ?? "unknown")
+    }
+
+    mutating func identifySession(after previous: LiveRace?, at received: Date) {
+        guard stableID == nil else { return }
+        localStart = startedAt ?? startReceivedAt ?? received
+        guard let previous, previous.stableID == nil, previous.name == name else { return }
+        if let start = startedAt, let old = previous.startedAt, start != old { return }
+        let restarted = (previous.flag == .finished || previous.flag == .waiting)
+            && flag != .finished && flag != .waiting
+        let reset = (previous.drivers.compactMap(\.laps).max() ?? 0) >= 2
+            && (drivers.compactMap(\.laps).max() ?? Int.max) <= 1
+        if restarted || reset {
+            localStart = received
+        } else {
+            localStart = previous.localStart ?? localStart
+        }
+    }
+
     var rankingSlot: Date?
     var lastPassingAt: Date?
+    var yellowLapAt: Date?
     var lastSessionAt: Date?
     var ranking: Ranking?
     var configuration: String?

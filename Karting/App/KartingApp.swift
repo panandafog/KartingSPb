@@ -64,7 +64,7 @@ struct KartingApp: App {
             try primoSession.signOut()
             try await services.clearLocalData()
             try pilots.clearLocalData()
-            for key in [EngineerSettings.key, PersonalRace.bannerSetting, LoadingStyle.key, "raceTrack", "archiveAPI",
+            for key in [EngineerSettings.key, PersonalRace.bannerSetting, PersonalRace.activitySetting, LoadingStyle.key, "raceTrack", "archiveAPI",
                         "showsDataSources", PilotIndexSchedule.setting,
                         "showsDebugOptions", "kartRankingSort", "rankingCategory", "kartRankingPeriod", "pilotRankingPeriod"]
                 + DriverPreferences.keys {
@@ -154,10 +154,15 @@ private struct MainTabs: View {
                 }
             }
             .animation(.easeOut(duration: 0.22), value: bannerRace?.bannerID)
+            .onOpenURL { url in
+                guard !demo.active, let club = RaceTrack.liveDestination(url) else { return }
+                primoSignInDraft = nil
+                openLive(club)
+            }
             .environment(monitor.engineer)
+            .environment(monitor)
             #if DEBUG
             .animation(.easeOut(duration: 0.22), value: monitor.bannerPreviewTrack)
-            .environment(monitor)
             #endif
             .environment(portraits)
             .environment(snapshots)

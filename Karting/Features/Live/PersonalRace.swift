@@ -3,6 +3,7 @@ import SwiftUI
 import UIKit
 
 struct PersonalRace: Identifiable {
+    static let activitySetting = "automaticRaceActivity"
     static let bannerSetting = "showsPersonalRaceBanner"
 
     var id: RaceTrack { scope.track }
@@ -15,11 +16,10 @@ struct PersonalRace: Identifiable {
     struct BannerID: Equatable {
         let track: RaceTrack
         let race: String
-        let start: Date?
     }
 
     var bannerID: BannerID {
-        BannerID(track: id, race: race.id ?? race.name, start: race.id == nil ? race.startedAt : nil)
+        BannerID(track: id, race: race.sessionKey)
     }
 
     func shouldShowBanner(visibleTrack: RaceTrack?, dismissed: BannerID?) -> Bool {
@@ -29,7 +29,7 @@ struct PersonalRace: Identifiable {
     var target: DriverDisplayTarget { DriverDisplayTarget(driver: driver, race: race, origin: origin) }
 
     var attributes: RaceActivityAttributes {
-        .init(club: scope.track.clubName, track: scope.track.rawValue, race: race.id ?? race.name)
+        .init(club: scope.track.clubName, track: scope.track.rawValue, race: race.sessionKey)
     }
 
     var state: RaceActivityAttributes.ContentState {
@@ -111,6 +111,25 @@ final class PersonalRaceMonitor {
     private(set) var current: PersonalRace?
     let engineer = RaceEngineer()
     private let publisher = RaceActivityPublisher()
+    private var lastEntry: PersonalRace?
+
+    enum Signal { case waiting, ready, disconnected, stale, finished }
+
+    var signal: Signal {
+        if let current {
+            switch current.race.phase(at: current.received) {
+            case .finished: return .finished
+            case .waiting, .stopped, .paused: return .waiting
+            default: return .ready
+            }
+        }
+        guard let lastEntry, lastEntry.race.flag != .finished else { return .waiting }
+        let model = board(lastEntry.id)
+        if model.connection != .connected { return .disconnected }
+        if model.race?.sessionKey == lastEntry.race.sessionKey,
+           model.lastSnapshotAt.map({ Date.now.timeIntervalSince($0) >= 90 }) == true { return .stale }
+        return .waiting
+    }
     var primoMatch: (member: String, reference: PrimoLiveDriverReference)?
 
     func board(_ track: RaceTrack) -> LiveTimingModel {
@@ -126,7 +145,7 @@ final class PersonalRaceMonitor {
     func testEntries(on track: RaceTrack) -> [PersonalRace] {
         let model = board(track)
         guard model.connection == .connected, let scope = model.scope, let origin = model.origin,
-              let race = model.race, let received = model.lastPacketAt,
+              let race = model.race, let received = model.lastSnapshotAt,
               Date.now.timeIntervalSince(received) < 90 else { return [] }
         switch race.phase(at: .now) {
         case .running, .warmup, .snapshot: break
@@ -158,7 +177,7 @@ final class PersonalRaceMonitor {
     private func candidate(_ track: RaceTrack, library: PilotLibrary, primo: PrimoSession) -> PersonalRace? {
         let model = board(track)
         guard let scope = model.scope, let origin = model.origin, let race = model.race,
-              model.connection == .connected, let received = model.lastPacketAt,
+              model.connection == .connected, let received = model.lastSnapshotAt,
               Date.now.timeIntervalSince(received) < 90 else { return nil }
         #if DEBUG
         if let testPilot {
@@ -181,42 +200,45 @@ final class PersonalRaceMonitor {
     @ObservationIgnored private var assertion: UIBackgroundTaskIdentifier = .invalid
     @ObservationIgnored private var completion: Task<Void, Never>?
 
-    #if DEBUG
     @available(iOS 26.0, *)
     private func continueTiming(_ entry: PersonalRace, library: PilotLibrary, primo: PrimoSession) {
         board(entry.id).recordDiagnostic("Continued: entering background")
         completion = Task { [weak self] in
             while !Task.isCancelled, RaceContinuation.shared.running(for: entry) {
-                guard let self, let sample = self.candidate(entry.id, library: library, primo: primo),
-                      sample.sameEntry(as: entry) else {
-                    RaceContinuation.shared.finish("lost race or participant")
+                guard let self else { return }
+                guard let sample = self.candidate(entry.id, library: library, primo: primo) else {
+                    self.engineer.observe(nil)
+                    await self.publisher.noteInterruption(disconnected: self.board(entry.id).connection != .connected)
+                    RaceContinuation.shared.update(nil)
+                    do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                    continue
+                }
+                guard sample.sameEntry(as: entry) else {
+                    RaceContinuation.shared.finish("entry changed")
                     return
                 }
                 self.engineer.observe(sample)
                 let updated = await self.publisher.updateInBackground(sample)
                 guard !Task.isCancelled else { return }
-                guard updated else {
+                guard updated || self.engineer.settings.enabled else {
                     RaceContinuation.shared.finish("activity unavailable")
                     return
                 }
-                RaceContinuation.shared.report(sample)
+                RaceContinuation.shared.update(sample)
                 do { try await Task.sleep(for: .seconds(3)) } catch { return }
             }
         }
     }
 
-    private func observeContinuation() {
-        guard #available(iOS 26.0, *) else { return }
-        guard let current, publisher.isActive(current) else {
-            RaceContinuation.shared.finish("no matching activity")
-            return
-        }
+    // Called synchronously by the personal display button or the live voice toggle.
+    func startContinuation(for race: PersonalRace) {
+        guard #available(iOS 26.0, *), let current, current.sameEntry(as: race),
+              publisher.isActive(current) || engineer.settings.enabled else { return }
         RaceContinuation.shared.observe(current, on: board(current.id)) { [weak self] in
             guard let self, self.completion != nil, self.assertion == .invalid else { return }
             self.endBackgroundWork()
         }
     }
-    #endif
 
     func disconnect() {
         #if DEBUG
@@ -224,15 +246,12 @@ final class PersonalRaceMonitor {
         #endif
         engineer.stop()
         endBackgroundWork(resuming: true)
-        #if DEBUG
         if #available(iOS 26.0, *) { RaceContinuation.shared.finish("monitor disconnected") }
-        #endif
     }
 
     // Without a running continued task, finish only the lap already being timed.
     func enterBackground(library: PilotLibrary, primo: PrimoSession) {
         guard assertion == .invalid, completion == nil, !backgroundFinished else { return }
-        #if DEBUG
         if #available(iOS 26.0, *) {
             if let current, RaceContinuation.shared.running(for: current) {
                 continueTiming(current, library: library, primo: primo)
@@ -240,7 +259,6 @@ final class PersonalRaceMonitor {
             }
             RaceContinuation.shared.finish("not launched before background")
         }
-        #endif
         guard let entry = current, entry.canFinishLap, publisher.isActive(entry) || engineer.settings.enabled else {
             backgroundFinished = true
             return
@@ -257,8 +275,12 @@ final class PersonalRaceMonitor {
         completion = Task { [weak self] in
             let deadline = ContinuousClock.now.advanced(by: .seconds(25))
             while !Task.isCancelled, ContinuousClock.now < deadline {
-                guard let self, let sample = self.candidate(entry.id, library: library, primo: primo),
-                      sample.sameEntry(as: entry) else { break }
+                guard let self else { break }
+                guard let sample = self.candidate(entry.id, library: library, primo: primo) else {
+                    await self.publisher.noteInterruption(disconnected: self.board(entry.id).connection != .connected)
+                    break
+                }
+                guard sample.sameEntry(as: entry) else { break }
                 self.engineer.observe(sample)
                 let updated = await self.publisher.updateInBackground(sample)
                 guard !Task.isCancelled, updated || self.engineer.settings.enabled else { break }
@@ -298,17 +320,23 @@ final class PersonalRaceMonitor {
                 guard !Task.isCancelled else { return }
             }
             #endif
+            if let current {
+                lastEntry = current
+            } else if let lastEntry, Date.now.timeIntervalSince(lastEntry.received) > 210 {
+                self.lastEntry = nil
+            }
             engineer.observe(current)
-            await publisher.refresh(current)
-            #if DEBUG
-            if !Task.isCancelled { observeContinuation() }
-            #endif
+            await publisher.refresh(current, signal: signal)
+            if #available(iOS 26.0, *), !Task.isCancelled {
+                RaceContinuation.shared.update(current)
+            }
             do { try await Task.sleep(for: .seconds(3)) } catch { return }
         }
     }
 
     func stop() async {
         disconnect()
+        lastEntry = nil
         current = nil
         await publisher.refresh(nil, immediately: true)
     }
@@ -320,23 +348,46 @@ private final class RaceActivityPublisher {
     private var lastMatch: Date? = .now
     private var requested: RaceActivityAttributes?
     private var dismissed: RaceActivityAttributes?
+    private var finished: RaceActivityAttributes?
+    private var enabled: Bool { UserDefaults.standard.object(forKey: PersonalRace.activitySetting) as? Bool ?? true }
 
     func isActive(_ race: PersonalRace) -> Bool {
         Live.activities.contains { $0.attributes.matches(race.attributes) && $0.activityState == .active }
     }
 
     func updateInBackground(_ race: PersonalRace) async -> Bool {
-        await Self.updateExisting(race.attributes, state: race.state)
+        guard enabled else { return false }
+        if race.state.finished { finished = race.attributes }
+        return await Self.updateExisting(race.attributes, state: race.state)
     }
 
-    func refresh(_ race: PersonalRace?, immediately: Bool = false) async {
-        // Allow a short reconnect or a partial roster without recreating the island.
+    func noteInterruption(disconnected: Bool) async {
+        for item in Live.activities {
+            var state = item.content.state
+            guard !state.finished, (state.disconnected == true) != disconnected else { continue }
+            state.disconnected = disconnected ? true : nil
+            await item.update(ActivityContent(state: state, staleDate: state.staleDate))
+        }
+    }
+
+    func refresh(_ race: PersonalRace?, signal: PersonalRaceMonitor.Signal = .waiting, immediately: Bool = false) async {
+        if !enabled || immediately {
+            for item in Live.activities { await item.end(nil, dismissalPolicy: .immediate) }
+            requested = nil
+            lastMatch = nil
+            if immediately { dismissed = nil }
+            return
+        }
+        // Keep the last reading through short outages, without advancing its timestamp.
         guard let race else {
-            guard immediately || lastMatch.map({ Date.now.timeIntervalSince($0) > 20 }) == true else { return }
+            if signal == .disconnected || signal == .stale {
+                await noteInterruption(disconnected: signal == .disconnected)
+                if let lastMatch, Date.now.timeIntervalSince(lastMatch) < 120 { return }
+            }
+            guard lastMatch.map({ Date.now.timeIntervalSince($0) > 20 }) == true else { return }
             lastMatch = nil
             for item in Live.activities { await item.end(nil, dismissalPolicy: .immediate) }
             requested = nil
-            if immediately { dismissed = nil }
             return
         }
         lastMatch = .now
@@ -346,8 +397,9 @@ private final class RaceActivityPublisher {
         }
         guard !Task.isCancelled, ActivityAuthorizationInfo().areActivitiesEnabled,
               dismissed?.matches(attributes) != true else { return }
+        guard finished?.matches(attributes) != true else { return }
         let state = race.state
-        let content = ActivityContent(state: state, staleDate: race.received.addingTimeInterval(90))
+        let content = ActivityContent(state: state, staleDate: state.staleDate)
         if await Self.updateExisting(attributes, state: state) {
             requested = attributes
         } else {
@@ -358,24 +410,31 @@ private final class RaceActivityPublisher {
                 return
             }
             do {
-                _ = try Live.request(attributes: attributes, content: content, pushType: nil)
+                let item = try Live.request(attributes: attributes, content: content, pushType: nil)
+                if state.finished { await item.end(content, dismissalPolicy: .after(state.dismissalDate)) }
                 requested = attributes
             } catch {
                 // ActivityKit may deny a request. The in-app shortcut remains available.
                 dismissed = attributes
             }
         }
+        if state.finished { finished = attributes }
     }
 
     // Keep ActivityKit handles on the executor that performs the asynchronous update.
     nonisolated private static func updateExisting(_ attributes: RaceActivityAttributes,
                                                    state: RaceActivityAttributes.ContentState) async -> Bool {
         guard let item = Live.activities.first(where: { $0.attributes.matches(attributes) }) else { return false }
+        let content = ActivityContent(state: state, staleDate: state.staleDate)
+        if state.finished {
+            await item.end(content, dismissalPolicy: .after(state.dismissalDate))
+            return true
+        }
         var previous = item.content.state
         let age = state.updatedAt.timeIntervalSince(previous.updatedAt)
         previous.updatedAt = state.updatedAt
         if previous != state || age >= 30 {
-            await item.update(ActivityContent(state: state, staleDate: state.updatedAt.addingTimeInterval(90)))
+            await item.update(content)
         }
         return true
     }
@@ -383,4 +442,12 @@ private final class RaceActivityPublisher {
 
 private extension RaceActivityAttributes {
     func matches(_ other: Self) -> Bool { track == other.track && race == other.race }
+}
+
+extension RaceTrack {
+    static func liveDestination(_ url: URL) -> RaceTrack? {
+        guard url.scheme == "kartingspb", url.host == "live", url.pathComponents.count == 2,
+              url.user == nil, url.port == nil, url.query == nil, url.fragment == nil else { return nil }
+        return RaceTrack(rawValue: url.lastPathComponent)
+    }
 }

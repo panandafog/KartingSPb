@@ -18,6 +18,7 @@ struct APISettingsView: View {
     let track: RaceTrack
     @AppStorage(PilotIndexSchedule.setting) private var refreshPilotIndex = false
     @AppStorage(PersonalRace.bannerSetting) private var showsRaceBanner = true
+    @AppStorage(PersonalRace.activitySetting) private var autoActivity = true
     #if DEBUG
     @AppStorage("showsDataSources") private var showsDataSources = false
     @AppStorage("showsDebugOptions") private var showsDebugOptions = false
@@ -52,6 +53,7 @@ struct APISettingsView: View {
 
             Section {
                 Toggle("Баннер моего заезда", isOn: $showsRaceBanner)
+                Toggle("Автозапуск Live Activity", isOn: $autoActivity)
                 NavigationLink("Экран пилота") { DriverDisplaySettings() }
                 NavigationLink("Гоночный инженер") { RaceEngineerSettings() }
             }

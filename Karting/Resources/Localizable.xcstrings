@@ -1,6 +1,226 @@
 {
   "sourceLanguage" : "ru",
   "strings" : {
+    "Автозапуск Live Activity" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start Live Activities automatically"
+          }
+        }
+      }
+    },
+    "На круге был жёлтый флаг." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yellow flag on a completed lap."
+          }
+        }
+      }
+    },
+    "Плюс" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plus"
+          }
+        }
+      }
+    },
+    "Минус" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Minus"
+          }
+        }
+      }
+    },
+    "От лучшего" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off your best by"
+          }
+        }
+      }
+    },
+    "До пилота впереди" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gap ahead"
+          }
+        }
+      }
+    },
+    "Отрыв от следующего" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gap behind"
+          }
+        }
+      }
+    },
+    "К лучшему кругу заезда" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delta to personal best this race"
+          }
+        }
+      }
+    },
+    "Изменение позиции" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Position change"
+          }
+        }
+      }
+    },
+    "Отставание от пилота впереди" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gap to the driver ahead"
+          }
+        }
+      }
+    },
+    "Отрыв от следующего пилота" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gap to the driver behind"
+          }
+        }
+      }
+    },
+    "Жёлтый флаг на пройденном круге" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yellow flag on a completed lap"
+          }
+        }
+      }
+    },
+    "Объявления выключены" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Announcements off"
+          }
+        }
+      }
+    },
+    "Нет связи с табло" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disconnected from live timing"
+          }
+        }
+      }
+    },
+    "Проверьте наушники" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check your headphones"
+          }
+        }
+      }
+    },
+    "Готов к работе" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ready"
+          }
+        }
+      }
+    },
+    "Ожидание начала заезда" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for the race to start"
+          }
+        }
+      }
+    },
+    "Это мои наушники" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "These are my headphones"
+          }
+        }
+      }
+    },
+    "До подтверждения голосовые объявления приостановлены." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voice announcements are paused until you confirm this device."
+          }
+        }
+      }
+    },
+    "Подключите наушники или подтвердите устройство Bluetooth." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect headphones or confirm your Bluetooth device."
+          }
+        }
+      }
+    },
     "Показать тестовый баннер" : {
       "extractionState" : "manual",
       "localizations" : {

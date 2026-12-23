@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import Testing
 @testable import Karting
@@ -1119,3 +1120,191 @@ struct RaceWorkProgressTests {
     }
 }
 #endif
+
+extension PersonalRaceTests {
+    private struct HeartbeatSource: LiveTimingSource {
+        let start: Date
+
+        func listen(to track: RaceTrack, onEvent: @escaping @Sendable (LiveTimingEvent) async throws -> Void) async throws {
+            try await onEvent(.connected(.standard))
+            try await onEvent(.update(receivedAt: start, race: LiveRace(name: "Heat", drivers: [])))
+            try await onEvent(.update(receivedAt: start.addingTimeInterval(95), race: nil))
+            withUnsafeCurrentTask { $0?.cancel() }
+        }
+    }
+
+    @MainActor @Test func heartbeatDoesNotRefreshStandings() async {
+        let model = LiveTimingModel()
+        let start = Date.now
+        let feed = Task {
+            await model.watch(scope: .init(track: .drive, api: .standard, signedIntoActivityBox: false),
+                              source: HeartbeatSource(start: start))
+        }
+        await feed.value
+        #expect(model.lastPacketAt == start.addingTimeInterval(95))
+        #expect(model.lastSnapshotAt == start)
+    }
+
+    @Test func sameTitleAfterFinishIsANewSessionWithoutServerID() {
+        let now = Date.now
+        var first = LiveRace(name: "Heat", drivers: [driver], flag: .running)
+        first.identifySession(after: nil, at: now)
+        let target = DriverDisplayTarget(driver: driver, race: first, origin: .standard)
+        var finish = LiveRace(name: "Heat", drivers: [driver], flag: .finished)
+        finish.identifySession(after: first, at: now.addingTimeInterval(10))
+        #expect(target.resolve(finish, origin: .standard) != nil)
+        var second = LiveRace(name: "Heat", drivers: [driver], flag: .running)
+        second.identifySession(after: finish, at: now.addingTimeInterval(30))
+        #expect(target.resolve(second, origin: .standard) == nil)
+        #expect(second.sessionKey != first.sessionKey)
+    }
+
+    @Test func announcementSurvivesBriefDisconnectButNotAnotherHeat() {
+        var settings = EngineerSettings()
+        settings.enabled = true
+        var events = RaceAnnouncements()
+        var row = driver
+        #expect(events.next(sample(row), settings: settings) == nil)
+        #expect(events.next(nil, settings: settings) == nil)
+        row.laps = 7
+        row.lastLap = 32_000
+        #expect(events.next(sample(row), settings: settings) != nil)
+        #expect(events.next(sample(row), settings: settings) == nil)
+        #expect(events.next(nil, settings: settings) == nil)
+        row.laps = 8
+        #expect(events.next(sample(row, heat: "next"), settings: settings) == nil)
+    }
+
+    @Test func wirelessOutputRequiresExplicitTrust() throws {
+        var settings = try JSONDecoder().decode(EngineerSettings.self, from: JSONEncoder().encode(EngineerSettings()))
+        #expect(settings.permits(.headphones, uid: "wired"))
+        #expect(!settings.permits(.bluetoothA2DP, uid: "headset"))
+        settings.trustedBluetoothID = "headset"
+        #expect(settings.permits(.bluetoothA2DP, uid: "headset"))
+        #expect(!settings.permits(.bluetoothA2DP, uid: "speaker"))
+        #expect(!settings.permits(.builtInSpeaker, uid: "headset"))
+    }
+}
+
+extension PersonalRaceTests {
+    @Test func longInterruptionDoesNotReplayOldLaps() {
+        let start = Date.now
+        var settings = EngineerSettings()
+        settings.enabled = true
+        var events = RaceAnnouncements()
+        var row = driver
+        #expect(events.next(sample(row), settings: settings, now: start) == nil)
+        #expect(events.next(nil, settings: settings, now: start) == nil)
+        #expect(events.next(nil, settings: settings, now: start.addingTimeInterval(18)) == nil)
+        row.laps = 7
+        row.lastLap = 32_000
+        #expect(events.next(sample(row), settings: settings, now: start.addingTimeInterval(21)) == nil)
+        row.laps = 8
+        #expect(events.next(sample(row), settings: settings, now: start.addingTimeInterval(53)) != nil)
+    }
+
+    @Test func lapResetSeparatesHeatsWithZeroTimestamp() {
+        let now = Date.now
+        var first = LiveRace(id: "0:Heat", name: "Heat", drivers: [driver], flag: .running)
+        first.identifySession(after: nil, at: now)
+        var row = driver
+        row.laps = 1
+        var next = LiveRace(id: "0:Heat", name: "Heat", drivers: [row], flag: .running)
+        next.identifySession(after: first, at: now.addingTimeInterval(40))
+        #expect(first.sessionKey != next.sessionKey)
+        var later = next
+        later.identifySession(after: next, at: now.addingTimeInterval(50))
+        #expect(later.sessionKey == next.sessionKey)
+    }
+}
+
+extension PersonalRaceTests {
+    @Test func activityLinksOpenOnlyKnownClubs() throws {
+        for club in RaceTrack.allCases {
+            let attributes = RaceActivityAttributes(club: club.clubName, track: club.rawValue, race: "12")
+            let url = try #require(attributes.liveURL)
+            #expect(RaceTrack.liveDestination(url) == club)
+        }
+        for path in ["kartingspb://live/missing", "kartingspb://live/drive/extra", "https://live/drive", "kartingspb://login/drive"] {
+            let url = try #require(URL(string: path))
+            #expect(RaceTrack.liveDestination(url) == nil)
+        }
+    }
+
+    @Test func finishOutranksNetworkStateAndHasFixedRetention() {
+        var state = sample(driver).state
+        #expect(state.status(stale: false) == .live)
+        #expect(state.status(stale: true) == .stale)
+        state.disconnected = true
+        #expect(state.status(stale: true) == .disconnected)
+        let finish = sample(driver, flag: .finished).state
+        #expect(finish.status(stale: true) == .finished)
+        #expect(finish.staleDate == nil)
+        #expect(finish.dismissalDate.timeIntervalSince(finish.updatedAt) == 300)
+    }
+
+    @Test func gapsAreRelativeToAdjacentPositionsAndExcludeQualifying() {
+        let front = LiveDriver(id: "a", position: 1, laps: 6)
+        var me = driver
+        me.leaderGap = .milliseconds(700)
+        var back = LiveDriver(id: "c", position: 3, laps: 6, leaderGap: .milliseconds(2_100))
+        let race = LiveRace(name: "Heat", drivers: [back, front, me], ranking: .position)
+        #expect(race.intervals(for: me).ahead == 700)
+        #expect(race.intervals(for: me).behind == 1400)
+        var qualifying = race
+        qualifying.ranking = .bestLap
+        #expect(qualifying.intervals(for: me).ahead == nil)
+        back.interval = .laps(1)
+        let lapped = LiveRace(name: "Heat", drivers: [me, front, back])
+        #expect(lapped.intervals(for: me).behind == nil)
+        let tied = LiveRace(name: "Heat", drivers: [me, front, back, front])
+        #expect(tied.intervals(for: me).ahead == nil)
+    }
+
+    @Test func optionalSpeechUsesCorrectDirectionAndBestLap() throws {
+        var settings = EngineerSettings()
+        settings.language = "en"
+        settings.calls = [.ahead, .behind, .positionChange, .bestDelta]
+        var row = driver
+        row.lastLap = 32_205
+        let phrase = try #require(EngineerPhrases(settings: settings).lap(row, previous: nil, record: false,
+            remaining: nil, oldPosition: 4, ahead: 700, behind: 1400))
+        #expect(phrase.contains("Plus 2"))
+        #expect(phrase.contains("Gap ahead 0 point 7 0"))
+        #expect(phrase.contains("Gap behind 1 point 4 0"))
+        #expect(phrase.contains("Off your best by 0 point 2 0"))
+        let restored = try JSONDecoder().decode(EngineerSettings.self, from: JSONEncoder().encode(settings))
+        #expect(restored.calls == settings.calls)
+    }
+
+    @Test func yellowLapIsAnnouncedOnceAndNeverReplayedFromHistory() throws {
+        var settings = EngineerSettings()
+        settings.enabled = true
+        settings.language = "ru"
+        var feed = KartChronoLiveState()
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        let firstFrame = feed.apply(#"{"111":"heat"}"#, now: start)
+        let first = try #require(firstFrame)
+        let stamp = Int64(start.timeIntervalSince1970 * 1000)
+        var packet = Data("BINLAPS:".utf8)
+        let record: [Int32] = [-1, 7, 4, 4, 1, 0, 0, 0, 28000, Int32(truncatingIfNeeded: stamp), Int32(stamp >> 32), 4, 0]
+        for word in record {
+            var value = word.littleEndian
+            withUnsafeBytes(of: &value) { packet.append(contentsOf: $0) }
+        }
+        let updatedFrame = feed.applyLaps(packet)
+        let updated = try #require(updatedFrame)
+        #expect(updated.yellowLapAt == start)
+        func entry(_ race: LiveRace) -> PersonalRace {
+            PersonalRace(scope: .init(track: .drive, api: .standard, signedIntoActivityBox: false),
+                         driver: driver, race: race, origin: .standard, received: start)
+        }
+        var events = RaceAnnouncements()
+        #expect(events.next(entry(first), settings: settings, now: start) == nil)
+        #expect(events.next(entry(updated), settings: settings, now: start) == "На круге был жёлтый флаг.")
+        #expect(events.next(entry(updated), settings: settings, now: start) == nil)
+        events = RaceAnnouncements()
+        #expect(events.next(entry(first), settings: settings, now: start) == nil)
+        #expect(events.next(entry(updated), settings: settings, now: start.addingTimeInterval(30)) == nil)
+    }
+}
