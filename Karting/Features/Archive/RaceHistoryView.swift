@@ -267,46 +267,6 @@ private extension RaceTrack {
     var directionsURL: URL {
         URL(string: "https://maps.apple.com/")!.appending(queryItems: [URLQueryItem(name: "daddr", value: clubAddress)])
     }
-
-    var googleDirections: URL {
-        URL(string: "https://www.google.com/maps/dir/")!.appending(queryItems: [
-            URLQueryItem(name: "api", value: "1"),
-            URLQueryItem(name: "destination", value: clubAddress)
-        ])
-    }
-
-    var yandexDirections: URL {
-        URL(string: "https://yandex.ru/maps/")!.appending(queryItems: [
-            URLQueryItem(name: "rtext", value: "~" + clubAddress)
-        ])
-    }
-
-    var twoGISDirections: URL {
-        // 2GIS expects longitude first. Pins from kartingpitstop.ru/about/contacts/ and kartings.ru/piter/.
-        let point: String
-        switch self {
-        case .drive: point = "30.367657,60.033712"
-        case .narvskaya: point = "30.268187,59.900399"
-        case .premium: point = "30.4330871,59.9300690"
-        case .pulkovo: point = "30.3202700,59.8059720"
-        case .revo: point = "30.239793,59.991593"
-        case .primo: point = "30.431146,59.937422"
-        }
-        return URL(string: "https://2gis.ru/routeSearch/to/\(point)")!
-    }
-
-    var clubWebsite: URL {
-        let slug: String
-        switch self {
-        case .drive: slug = "drayv"
-        case .narvskaya: slug = "narvskaya"
-        case .premium: slug = "pitstop-premium"
-        case .pulkovo: slug = "pitstop-pulkovo"
-        case .revo: slug = "pitstoprevo"
-        case .primo: return URL(string: "https://primokarting.ru/")!
-        }
-        return URL(string: "https://kartingpitstop.ru/trassy/\(slug)/")!
-    }
 }
 
 struct ActivityBoxProtocolSearchLink: View {

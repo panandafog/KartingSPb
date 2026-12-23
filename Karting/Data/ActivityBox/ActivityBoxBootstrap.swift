@@ -40,7 +40,7 @@ struct ActivityBoxBootstrap: Sendable {
     private static let additionalRoutes: Set<String> = ActivityBoxProfileProbe.experimentalRoutes.union([
         "person.hasPerson",
         "orders.listV2", "orders.downloadReceipt",
-        "activity-history.activity-results", "dashboard.dataV7"
+        "activity-history.activity-results"
     ])
 
     static func venueID(for track: RaceTrack) throws -> String {

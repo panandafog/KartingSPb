@@ -6,28 +6,6 @@ struct RaceCards: Decodable, Sendable {
     let images: [Data]?
 }
 
-struct ClubDashboardItem: Decodable, Sendable {
-    struct Schedule: Decodable, Sendable {
-        struct Day: Decodable, Sendable {
-            let day: String
-            let value: String?
-            let isCurrent: Bool?
-        }
-        let closed: String?
-        let days: [Day]
-    }
-
-    let schedule: Schedule?
-
-    private enum CodingKeys: CodingKey { case kind, data }
-
-    init(from decoder: Decoder) throws {
-        let values = try decoder.container(keyedBy: CodingKeys.self)
-        let kind = try values.decodeIfPresent(Int.self, forKey: .kind)
-        schedule = kind == 3 ? try values.decodeIfPresent(Schedule.self, forKey: .data) : nil
-    }
-}
-
 struct ClubOrder: Decodable, Sendable {
     struct Bill: Decodable, Sendable, Identifiable {
         let id: String
