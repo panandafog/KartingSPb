@@ -153,11 +153,7 @@ struct LiveTimingEndpoint {
             let page = URL(string: "https://rodeodrive.kartchrono.com/online/")!
             return try kartChrono(page: await http.html(at: page))
         }
-        if plan.primary == .apex {
-            var request = URLRequest(url: URL(string: "wss://live-data.apex-timing.com:8303/")!, timeoutInterval: 15)
-            request.setValue("https://www.apex-timing.com", forHTTPHeaderField: "Origin")
-            return LiveTimingEndpoint(request: request, subscription: nil)
-        }
+        if plan.primary == .apex { return .apex }
         return archive(track)
     }
 

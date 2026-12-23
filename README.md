@@ -16,18 +16,18 @@ The iOS app supports Drive, Narvskaya, Premium, Pulkovo, Revo, and Primo Karting
 
 | Repository | Responsibility |
 | --- | --- |
-| **KartingSPb** (this repository) | SwiftUI screens, iOS services, Live Activities, and the Primo Karting integration |
+| **KartingSPb** (this repository) | SwiftUI screens, iOS services, Live Activities, and the Primo Karting member area |
 | [KartingSPb-Android](https://github.com/panandafog/KartingSPb-Android) | Kotlin and Compose screens, Android services, and the JNI bridge |
-| [KartingCore](https://github.com/panandafog/KartingCore) | Shared race and profile models, timing parsers, pilot matching, and lap calculations |
+| [KartingCore](https://github.com/panandafog/KartingCore) | Shared race and profile models, timing parsers including public Primo data, pilot matching, and lap calculations |
 
 Use [GitHub Issues](https://github.com/panandafog/KartingSPb/issues) to report bugs, suggest features, and follow planned work.
 
 ## Build on macOS
 
-You need the iOS checkout and [KartingCore 0.6.0](https://github.com/panandafog/KartingCore/tree/0.6.0). Run this command from the iOS repository root if you don't already have a sibling `KartingCore` checkout.
+You need the iOS checkout and [KartingCore 0.7.0](https://github.com/panandafog/KartingCore/tree/0.7.0). Run this command from the iOS repository root if you don't already have a sibling `KartingCore` checkout.
 
 ```sh
-git clone --branch 0.6.0 --depth 1 https://github.com/panandafog/KartingCore.git ../KartingCore
+git clone --branch 0.7.0 --depth 1 https://github.com/panandafog/KartingCore.git ../KartingCore
 ```
 
 Xcode loads the package from `../KartingCore` and bundles its `Resources/ActivityBoxVenues.json` file. If you also work on Android, both apps can use the same checkout. Local changes to that checkout affect both builds.
