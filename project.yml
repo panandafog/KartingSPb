@@ -48,10 +48,13 @@ targets:
     platform: iOS
     sources:
       - Shared
+      - path: Karting/Resources/Assets.xcassets
+        buildPhase: resources
       - path: RaceWidget
         excludes: [Info.plist]
     settings:
       base:
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         PRODUCT_BUNDLE_IDENTIFIER: com.panandafog.karting.race
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_FILE: RaceWidget/Info.plist

@@ -97,6 +97,7 @@
 		C99C2DB4AA18F1447DA288F1 /* Privacy-ru.md in Resources */ = {isa = PBXBuildFile; fileRef = 9B3C459541728851CC42BFAE /* Privacy-ru.md */; };
 		C9CE77975E90772A7BF357DB /* ActivityBoxAccessClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DDDA28F398212AD9600BF56 /* ActivityBoxAccessClient.swift */; };
 		CEB34FE893057FD268B2F681 /* RankingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AE362581CF1D8B11B8893CB /* RankingsView.swift */; };
+		CEC08907ABA73402DBD04F0E /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 2B46B8807C95EE0253366022 /* Assets.xcassets */; };
 		D50B605B1D4FF5FEDE9100B1 /* RaceWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8FAA73651F8A7748C55B25E /* RaceWidget.swift */; };
 		DA4FD5AE16923915EB472E44 /* TimingArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C05CFD9B75195B90372E106 /* TimingArchive.swift */; };
 		DC0B01E49E3CFF9BEB03CBE4 /* ActivityBoxPilotDirectoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A678F719F49B51F991F81711 /* ActivityBoxPilotDirectoryView.swift */; };
@@ -706,6 +707,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				CEC08907ABA73402DBD04F0E /* Assets.xcassets in Resources */,
 				E7F1A7CFB408434F33841EF9 /* Localizable.strings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -1083,6 +1085,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = RaceWidget/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1101,6 +1104,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = RaceWidget/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
