@@ -4,41 +4,8 @@ import Foundation
 
 extension ActivityBoxAccountClient {
     static func rankingDateParameters(_ dates: ClosedRange<Date>) -> [URLQueryItem] {
-        let format = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
-        return [
-            URLQueryItem(name: "startDate", value: dates.lowerBound.formatted(format)),
-            URLQueryItem(name: "endDate", value: dates.upperBound.formatted(format))
-        ]
+        RankingSettings.dateParameters(dates)
     }
-}
-
-struct RankingSettings: Decodable {
-    struct RaceResource: Decodable {
-        let id: String
-        let resourceId: ActivityBoxPilotIdentity.PersonID?
-    }
-
-    struct Resource: Decodable {
-        struct ScoreGroup: Decodable { let id: String }
-
-        let id: String
-        let scoregroups: [ScoreGroup]?
-
-        var rankingQueries: [[URLQueryItem]] {
-            let base = [URLQueryItem(name: "rscId", value: id)]
-            let groups = Set((scoregroups ?? []).map(\.id)).filter { !$0.isEmpty }.sorted()
-            return groups.isEmpty ? [base] : groups.map { base + [URLQueryItem(name: "scgId", value: $0)] }
-        }
-    }
-
-    let resources: [Resource]
-
-    func resource(matching id: String?) -> Resource? {
-        let configured = resources.filter { !$0.id.isEmpty }
-        if let id { return configured.first { $0.id == id } }
-        return configured.count == 1 ? configured.first : nil
-    }
-
 }
 
 extension ActivityBoxSession {

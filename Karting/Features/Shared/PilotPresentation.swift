@@ -232,7 +232,7 @@ struct RacePilotEvidence {
         }
         let targets = Dictionary(entries, uniquingKeysWith: { first, _ in first })
         async let published = try? services.activityBoxAccounts.publishedPilotRecords(on: track, during: windows + day, raceID: raceID)
-        async let archived = try? services.archive.matchedDrivers(on: track, startedAt: start, matching: targets)
+        async let archived = try? services.archive.matchedDrivers(on: track, startedAt: start, name: race.summary.title, matching: targets)
         let (matches, ranking) = await (archived, published)
         let drivers = matches ?? [:]
         let pilots = drivers.compactMapValues { driver in

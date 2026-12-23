@@ -36,13 +36,9 @@ protocol RaceArchive: Sendable {
 
 extension RaceArchive {
     func heats(on track: RaceTrack, near start: Date) async throws -> [HeatSummary] {
-        let lookahead = track == .drive ? 120 : 3600
-        let page = try await publicHistory(track: track, before: Int(start.timeIntervalSince1970) + lookahead)
-        var seen: Set<Int> = []
-        return page.days.flatMap(\.heats).filter { heat in
-            guard let date = ArchiveTime.date("\(heat.date) \(heat.time)", format: "dd.MM.yyyy HH:mm") else { return false }
-            return abs(date.timeIntervalSince(start)) < 60 && seen.insert(heat.id).inserted
-        }
+        let search = PilotHeatSearch(track: track, start: start)
+        let page = try await publicHistory(track: track, before: search.cursor)
+        return search.candidates(in: page.days.flatMap(\.heats)).map(\.heat)
     }
 
     func heat(matching record: ActivityBoxPilotRanking, for pilot: Pilot) async throws -> HeatSummary? {
@@ -73,19 +69,23 @@ extension RaceArchive {
         }
     }
 
-    func matchedDrivers(on track: RaceTrack, startedAt start: Date,
+    func matchedDrivers(on track: RaceTrack, startedAt start: Date, name: String? = nil,
                         matching finishes: [Int: PilotRaceMatch.Finish]) async throws -> [Int: DriverResult] {
         guard !finishes.isEmpty else { return [:] }
-        let heats = try await heats(on: track, near: start)
-        guard heats.count <= 4 else { return [:] }
+        let search = PilotHeatSearch(track: track, start: start, name: name, hasLapSequence: finishes.values.contains(where: \.hasLapSequence))
+        let page = try await publicHistory(track: track, before: search.cursor)
+        let candidates = search.candidates(in: page.days.flatMap(\.heats))
         var rosters: [[DriverResult]] = []
-        for heat in heats {
+        var aligned = Set<Int>()
+        for candidate in candidates {
             try Task.checkCancellation()
-            let details = try await results(track: track, heat: heat)
-            if let publishedStart = details.startedAt, abs(publishedStart.timeIntervalSince(start)) >= 60 { continue }
+            let details = try await results(track: track, heat: candidate.heat)
+            if details.startedAt.map({ abs($0.timeIntervalSince(start)) < 60 }) ?? candidate.aligned {
+                aligned.insert(rosters.count)
+            }
             rosters.append(details.drivers)
         }
-        return PilotRaceMatch.resolve(finishes, in: rosters, on: track)
+        return PilotRaceMatch.resolve(finishes, in: rosters, on: track, alignedStarts: aligned)
     }
 }
 

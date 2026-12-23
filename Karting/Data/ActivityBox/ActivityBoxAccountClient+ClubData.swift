@@ -334,12 +334,7 @@ extension ActivityBoxAccountClient {
     private func rankingQuery(on track: RaceTrack) async throws -> [URLQueryItem]? {
         guard let response = try await readWithCurrentRoutes("ranking.settingsV2", on: track) else { return nil }
         let settings = try JSONDecoder().decode(RankingSettings.self, from: response.data)
-        guard let resource = settings.resources.first, !resource.id.isEmpty else { throw ActivityBoxAccountError.unavailable }
-        var query = [URLQueryItem(name: "rscId", value: resource.id)]
-        if let group = resource.scoregroups?.first {
-            query.append(URLQueryItem(name: "scgId", value: group.id))
-        }
-        return query
+        return try settings.defaultQuery()
     }
 
     private func rankingRecords(

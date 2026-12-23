@@ -48,7 +48,6 @@
 		63322F0E4098E3252468F979 /* RaceContinuation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5200D1DB7C00A38857E21127 /* RaceContinuation.swift */; };
 		64427D2C1E892E6CF7982767 /* ActivityBoxVenues.json in Resources */ = {isa = PBXBuildFile; fileRef = 45F2C1BFFC3B60A17C27BD90 /* ActivityBoxVenues.json */; };
 		64D3C0904DE91037643399FB /* RaceActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68D6F102CF420ADC909C436A /* RaceActivityAttributes.swift */; };
-		654BD212FD1C47D3A8C8A124 /* ArchivePilotIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89026E707162C801ED5BE496 /* ArchivePilotIndex.swift */; };
 		6652337FBE140591FC000806 /* ActivityBoxAccount.swift in Sources */ = {isa = PBXBuildFile; fileRef = A83319744851219D4EF19385 /* ActivityBoxAccount.swift */; };
 		6682F5127E925604756B1529 /* HTTPTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FC80F00F1FFE1CA4D72F008 /* HTTPTransport.swift */; };
 		69D0B2145A3A8F54DD46014A /* ApexLiveState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4872D5CC0D4D55073CEEC04E /* ApexLiveState.swift */; };
@@ -218,7 +217,6 @@
 		77E27709B87C555A993FCBCB /* ActivityBoxKartView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityBoxKartView.swift; sourceTree = "<group>"; };
 		7C05CFD9B75195B90372E106 /* TimingArchive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimingArchive.swift; sourceTree = "<group>"; };
 		8424CABC75B6F6190E1BF486 /* Karting.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Karting.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		89026E707162C801ED5BE496 /* ArchivePilotIndex.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArchivePilotIndex.swift; sourceTree = "<group>"; };
 		8965FA9FD3A21297A4EFAAEB /* KartsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KartsView.swift; sourceTree = "<group>"; };
 		8E595FF17DE0E25F6F396341 /* HeatChartsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeatChartsView.swift; sourceTree = "<group>"; };
 		933AB5F2889E3E314A728B15 /* ProfileHeader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileHeader.swift; sourceTree = "<group>"; };
@@ -523,7 +521,6 @@
 				DAF0794E5DB01D9F08904AC8 /* ActivityBoxObservedRace.swift */,
 				98CF82009FE63D42D4759228 /* ActivityBoxPilotDirectory.swift */,
 				5754D31579E69178A6F5DF21 /* ArchiveAPI.swift */,
-				89026E707162C801ED5BE496 /* ArchivePilotIndex.swift */,
 				B8A86048734A6DA1F6ACD234 /* HeatDetails.swift */,
 				4E7E85FB74C21255A5B87F20 /* KartRankingMerge.swift */,
 				73A662BD8453C6DA65311247 /* LapTrend.swift */,
@@ -771,7 +768,6 @@
 				69D0B2145A3A8F54DD46014A /* ApexLiveState.swift in Sources */,
 				A8B3CFBDCBB52FA86ACCBC1D /* AppServices.swift in Sources */,
 				02BCB4B4A42CE7AE38E6B688 /* ArchiveAPI.swift in Sources */,
-				654BD212FD1C47D3A8C8A124 /* ArchivePilotIndex.swift in Sources */,
 				1474850A688A3A7A40A2D95A /* ArchiveSourceNotice.swift in Sources */,
 				60A4B9C26498181DB04D8167 /* ArchivedPilotSearchView.swift in Sources */,
 				6C487A5286F8726F36312EF0 /* ClubLiveFeeds.swift in Sources */,

@@ -120,8 +120,7 @@ actor ActivityBoxAccountClient: ActivityBoxAccounts {
               let session = try? savedSession(on: track), session.deviceToken != nil else { return nil }
         let key = "\(track.rawValue):\(personID)" as NSString
         if let cached = portraits.object(forKey: key), cached.expires > .now { return cached.data }
-        let query = [URLQueryItem(name: "personId", value: personID),
-                     URLQueryItem(name: "width", value: "256"), URLQueryItem(name: "height", value: "256")]
+        guard let query = try? ActivityBoxPilotIdentity.portraitQuery(for: personID) else { return nil }
         guard let data = try? await readWithCurrentRoutes("person.picture", on: track, query: query, accept: "image/*", retry: false)?.data,
               !Task.isCancelled, !data.isEmpty, data.count <= 5_000_000,
               (try? savedSession(on: track)?.matchesAuthorization(session)) == true else { return nil }
