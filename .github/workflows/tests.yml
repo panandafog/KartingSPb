@@ -25,10 +25,10 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Check out KartingCore 0.12.0
+      - name: Check out KartingCore 0.13.0
         run: |
           git init ../KartingCore
-          git -C ../KartingCore fetch --depth 1 https://github.com/panandafog/KartingCore.git 36765c209e01a88bbbd890b2daf3abf54e2df86b
+          git -C ../KartingCore fetch --depth 1 https://github.com/panandafog/KartingCore.git ad7196d5ffba7ca8294a8e226058cbcc1664aeee
           git -C ../KartingCore checkout --detach FETCH_HEAD
 
       - name: Show Xcode version

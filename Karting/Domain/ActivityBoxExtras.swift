@@ -28,13 +28,6 @@ struct ClubDashboardItem: Decodable, Sendable {
     }
 }
 
-struct ClubMessage: Decodable, Sendable {
-    let title: String?
-    let date: String?
-    let text: String?
-    let isRead: Bool?
-}
-
 struct ClubOrder: Decodable, Sendable {
     struct Bill: Decodable, Sendable, Identifiable {
         let id: String
@@ -45,10 +38,6 @@ struct ClubOrder: Decodable, Sendable {
     let orderDate: String?
     let bills: [Bill]?
     var date: Date? { ActivityBoxDate.parse(orderDate) }
-}
-
-struct ClubMembershipStatus: Decodable, Sendable {
-    let hasMembership: Bool
 }
 
 extension PersonalRaceStats {

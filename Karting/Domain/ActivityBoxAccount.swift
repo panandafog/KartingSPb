@@ -119,31 +119,6 @@ protocol ActivityBoxKartObservations: Sendable {
     func kartStatistics(for period: TimingPeriod, on track: RaceTrack) async -> [ActivityBoxObservedKart]
 }
 
-struct ActivityBoxProfileFields: Encodable, Equatable, Sendable {
-    var firstName: String
-    var name: String
-    var alias: String
-
-    init(_ profile: ActivityBoxProfile) {
-        firstName = profile.firstName ?? ""
-        name = profile.name ?? ""
-        alias = profile.alias ?? ""
-    }
-
-    var trimmed: Self {
-        var result = self
-        result.firstName = firstName.trimmingCharacters(in: .whitespacesAndNewlines)
-        result.name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        result.alias = alias.trimmingCharacters(in: .whitespacesAndNewlines)
-        return result
-    }
-}
-
-enum ActivityBoxProfileChange: Sendable {
-    case fields(ActivityBoxProfileFields)
-    case photo(Data)
-}
-
 protocol ActivityBoxAccounts: Sendable {
     func updateProfile(_ change: ActivityBoxProfileChange, owner: String, on track: RaceTrack) async throws
     func orders(on track: RaceTrack) async throws -> [ClubOrder]

@@ -426,7 +426,7 @@ extension ActivityBoxAccountClient {
         guard let session = try savedSession(on: track) else { throw ActivityBoxAccountError.signInRequired }
         let profileData = try await get(session.profileAction, session: session, on: track)
         let profile = try JSONDecoder().decode(ActivityBoxProfile.self, from: profileData)
-        guard profile.personId == owner, profile.allowEdit == true,
+        guard profile.permitsEditing(owner: owner),
               let current = try savedSession(on: track), current.matchesAuthorization(session) else {
             throw ActivityBoxAccountError.unavailable
         }
@@ -441,7 +441,7 @@ extension ActivityBoxAccountClient {
         guard try savedSession(on: track)?.matchesTokens(active) == true else { throw CancellationError() }
         let response = try await http.data(for: request, retry: false)
         guard try savedSession(on: track)?.matchesAuthorization(active) == true else { throw CancellationError() }
-        if (try? JSONDecoder().decode(Bool.self, from: response)) == false { throw ActivityBoxAccountError.unavailable }
+        try ActivityBoxSession.validateProfileUpdate(response)
         switch change {
         case .fields:
             try? profileCache.remove(for: track)
