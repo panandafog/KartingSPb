@@ -1,8 +1,8 @@
-# Karting SPb
+# Karting SPb for iOS
 
-Karting SPb is an iOS app for karting tracks in Saint Petersburg, Russia. It aggregates data from multiple timing APIs and public race archives so you can follow live races, review lap-by-lap results, and compare drivers and karts in one place.
+Karting SPb brings together timing APIs and public race archives from karting clubs in Saint Petersburg, Russia. Follow live races, review lap-by-lap results, and compare drivers and karts.
 
-[Join the public beta on TestFlight](https://testflight.apple.com/join/Ynr6T8mq)
+[Join the iOS beta on TestFlight](https://testflight.apple.com/join/Ynr6T8mq) · [Android app](https://github.com/panandafog/KartingSPb-Android) · [Shared Swift package](https://github.com/panandafog/KartingCore)
 
 ## Features
 
@@ -10,19 +10,27 @@ Karting SPb is an iOS app for karting tracks in Saint Petersburg, Russia. It agg
 - Race archives with lap-time and position charts. Sector times and pit stops are available where the timing source publishes them.
 - Driver profiles, favorites, and driver and kart leaderboards.
 
-Supported tracks include Drive, Narvskaya, Premium, Pulkovo, and Revo. Data coverage varies by track. Public sources include the [Kart Chrono archive for Drive](https://rodeodrive.kartchrono.com/archive/) and the [Saint Petersburg karting timing archive](https://timing.batyrshin.name/).
+The iOS app supports Drive, Narvskaya, Premium, Pulkovo, Revo, and Primo Karting. Data coverage varies by track. Public sources include the [Kart Chrono archive for Drive](https://rodeodrive.kartchrono.com/archive/) and the [Saint Petersburg karting timing archive](https://timing.batyrshin.name/).
 
-## Development
+## Repositories
+
+| Repository | Responsibility |
+| --- | --- |
+| **KartingSPb** (this repository) | SwiftUI screens, iOS services, Live Activities, and the Primo Karting integration |
+| [KartingSPb-Android](https://github.com/panandafog/KartingSPb-Android) | Kotlin and Compose screens, Android services, and the JNI bridge |
+| [KartingCore](https://github.com/panandafog/KartingCore) | Shared race and profile models, timing parsers, pilot matching, and lap calculations |
 
 Use [GitHub Issues](https://github.com/panandafog/KartingSPb/issues) to report bugs, suggest features, and follow planned work.
 
-Clone [KartingCore](https://github.com/panandafog/KartingCore) next to this checkout before generating or opening the Xcode project. Run the following from the iOS project directory if the package is missing.
+## Build on macOS
+
+You need the iOS checkout and [KartingCore 0.1.0](https://github.com/panandafog/KartingCore/tree/0.1.0). Run this command from the iOS repository root if you don't already have a sibling `KartingCore` checkout.
 
 ```sh
 git clone --branch 0.1.0 --depth 1 https://github.com/panandafog/KartingCore.git ../KartingCore
 ```
 
-The Xcode project uses the local package at `../KartingCore`. Run `swift test --package-path ../KartingCore` for its offline tests. CI checks out the corresponding commit in the same location.
+Xcode loads the package from `../KartingCore` and bundles its `Resources/ActivityBoxVenues.json` file. If you also work on Android, both apps can use the same checkout. Local changes to that checkout affect both builds.
 
 The app uses Swift 6, SwiftUI, and Swift Charts and requires iOS 17 or later. Open `Karting.xcodeproj` in Xcode and run the `Karting` scheme on an iOS simulator. Select your own development team in Xcode to build for a physical device.
 
@@ -30,26 +38,32 @@ The app uses Swift 6, SwiftUI, and Swift Charts and requires iOS 17 or later. Op
 make build
 ```
 
-Run the `KartingTests` suite with `make test` or `make ci`. The runner uses an available simulator from the newest installed iOS runtime. Set `TEST_DESTINATION` to choose another simulator.
+## Tests and contributions
+
+Run the `KartingTests` suite with `make test` or `make ci`. The runner uses an available simulator from the newest installed iOS runtime. The shared package has its own offline tests.
 
 ```sh
 make test
-make test TEST_DESTINATION='platform=iOS Simulator,name=iPhone 17'
+swift test --package-path ../KartingCore
 ```
 
-Xcode writes a fresh `.xcresult` bundle under `DerivedData/Tests/TestRuns/` for each run. Automatic simulator selection uses Python 3.
+Xcode writes a fresh `.xcresult` bundle under `DerivedData/Tests/TestRuns/` for each run. Automatic simulator selection uses Python 3. To choose another simulator, run `make test TEST_DESTINATION='platform=iOS Simulator,name=iPhone 17'`.
 
-[GitHub Actions](.github/workflows/tests.yml) runs `make ci` on a GitHub-hosted `macos-26` runner. It selects a simulator by ID for the active Xcode SDK and installs the runtime or creates a device when needed. It runs on pushes to `main`, `dev`, and `feature/*` branches, and on pull requests into `main` or `dev`. Download the test log and `.xcresult` from the workflow run's artifacts.
+[GitHub Actions](.github/workflows/tests.yml) runs `make ci` on a GitHub-hosted `macos-26` runner. It selects a simulator by ID for the active Xcode SDK and installs the runtime or creates a device when needed. It runs on pushes to `main`, `dev`, and `feature/**` branches, and on pull requests into `main` or `dev`. Download the test log and `.xcresult` from the workflow run's artifacts.
 
-The Xcode project is checked into Git. After adding, moving, or removing source files, run `make project` with XcodeGen installed to regenerate it from `project.yml`. Run `make lint` with SwiftLint installed to check code style.
+Start iOS feature branches from `dev` and target `dev` in pull requests. If a change depends on a new KartingCore revision, publish that revision first and update the commit in [the test workflow](.github/workflows/tests.yml). CI fetches that exact commit, so local changes in the sibling directory are invisible to the runner.
+
+The Xcode project is checked into Git. After adding, moving, or removing iOS source files, run `make project` with XcodeGen installed to regenerate it from `project.yml`. Run `make lint` with SwiftLint installed to check code style.
+
+## Project layout
 
 | Directory | Contents |
 | --- | --- |
 | `Karting/App` | App entry point, tab navigation, and dependency configuration |
 | `Karting/Features` | Screens and shared presentation components |
-| `../KartingCore` | Shared models, Activity Box authorization, protocol and live timing parsers, pilot matching and lap calculations |
+| `Shared` and `RaceWidget` | Types shared by the iOS targets and the Live Activity widget |
 | `Karting/Domain` | iOS data interfaces, domain extensions and source-specific logic |
-| `Karting/Data` | Source adapters, parsers, networking, and local storage |
+| `Karting/Data` | Source adapters, networking, local storage, and iOS-specific parsers |
 | `Tests` | Tests for parsing, race data, and app behavior |
 
 See the [App Store workflow](AppStore/README.md) for FramePilot captures, offline checks and manual listing updates.
