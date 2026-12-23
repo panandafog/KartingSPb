@@ -173,14 +173,13 @@ struct ProgressSummary: View {
     let times: [Int]
 
     var body: some View {
-        if let best = times.min() {
-            let mean = Int((Double(times.reduce(0, +)) / Double(times.count)).rounded())
+        if let summary = LapSummary(times) {
             HStack {
-                metric("Заездов", String(times.count))
+                metric("Заездов", String(summary.count))
                 Spacer()
-                metric("Лучший круг", ArchiveTime.formatted(best))
+                metric("Лучший круг", ArchiveTime.formatted(summary.best))
                 Spacer()
-                metric("Среднее", ArchiveTime.formatted(mean))
+                metric("Среднее", ArchiveTime.formatted(summary.mean))
             }
         }
     }

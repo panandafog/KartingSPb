@@ -35,42 +35,6 @@ struct ClubMessage: Decodable, Sendable {
     let isRead: Bool?
 }
 
-struct RacePace {
-    let count: Int
-    let median: Int
-    let nearBest: Int
-    let bestThree: Int?
-
-    init?(_ laps: [LapResult]) {
-        let times = laps.filter { $0.countsForRace && $0.isPaceLap }.compactMap(\.time).filter { $0 > 0 }.sorted()
-        guard let best = times.first, times.count >= 2 else { return nil }
-        count = times.count
-        let lower = times[(times.count - 1) / 2]
-        let upper = times[times.count / 2]
-        median = lower + (upper - lower) / 2
-        nearBest = times.count { $0 - best <= 500 }
-        bestThree = times.count >= 3 ? Int(exactly: (times.prefix(3).reduce(0.0) { $0 + Double($1) } / 3).rounded()) : nil
-    }
-}
-
-struct PersonalRaceStats {
-    let positions: [Int]
-    let best: Int?
-    let dates: Set<String>
-
-    init(_ races: [ActivityBoxRaceSummary]) {
-        positions = races.compactMap(\.finishPosition).filter { $0 > 0 }
-        best = races.compactMap(\.personalBestLap).filter { $0 > 0 }.min()
-        dates = Set(races.compactMap { $0.startedAt?.formatted(ArchiveTime.archiveDate) })
-    }
-
-    var podiums: Int { positions.count { $0 <= 3 } }
-    var wins: Int { positions.count { $0 == 1 } }
-    var average: Double? {
-        positions.isEmpty ? nil : positions.reduce(0.0) { $0 + Double($1) } / Double(positions.count)
-    }
-}
-
 struct ClubOrder: Decodable, Sendable {
     struct Bill: Decodable, Sendable, Identifiable {
         let id: String
