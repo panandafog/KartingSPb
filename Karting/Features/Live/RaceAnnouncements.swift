@@ -25,55 +25,25 @@ struct EngineerSettings: Codable, Equatable {
 
 struct RaceAnnouncements {
     private var previous: PersonalRace?
-    private var crossings = 0
-    private var finished = false
-    private var warnedLaps: Set<Int> = []
+    private var radio = RaceRadio()
 
     mutating func next(_ entry: PersonalRace?, settings: EngineerSettings) -> String? {
         guard settings.enabled, let entry else {
             self = Self()
             return nil
         }
-        let prior = previous
+        if let previous, !entry.sameEntry(as: previous) || LiveHeat(previous.race) != LiveHeat(entry.race) {
+            radio = RaceRadio()
+        }
         previous = entry
-        let phase = entry.race.phase(at: entry.received)
-        guard let prior, entry.sameEntry(as: prior),
-              entry.received.timeIntervalSince(prior.received) < 90 else {
-            crossings = 0
-            finished = phase == .finished
-            warnedLaps = []
-            return nil
-        }
-        let row = entry.driver
+        var remaining: Int?
+        if case .remainingLaps(let count, _) = entry.race.progress { remaining = count }
+        guard let cue = radio.next(driver: entry.driver, phase: entry.race.phase(at: entry.received),
+                                   remaining: remaining, at: entry.received, frequency: settings.frequency,
+                                   records: settings.records, warnings: settings.remaining) else { return nil }
         let speech = EngineerPhrases(settings: settings)
-        if finished { return nil }
-        if phase == .finished {
-            finished = true
-            return settings.finish ? speech.finish(row) : nil
-        }
-        guard entry.canFinishLap else { return nil }
-        let consecutive: Bool
-        if let old = prior.driver.laps, let new = row.laps {
-            guard new > old else { return nil }
-            consecutive = new - old == 1
-        } else {
-            guard let old = prior.driver.lapStartedAt, let new = row.lapStartedAt, new > old else { return nil }
-            consecutive = false
-        }
-        crossings += 1
-        let regular = crossings >= max(1, settings.frequency)
-        if regular { crossings = 0 }
-        let record = settings.records && row.lastLap.map { lap in
-            lap > 0 && prior.driver.bestLap.map { lap < $0 } == true && (row.bestLap ?? lap) >= lap
-        } == true
-        var left: Int?
-        if settings.remaining, case .remainingLaps(let count, _) = entry.race.progress,
-           (1...2).contains(count), warnedLaps.insert(count).inserted {
-            left = count
-        }
-        guard regular || record || left != nil else { return nil }
-        return speech.lap(row, previous: row.previousLap ?? (consecutive ? prior.driver.lastLap : nil),
-                          record: record, remaining: left)
+        if cue.finish { return settings.finish ? speech.finish(entry.driver) : nil }
+        return speech.lap(entry.driver, previous: cue.previous, record: cue.record, remaining: cue.remaining)
     }
 }
 
