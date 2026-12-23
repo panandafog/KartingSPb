@@ -826,28 +826,6 @@
         }
       }
     },
-    "Показать код входа" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show Sign-In Code"
-          }
-        }
-      }
-    },
-    "Скрыть код входа" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hide Sign-In Code"
-          }
-        }
-      }
-    },
     "Политика конфиденциальности" : {
       "extractionState" : "manual",
       "localizations" : {

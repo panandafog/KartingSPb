@@ -391,7 +391,6 @@ private struct ActivityBoxRaceLicenseView: View {
     let signInCode: String?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
-    @State private var showsCode = false
     @Environment(\.demo) private var demo
     private let portraitSize: CGFloat = 72
 
@@ -410,14 +409,6 @@ private struct ActivityBoxRaceLicenseView: View {
             }
             .safeAreaPadding(16)
             .background(Color(uiColor: .systemGroupedBackground))
-            .onChange(of: scenePhase) { _, phase in
-                if phase != .active { showsCode = false }
-            }
-            .task(id: showsCode) {
-                guard showsCode else { return }
-                do { try await Task.sleep(for: .seconds(15)) } catch { return }
-                showsCode = false
-            }
             .navigationTitle("Гоночная лицензия")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -448,25 +439,12 @@ private struct ActivityBoxRaceLicenseView: View {
                     .interpolation(.none)
                     .resizable()
                     .scaledToFit()
-                if let signInCode {
-                    if showsCode && scenePhase == .active {
-                        Text(verbatim: signInCode)
-                            .font(.title3.monospaced())
-                            .foregroundStyle(.black)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.65)
-                    }
-                    Button {
-                        showsCode.toggle()
-                    } label: {
-                        if showsCode {
-                            Label("Скрыть код входа", systemImage: "eye.slash")
-                        } else {
-                            Label("Показать код входа", systemImage: "eye")
-                        }
-                    }
-                    .font(.subheadline)
-                    .foregroundStyle(.black)
+                if let signInCode, scenePhase == .active {
+                    Text(verbatim: signInCode)
+                        .font(.title3.monospaced())
+                        .foregroundStyle(.black)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.65)
                 }
             }
         }
