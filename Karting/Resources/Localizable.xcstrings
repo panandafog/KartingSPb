@@ -122,6 +122,17 @@
         }
       }
     },
+    "Экспериментальные функции" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Experimental Features"
+          }
+        }
+      }
+    },
     "Баннер моего заезда" : {
       "extractionState" : "manual",
       "localizations" : {

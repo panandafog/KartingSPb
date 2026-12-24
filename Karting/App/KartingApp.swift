@@ -99,7 +99,6 @@ private struct MainTabs: View {
     @Environment(PilotLibrary.self) private var library
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(PilotIndexSchedule.setting) private var refreshPilotIndex = false
-    @AppStorage(PersonalRace.bannerSetting) private var showsRaceBanner = true
     @Environment(\.demo) private var demo
     @SceneStorage("selectedMainTab") private var selectedTab = MainTab.archive
     #if DEBUG && targetEnvironment(simulator)
@@ -118,7 +117,6 @@ private struct MainTabs: View {
     @State private var monitor = PersonalRaceMonitor()
     @State private var liveRootVisible = false
     @State private var liveNavigationRevision = 0
-    @State private var dismissedRace: PersonalRace.BannerID?
     @State private var snapshots = TabSnapshots()
     @Environment(PrimoSession.self) private var primo
     @State private var portraits = PortraitCache()
@@ -136,31 +134,11 @@ private struct MainTabs: View {
     var body: some View {
         mainTabs
             .overlay(alignment: .top) {
-                #if DEBUG
-                if let preview = monitor.bannerPreviewTrack {
-                    PersonalRaceBanner(club: preview, kart: monitor.testPilot?.state.kart ?? "17") {
-                        monitor.bannerPreviewTrack = nil
-                        openLive(preview)
-                    } close: {
-                        monitor.bannerPreviewTrack = nil
-                    }
-                    .transition(.move(edge: .top).combined(with: .opacity))
-                }
-                #endif
-                if let bannerRace {
-                    PersonalRaceBanner(club: bannerRace.id, kart: bannerRace.state.kart) {
-                        dismissedRace = bannerRace.bannerID
-                        openLive(bannerRace.id)
-                    } close: {
-                        dismissedRace = bannerRace.bannerID
-                    }
-                    .transition(.move(edge: .top).combined(with: .opacity))
-                }
+                RaceBannerOverlay(monitor: monitor, selectedLiveTrack: tab == .live ? track : nil,
+                                  liveRootVisible: $liveRootVisible, openLive: openLive)
             }
-            .animation(.easeOut(duration: 0.22), value: bannerRace?.bannerID)
             .environment(monitor.engineer)
             #if DEBUG
-            .animation(.easeOut(duration: 0.22), value: monitor.bannerPreviewTrack)
             .environment(monitor)
             #endif
             .environment(portraits)
@@ -203,16 +181,6 @@ private struct MainTabs: View {
         track = club
         liveNavigationRevision += 1
         tab = .live
-    }
-
-    private var bannerRace: PersonalRace? {
-        #if DEBUG
-        guard monitor.bannerPreviewTrack == nil else { return nil }
-        #endif
-        guard showsRaceBanner, !demo.active, let entry = monitor.current,
-              entry.shouldShowBanner(visibleTrack: tab == .live && liveRootVisible ? track : nil,
-                                     dismissed: dismissedRace) else { return nil }
-        return entry
     }
 
     @ViewBuilder private var mainTabs: some View {
@@ -288,6 +256,56 @@ extension EnvironmentValues {
     var openPersonalProfile: (@MainActor @Sendable (RaceTrack) -> Void)? {
         get { self[OpenPersonalProfileKey.self] }
         set { self[OpenPersonalProfileKey.self] = newValue }
+    }
+}
+
+// Animate only the banner. Animating its parent also animates TabView selection when leaving Live.
+private struct RaceBannerOverlay: View {
+    let monitor: PersonalRaceMonitor
+    let selectedLiveTrack: RaceTrack?
+    @Binding var liveRootVisible: Bool
+    let openLive: (RaceTrack) -> Void
+    @AppStorage(PersonalRace.bannerSetting) private var showsRaceBanner = true
+    @Environment(\.demo) private var demo
+    @State private var dismissedRace: PersonalRace.BannerID?
+
+    private var bannerRace: PersonalRace? {
+        #if DEBUG
+        guard monitor.bannerPreviewTrack == nil else { return nil }
+        #endif
+        guard showsRaceBanner, !demo.active, let entry = monitor.current,
+              entry.shouldShowBanner(visibleTrack: liveRootVisible ? selectedLiveTrack : nil,
+                                     dismissed: dismissedRace) else { return nil }
+        return entry
+    }
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            #if DEBUG
+            if let preview = monitor.bannerPreviewTrack {
+                PersonalRaceBanner(club: preview, kart: monitor.testPilot?.state.kart ?? "17") {
+                    monitor.bannerPreviewTrack = nil
+                    openLive(preview)
+                } close: {
+                    monitor.bannerPreviewTrack = nil
+                }
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
+            #endif
+            if let bannerRace {
+                PersonalRaceBanner(club: bannerRace.id, kart: bannerRace.state.kart) {
+                    dismissedRace = bannerRace.bannerID
+                    openLive(bannerRace.id)
+                } close: {
+                    dismissedRace = bannerRace.bannerID
+                }
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(.easeOut(duration: 0.22), value: bannerRace?.bannerID)
+        #if DEBUG
+        .animation(.easeOut(duration: 0.22), value: monitor.bannerPreviewTrack)
+        #endif
     }
 }
 

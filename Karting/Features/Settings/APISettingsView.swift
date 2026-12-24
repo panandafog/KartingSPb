@@ -51,7 +51,7 @@ struct APISettingsView: View {
                 }
             }
 
-            Section {
+            Section("Экспериментальные функции") {
                 Toggle("Баннер моего заезда", isOn: $showsRaceBanner)
                 NavigationLink("Экран пилота") { DriverDisplaySettings() }
                 NavigationLink("Гоночный инженер") { RaceEngineerSettings() }
