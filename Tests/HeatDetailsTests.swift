@@ -287,6 +287,22 @@ struct HeatDetailsTests {
     }
 
     @Test
+    func primoArchiveFeedsFourthAndFifthSectorsIntoComparison() throws {
+        let html = """
+        <h1>Race</h1><p class="session-sub">Track — <time datetime="2026-01-03T08:30:00.000Z"></time></p>
+        <h2>Final classification</h2><div><table>
+        <tr><th>Driver</th><th>Kart</th><th>S4</th><th>S5</th></tr>
+        <tr><td>A</td><td>12</td><td>6.200</td><td>5.710</td></tr>
+        <tr><td>B</td><td>13</td><td>6.100</td><td>5.800</td></tr></table></div>
+        """
+        let results = try PrimoArchiveParser.results(html, id: 18, replay: nil)
+        let comparison = HeatChartData.publishedSectorComparison(results.drivers)
+        #expect(comparison.map(\.id) == [4, 5])
+        #expect(comparison.map { $0.readings.first?.time } == [6100, 5710])
+        #expect(HeatChartData(drivers: results.drivers).metrics.isEmpty)
+    }
+
+    @Test
     func primoMobileHistoryKeepsResultAndMemberIDsSeparateForNamesakes() {
         let html = """
         <div class="row" data-member="101" data-result="201" onclick="show_2_member_session(this)">
