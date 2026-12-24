@@ -22,7 +22,7 @@ struct HeatChartsView: View {
         self.source = source
         let data = HeatChartData(drivers: drivers)
         self.data = data
-        publishedSectors = source == .kartCenterArchive && !data.hasComparableSectors ? HeatChartData.publishedSectorComparison(drivers) : []
+        publishedSectors = source == .kartCenterArchive ? HeatChartData.publishedSectorComparison(drivers) : []
         let startingMetric = data.hasData(for: initialMetric) ? initialMetric : data.metrics.first ?? initialMetric
         _metric = State(initialValue: startingMetric)
         _includeMarkedLaps = State(initialValue: !data.drivers.contains {
@@ -40,7 +40,9 @@ struct HeatChartsView: View {
             if metric != .position, visible.count > 1 {
                 HeatBestTimesSection(drivers: visible, metric: metric, includeMarkedLaps: includeMarkedLaps, portrait: portrait)
             }
-            if !publishedSectors.isEmpty { HeatPublishedSectorsSection(sectors: publishedSectors, source: source, portrait: portrait) }
+            if !publishedSectors.isEmpty {
+                HeatPublishedSectorsSection(sectors: publishedSectors, hidden: hiddenDrivers, source: source, portrait: portrait)
+            }
         }
         .navigationTitle("Графики")
         .navigationBarTitleDisplayMode(.inline)
@@ -398,6 +400,7 @@ private struct HeatChartDriverLabel: View {
 
 private struct HeatPublishedSectorsSection: View {
     let sectors: [HeatChartData.PublishedSector]
+    let hidden: Set<Int>
     let source: DataSource
     let portrait: RacePortraitLookup
 
@@ -405,10 +408,11 @@ private struct HeatPublishedSectorsSection: View {
         Section {
             DataSourceNotice(source)
             ForEach(sectors) { sector in
-                DisclosureGroup("Сектор \(sector.id)") {
-                    if let fastest = sector.readings.first?.time {
-                        let scale = LapTimeScale(sector.readings.map(\.time))
-                        ForEach(sector.readings) { reading in
+                let readings = sector.readings.filter { !hidden.contains($0.id) }
+                if let fastest = readings.first?.time {
+                    DisclosureGroup("Сектор \(sector.id)") {
+                        let scale = LapTimeScale(readings.map(\.time))
+                        ForEach(readings) { reading in
                             LabeledContent {
                                 VStack(alignment: .trailing) {
                                     Text(ArchiveTime.formatted(reading.time)).lapTint(reading.time, in: scale)

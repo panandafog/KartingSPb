@@ -274,8 +274,13 @@ struct HeatDetailsTests {
         first.facts = [.init(label: "S1", value: "14.218"), .init(label: "S2", value: "13.900")]
         var second = DriverResult(id: 2, position: "2", name: "Two", kart: "10", laps: 19, bestLap: "28.052")
         second.facts = [.init(label: "S1", value: "14.086"), .init(label: "S2", value: "—")]
+        first.facts += [.init(label: "S3", value: "0.000"), .init(label: "S4", value: "7.700"),
+                        .init(label: "S5", value: "6.201"), .init(label: "S6", value: "6.100")]
+        second.facts += [.init(label: "S3", value: "8.000"), .init(label: "S4", value: "7.710"),
+                         .init(label: "S5", value: "6.105"), .init(label: "S6", value: "6.200")]
         let comparison = HeatChartData.publishedSectorComparison([first, second])
-        #expect(comparison.map(\.id) == [1])
+        #expect(comparison.map(\.id) == [1, 4, 5])
+        #expect(comparison.last?.readings.map(\.time) == [6_105, 6_201])
         #expect(comparison.first?.readings.map(\.id) == [2, 1])
         #expect(comparison.first?.readings.map(\.time) == [14_086, 14_218])
         #expect(HeatChartData(drivers: [first, second]).metrics.isEmpty)
