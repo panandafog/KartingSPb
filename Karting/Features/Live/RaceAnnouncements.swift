@@ -11,8 +11,8 @@ struct EngineerSettings: Codable, Equatable {
     var frequency = 1
     var position = true
     var lapTime = true
-    var delta = true
-    var records = true
+    var delta = false
+    var records = false
     var remaining = true
     var finish = true
 

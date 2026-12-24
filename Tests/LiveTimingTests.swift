@@ -951,9 +951,24 @@ struct PersonalRaceTests {
         #expect(!sample(next, flag: .finished).shouldShowBanner(visibleTrack: nil, dismissed: nil))
     }
 
+    @Test func engineerOmitsComparisonsAndRecordsByDefault() {
+        var settings = EngineerSettings()
+        settings.enabled = true
+        settings.language = "ru"
+        var events = RaceAnnouncements()
+        var row = driver
+        row.lastLap = 32_500
+        #expect(events.next(sample(row), settings: settings) == nil)
+        row.laps = 7
+        row.lastLap = 31_990
+        row.bestLap = 31_990
+        #expect(events.next(sample(row), settings: settings) == "Позиция 2. 31 точка 9 9.")
+    }
+
     @Test func engineerSpeaksOnlyNewLapsAndOneFinish() {
         var settings = EngineerSettings()
         settings.enabled = true
+        settings.delta = true
         settings.language = "ru"
         var events = RaceAnnouncements()
         var row = driver
@@ -975,6 +990,7 @@ struct PersonalRaceTests {
         var events = RaceAnnouncements()
         var settings = EngineerSettings()
         settings.enabled = true
+        settings.records = true
         settings.frequency = 3
         settings.language = "en"
         var row = driver
