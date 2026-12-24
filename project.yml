@@ -11,15 +11,14 @@ settings:
     DEVELOPMENT_TEAM: 3HG9ZBM8AV
 packages:
   KartingCore:
-    path: ../KartingCore
+    url: https://github.com/panandafog/KartingCore.git
+    exactVersion: 0.14.0
 targets:
   Karting:
     type: application
     platform: iOS
     sources:
       - Karting
-      - path: ../KartingCore/Resources/ActivityBoxVenues.json
-        buildPhase: resources
       - Shared
       - path: AppIcon.icon
         type: file

@@ -2,7 +2,9 @@
 
 Karting SPb brings together timing APIs and public race archives from karting clubs in Saint Petersburg, Russia. Follow live races, review lap-by-lap results, and compare drivers and karts.
 
-[Join the iOS beta on TestFlight](https://testflight.apple.com/join/Ynr6T8mq) · [Android app](https://github.com/panandafog/KartingSPb-Android) · [Shared Swift package](https://github.com/panandafog/KartingCore)
+[iOS on the App Store](https://apps.apple.com/app/id6843827187) · [Download the latest Android APK](https://github.com/panandafog/KartingSPb-Android/releases/latest/download/KartingSPb-arm64-v8a.apk) · [iOS beta on TestFlight](https://testflight.apple.com/join/Ynr6T8mq)
+
+[iOS source](https://github.com/panandafog/KartingSPb) · [Android source](https://github.com/panandafog/KartingSPb-Android) · [Shared Swift package](https://github.com/panandafog/KartingCore)
 
 ## Features
 
@@ -24,13 +26,7 @@ Use [GitHub Issues](https://github.com/panandafog/KartingSPb/issues) to report b
 
 ## Build on macOS
 
-You need the iOS checkout and [KartingCore 0.14.0](https://github.com/panandafog/KartingCore/tree/0.14.0). Run this command from the iOS repository root if you don't already have a sibling `KartingCore` checkout.
-
-```sh
-git clone --branch 0.14.0 --depth 1 https://github.com/panandafog/KartingCore.git ../KartingCore
-```
-
-Xcode loads the package from `../KartingCore` and bundles its `Resources/ActivityBoxVenues.json` file. If you also work on Android, both apps can use the same checkout. Local changes to that checkout affect both builds.
+Xcode fetches the exact KartingCore version in [project.yml](project.yml). [Package.resolved](Karting.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved) locks the Git revision. No sibling repository is required.
 
 The app uses Swift 6, SwiftUI, and Swift Charts and requires iOS 17 or later. Open `Karting.xcodeproj` in Xcode and run the `Karting` scheme on an iOS simulator. Select your own development team in Xcode to build for a physical device.
 
@@ -40,18 +36,21 @@ make build
 
 ## Tests and contributions
 
-Run the `KartingTests` suite with `make test` or `make ci`. The runner uses an available simulator from the newest installed iOS runtime. The shared package has its own offline tests.
+Run the `KartingTests` suite with `make test` or `make ci`. The runner uses an available simulator from the newest installed iOS runtime. The shared package runs its own offline tests separately.
 
 ```sh
 make test
-swift test --package-path ../KartingCore
 ```
 
 Xcode writes a fresh `.xcresult` bundle under `DerivedData/Tests/TestRuns/` for each run. Automatic simulator selection uses Python 3. To choose another simulator, run `make test TEST_DESTINATION='platform=iOS Simulator,name=iPhone 17'`.
 
 [GitHub Actions](.github/workflows/tests.yml) runs `make ci` on a GitHub-hosted `macos-26` runner. It selects a simulator by ID for the active Xcode SDK and installs the runtime or creates a device when needed. It runs on pushes to `main`, `dev`, and `feature/**` branches, and on pull requests into `main` or `dev`. Download the test log and `.xcresult` from the workflow run's artifacts.
 
-Start iOS feature branches from `dev` and target `dev` in pull requests. If a change depends on a new KartingCore revision, publish that revision first and update the commit in [the test workflow](.github/workflows/tests.yml). CI fetches that exact commit, so local changes in the sibling directory are invisible to the runner.
+Start iOS feature branches from `dev` and target `dev` in pull requests.
+
+### Updating KartingCore
+
+Select a [published version](https://github.com/panandafog/KartingCore/tags) and change `packages.KartingCore.exactVersion` in `project.yml`. Run `make resolve-core` to regenerate the Xcode project, resolve the new revision and copy its venue configuration. Run `make ci` to check the app and confirm that the bundled configuration matches the pinned package. Review and commit the project, lockfile, manifest and any configuration changes together. Android updates independently.
 
 The Xcode project is checked into Git. After adding, moving, or removing iOS source files, run `make project` with XcodeGen installed to regenerate it from `project.yml`. Run `make lint` with SwiftLint installed to check code style.
 

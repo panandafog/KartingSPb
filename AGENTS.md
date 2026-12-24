@@ -11,10 +11,9 @@ This repository contains the SwiftUI app for iOS 17 and later. [KartingSPb-Andro
 ## Working across repositories
 
 - Check `git status -sb` in each repository you intend to change. Read its own `AGENTS.md` before editing. Keep commits separate and link dependent pull requests.
-- The Xcode project and `project.yml` use the sibling checkout at `../KartingCore`. Follow the [setup instructions](README.md#build-on-macos) if it is missing. Check its current revision and local changes before switching versions. Android may be using the same checkout.
+- Use the exact release in `project.yml` and the checked-in Xcode `Package.resolved`. A separate checkout is only required when working on the package itself.
 - Put shared account and race models, Activity Box request construction, response parsing, pilot matching, live feed state, and lap calculations in KartingCore. Keep SwiftUI, Keychain, network transport, and iOS lifecycle handling here. `Shared/` is for the iOS app and widget.
-- For a core change, run `swift test --package-path ../KartingCore` and exercise the affected iOS paths. If the Swift API or data format changes, check the Android bridge with the same revision.
-- Before relying on a new core version, make its commit available on GitHub. Update the exact SHA and step label in [tests.yml](.github/workflows/tests.yml) and the tag in the README together. Local Xcode builds use the files on disk regardless of the CI pin.
+- Run `swift test` in the KartingCore repository for shared changes. After publication, [update the package manually](README.md#updating-kartingcore) and run `make ci`. Keep the resolved commit, generated Xcode project and bundled venue configuration in sync. Android has an independent version pin.
 
 ## Issue tracking
 

@@ -2,13 +2,19 @@
 
 build:
 	xcodebuild -project Karting.xcodeproj -scheme Karting -configuration Debug \
-		-destination 'generic/platform=iOS Simulator' -derivedDataPath DerivedData \
+		-onlyUsePackageVersionsFromResolvedFile -destination 'generic/platform=iOS Simulator' -derivedDataPath DerivedData \
 		CODE_SIGNING_ALLOWED=NO build
 
 test:
 	sh Scripts/test.sh
 
 ci: test
+	cmp DerivedData/Tests/SourcePackages/checkouts/KartingCore/Resources/ActivityBoxVenues.json Karting/Resources/ActivityBoxVenues.json
+
+.PHONY: resolve-core
+resolve-core: project
+	xcodebuild -resolvePackageDependencies -project Karting.xcodeproj -scheme Karting -derivedDataPath DerivedData
+	cp DerivedData/SourcePackages/checkouts/KartingCore/Resources/ActivityBoxVenues.json Karting/Resources/
 
 lint:
 	swiftlint lint --strict --no-cache

@@ -46,7 +46,6 @@
 		5DC7E40BA92ED60B47699E6B /* PilotModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = C51374EACEDF237E18950980 /* PilotModels.swift */; };
 		60A4B9C26498181DB04D8167 /* ArchivedPilotSearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE3CA40E090E48248BAA4CA4 /* ArchivedPilotSearchView.swift */; };
 		63322F0E4098E3252468F979 /* RaceContinuation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5200D1DB7C00A38857E21127 /* RaceContinuation.swift */; };
-		64427D2C1E892E6CF7982767 /* ActivityBoxVenues.json in Resources */ = {isa = PBXBuildFile; fileRef = 45F2C1BFFC3B60A17C27BD90 /* ActivityBoxVenues.json */; };
 		64D3C0904DE91037643399FB /* RaceActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68D6F102CF420ADC909C436A /* RaceActivityAttributes.swift */; };
 		6652337FBE140591FC000806 /* ActivityBoxAccount.swift in Sources */ = {isa = PBXBuildFile; fileRef = A83319744851219D4EF19385 /* ActivityBoxAccount.swift */; };
 		6682F5127E925604756B1529 /* HTTPTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FC80F00F1FFE1CA4D72F008 /* HTTPTransport.swift */; };
@@ -111,6 +110,7 @@
 		EC0AE253F2695254314AD2DA /* LiveTimingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A21817EF59C4415ADB7FEDCF /* LiveTimingTests.swift */; };
 		ED56542EEA86BF32ED3F3516 /* ActivityBoxProfileProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3641386EFCA349C52541A963 /* ActivityBoxProfileProbe.swift */; };
 		EDFB9F837C681E7CA9741698 /* WebSocketTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADAED5AE0FA608B48E1E9FF7 /* WebSocketTransport.swift */; };
+		F21E03D66776A4A64E6E9F9F /* ActivityBoxVenues.json in Resources */ = {isa = PBXBuildFile; fileRef = D2B76E70A994BB4279CF0AA0 /* ActivityBoxVenues.json */; };
 		F244C78FCA7866DD65C1F3A6 /* PrimoPersonalRaceLapsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37FC055A2DE8F05E9BF30ABC /* PrimoPersonalRaceLapsView.swift */; };
 		F3DD78041E0EDCEE720A254E /* ActivityBoxKartLapStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 667C321B1D77C5CBA2236701 /* ActivityBoxKartLapStore.swift */; };
 		F46BF53F7E70D958C20EEA92 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = FD18E893C49DA25EDA697958 /* Localizable.xcstrings */; };
@@ -185,7 +185,6 @@
 		37FC055A2DE8F05E9BF30ABC /* PrimoPersonalRaceLapsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrimoPersonalRaceLapsView.swift; sourceTree = "<group>"; };
 		39B9811470C4724379279B02 /* RaceArchiveRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RaceArchiveRepository.swift; sourceTree = "<group>"; };
 		44CB36BE4B70FD6652BDB71F /* PrimoMemberProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrimoMemberProfile.swift; sourceTree = "<group>"; };
-		45F2C1BFFC3B60A17C27BD90 /* ActivityBoxVenues.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ActivityBoxVenues.json; sourceTree = "<group>"; };
 		4743608B5519D436E580B522 /* PrimoRecords.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrimoRecords.swift; sourceTree = "<group>"; };
 		4872D5CC0D4D55073CEEC04E /* ApexLiveState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApexLiveState.swift; sourceTree = "<group>"; };
 		4962AA053FD04037FB236D63 /* DriverDisplayLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriverDisplayLayout.swift; sourceTree = "<group>"; };
@@ -236,7 +235,6 @@
 		A83319744851219D4EF19385 /* ActivityBoxAccount.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityBoxAccount.swift; sourceTree = "<group>"; };
 		A91B4C9166B96D0CBB290D58 /* LiveTimingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveTimingView.swift; sourceTree = "<group>"; };
 		AA0DBEAD0F1E6D90BB86B86F /* RacePresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RacePresentation.swift; sourceTree = "<group>"; };
-		AD7C6555393AB8320525E264 /* KartingCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = KartingCore; path = ../KartingCore; sourceTree = SOURCE_ROOT; };
 		ADAED5AE0FA608B48E1E9FF7 /* WebSocketTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebSocketTransport.swift; sourceTree = "<group>"; };
 		AE3CA40E090E48248BAA4CA4 /* ArchivedPilotSearchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArchivedPilotSearchView.swift; sourceTree = "<group>"; };
 		AE698FDC4090FF662AD4548D /* PrimoDebugCabinet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrimoDebugCabinet.swift; sourceTree = "<group>"; };
@@ -253,6 +251,7 @@
 		C51374EACEDF237E18950980 /* PilotModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PilotModels.swift; sourceTree = "<group>"; };
 		C81BA88BAF3D941AB1390479 /* ActivityBoxBootstrap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityBoxBootstrap.swift; sourceTree = "<group>"; };
 		CD2254182822042671A83952 /* PilotLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PilotLibrary.swift; sourceTree = "<group>"; };
+		D2B76E70A994BB4279CF0AA0 /* ActivityBoxVenues.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ActivityBoxVenues.json; sourceTree = "<group>"; };
 		DAF0794E5DB01D9F08904AC8 /* ActivityBoxObservedRace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityBoxObservedRace.swift; sourceTree = "<group>"; };
 		DF10D5E13B6717C0409881CC /* APISettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APISettingsView.swift; sourceTree = "<group>"; };
 		E08C2F7E569115336F6F0A7D /* DriverDisplayOrientation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriverDisplayOrientation.swift; sourceTree = "<group>"; };
@@ -291,14 +290,6 @@
 				6DDA35200C1B7D48DB5B9627 /* RaceHistoryView.swift */,
 			);
 			path = Archive;
-			sourceTree = "<group>";
-		};
-		0C3F5926BCAE9B2315A5BE5E /* Packages */ = {
-			isa = PBXGroup;
-			children = (
-				AD7C6555393AB8320525E264 /* KartingCore */,
-			);
-			name = Packages;
 			sourceTree = "<group>";
 		};
 		0F4682BFC21EC0D7BBCB8193 /* Shared */ = {
@@ -412,23 +403,12 @@
 			path = ActivityBox;
 			sourceTree = "<group>";
 		};
-		6392EAA490BBC34BEE1A96F7 /* Resources */ = {
-			isa = PBXGroup;
-			children = (
-				45F2C1BFFC3B60A17C27BD90 /* ActivityBoxVenues.json */,
-			);
-			name = Resources;
-			path = ../KartingCore/Resources;
-			sourceTree = "<group>";
-		};
 		67430ED10555DE7A8A8308AC = {
 			isa = PBXGroup;
 			children = (
 				1CB290A3B919BEEF87184018 /* AppIcon.icon */,
 				C0473DE8918F034A3FE1955C /* Karting */,
-				0C3F5926BCAE9B2315A5BE5E /* Packages */,
 				F429086C456DCD7330D6C4AA /* RaceWidget */,
-				6392EAA490BBC34BEE1A96F7 /* Resources */,
 				FA95377928B55A982965C429 /* Shared */,
 				E839F4C7FFA44E7D36CA5062 /* Tests */,
 				F3BA6A265AC420F01ED78BDA /* Products */,
@@ -504,6 +484,7 @@
 		C3B9DA126BF0C446F9220A57 /* Resources */ = {
 			isa = PBXGroup;
 			children = (
+				D2B76E70A994BB4279CF0AA0 /* ActivityBoxVenues.json */,
 				2B46B8807C95EE0253366022 /* Assets.xcassets */,
 				E0E5743227A384837DC467CA /* InfoPlist.xcstrings */,
 				FD18E893C49DA25EDA697958 /* Localizable.xcstrings */,
@@ -689,7 +670,7 @@
 			mainGroup = 67430ED10555DE7A8A8308AC;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
-				4ACF361B695D2F6BE201F72E /* XCLocalSwiftPackageReference "../KartingCore" */,
+				2FF2CD6E925BE22A27B7A360 /* XCRemoteSwiftPackageReference "KartingCore" */,
 			);
 			preferredProjectObjectVersion = 77;
 			projectDirPath = "";
@@ -716,7 +697,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				64427D2C1E892E6CF7982767 /* ActivityBoxVenues.json in Resources */,
+				F21E03D66776A4A64E6E9F9F /* ActivityBoxVenues.json in Resources */,
 				2260848EC7B102B302D3CDDD /* AppIcon.icon in Resources */,
 				8F87BCBA5333E83A78A48377 /* Assets.xcassets in Resources */,
 				239D07486D3A02EAB4C7CEFA /* InfoPlist.xcstrings in Resources */,
@@ -1160,16 +1141,21 @@
 		};
 /* End XCConfigurationList section */
 
-/* Begin XCLocalSwiftPackageReference section */
-		4ACF361B695D2F6BE201F72E /* XCLocalSwiftPackageReference "../KartingCore" */ = {
-			isa = XCLocalSwiftPackageReference;
-			relativePath = ../KartingCore;
+/* Begin XCRemoteSwiftPackageReference section */
+		2FF2CD6E925BE22A27B7A360 /* XCRemoteSwiftPackageReference "KartingCore" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/panandafog/KartingCore.git";
+			requirement = {
+				kind = exactVersion;
+				version = 0.14.0;
+			};
 		};
-/* End XCLocalSwiftPackageReference section */
+/* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
 		833125DBD775C581F19E0E3B /* KartingCore */ = {
 			isa = XCSwiftPackageProductDependency;
+			package = 2FF2CD6E925BE22A27B7A360 /* XCRemoteSwiftPackageReference "KartingCore" */;
 			productName = KartingCore;
 		};
 /* End XCSwiftPackageProductDependency section */

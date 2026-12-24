@@ -1,0 +1,27 @@
+{
+  "premium": {
+    "venue": "pitstoppremium",
+    "server": "backend-ru.sms-timing.com",
+    "message": "U2FsdGVkX18rIZqcTUPJDtia87FzLgR0L3J8LgAlk5M="
+  },
+  "narvskaya": {
+    "venue": "pitstopnarvskaya",
+    "server": "backend-ru.sms-timing.com",
+    "message": "U2FsdGVkX18HqSIw0gI7fqEdGedvuXhYfmtkQ5vWIpv28VLCsI/UCaz7nWiVaQKU"
+  },
+  "drive": {
+    "venue": "psdrive",
+    "server": "backend.sms-timing.com",
+    "message": "U2FsdGVkX18DJt0xHDDVhz3kZwTcoF5zAJb65xcPAw0="
+  },
+  "pulkovo": {
+    "venue": "pitstoppulkovo",
+    "server": "backend-ru.sms-timing.com",
+    "message": "U2FsdGVkX1+pO8dNsrZewxKJsVdKR3pysUc+uBjKjYc="
+  },
+  "revo": {
+    "venue": "pitstoprevo",
+    "server": "backend.sms-timing.com",
+    "message": "U2FsdGVkX1/5ULLF/r9kAu4XMAB0ZFS8mTJ9vfFVTg4="
+  }
+}
