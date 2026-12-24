@@ -270,7 +270,9 @@ private struct PersonalRaceTestSettings: View {
     @Environment(PersonalRaceMonitor.self) private var monitor
     @Environment(\.demo) private var demo
     @State private var showingSettings = false
-    @State private var audioOnly = false
+    @State private var prefersAudioOnly = EngineerTestRace.defaultAudioOnly
+
+    private var audioOnly: Bool { prefersAudioOnly && monitor.engineer.playback != .system }
 
     var body: some View {
         @Bindable var engineer = monitor.engineer
@@ -291,14 +293,14 @@ private struct PersonalRaceTestSettings: View {
                 }
             } else if !demo.active {
                 Section {
-                    Toggle("Только фоновое аудио", isOn: $audioOnly)
+                    Toggle("Только фоновое аудио", isOn: Binding(get: { audioOnly }, set: { prefersAudioOnly = $0 }))
                         .disabled(engineer.playback == .system)
                     Button("Тестовый заезд на 12 минут", systemImage: "play.circle") {
-                        monitor.startSimulation(on: track, audioOnly: audioOnly && engineer.playback != .system)
+                        monitor.startSimulation(on: track, audioOnly: audioOnly)
                     }
                     .disabled(monitor.engineer.entry != nil)
                 } footer: {
-                    if audioOnly && engineer.playback != .system {
+                    if audioOnly {
                         Text("Без системной задачи. Дождитесь приветствия и готовности голоса, затем заблокируйте экран.")
                     } else {
                         Text("24 круга без подключения к табло. Перед блокировкой экрана дождитесь включения фонового сопровождения.")
@@ -312,9 +314,6 @@ private struct PersonalRaceTestSettings: View {
                     Text("Системный").tag(RaceEngineer.Playback.system)
                 }
                 .disabled(monitor.simulation?.audioOnly == true)
-                .onChange(of: engineer.playback) { _, value in
-                    if value == .system { audioOnly = false }
-                }
                 if engineer.entry != nil, engineer.playback != .system {
                     if engineer.speechReady {
                         Label("Голос подготовлен", systemImage: "checkmark.circle")

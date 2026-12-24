@@ -984,6 +984,13 @@ struct PersonalRaceTests {
         #expect(finished.state.lapInterval == nil)
     }
 
+    @Test func simulatedRaceDefaultsToAudioAndAllowsTaskComparison() {
+        let scope = sample(driver).scope
+        let now = Date.now
+        #expect(EngineerTestRace(scope: scope, start: now).audioOnly)
+        #expect(!EngineerTestRace(scope: scope, start: now, audioOnly: false).audioOnly)
+    }
+
     @Test func simulatedRaceRunsThroughTheNormalEngineerAndFinishesOnce() {
         let start = Date.now
         let test = EngineerTestRace(scope: sample(driver).scope, start: start)

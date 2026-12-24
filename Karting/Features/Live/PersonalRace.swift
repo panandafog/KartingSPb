@@ -83,36 +83,6 @@ struct PersonalRace: Identifiable {
     }
 }
 
-#if DEBUG
-struct EngineerTestRace {
-    let scope: LiveTimingModel.Scope
-    let start: Date
-    var audioOnly = false
-    private let id = "test-" + UUID().uuidString
-
-    // Alternate 29 s and 31 s laps. A delayed poll must not replay missed crossings.
-    func sample(at date: Date) -> PersonalRace {
-        let duration = 12 * 60
-        let elapsed = min(duration, max(0, Int(date.timeIntervalSince(start))))
-        let odd = elapsed % 60 >= 29
-        let laps = elapsed / 60 * 2 + (odd ? 1 : 0)
-        let crossing = start.addingTimeInterval(Double(elapsed / 60 * 60 + (odd ? 29 : 0)))
-        let finished = elapsed == duration
-        let driver = LiveDriver(id: "test-driver", position: 1, name: "TEST", kart: "17", laps: laps,
-                                lastLap: laps == 0 ? nil : (odd ? 29_000 : 31_000),
-                                bestLap: laps == 0 ? nil : 29_000,
-                                averageLap: laps == 0 ? 30_000 : nil,
-                                previousLap: laps < 2 ? nil : (odd ? 31_000 : 29_000),
-                                lapStartedAt: finished ? nil : crossing)
-        let race = LiveRace(id: id, name: String(localized: "Тестовый заезд на 12 минут"), drivers: [driver],
-                            flag: finished ? .finished : .running, lastNewLap: crossing,
-                            progress: .remainingTime(seconds: duration - elapsed), progressObservedAt: date,
-                            startedAt: start, ranking: .position)
-        return PersonalRace(scope: scope, driver: driver, race: race, origin: .standard, received: date)
-    }
-}
-#endif
-
 @MainActor @Observable
 final class PersonalRaceMonitor {
     private let boards = Dictionary(uniqueKeysWithValues: RaceTrack.allCases.map { ($0, LiveTimingModel()) })
@@ -135,8 +105,9 @@ final class PersonalRaceMonitor {
     private var clearTestActivity = false
     private(set) var simulation: EngineerTestRace?
     private var testBoard: LiveTimingModel?
+    private var testTaskReady = false
 
-    func startSimulation(on track: RaceTrack, audioOnly: Bool = false) {
+    func startSimulation(on track: RaceTrack, audioOnly: Bool = EngineerTestRace.defaultAudioOnly) {
         guard testPilot == nil, engineer.entry == nil else { return }
         let scope = board(track).scope ?? .init(track: track, api: .standard, signedIntoActivityBox: false)
         let test = EngineerTestRace(scope: scope, start: .now, audioOnly: audioOnly)
@@ -177,11 +148,11 @@ final class PersonalRaceMonitor {
     func stopPilotTest() {
         guard testPilot != nil else { return }
         if simulation != nil { EngineerJournal.shared.record("Simulation: closed") }
+        resetEngineer()
         simulation = nil
         testBoard = nil
         testPilot = nil
         current = nil
-        resetEngineer()
         clearTestActivity = true
     }
     #endif
@@ -221,31 +192,38 @@ final class PersonalRaceMonitor {
     @ObservationIgnored private var assertion: UIBackgroundTaskIdentifier = .invalid
     @ObservationIgnored private var completion: Task<Void, Never>?
 
-    private(set) var backgroundReady = false
+    var backgroundReady: Bool {
+        guard engineer.entry != nil else { return false }
+        #if DEBUG
+        if simulation?.audioOnly == false { return testTaskReady }
+        #endif
+        return engineer.outputRunning
+    }
 
     func startEngineer(for race: PersonalRace, automatically: Bool = false) {
         guard let current, current.continuesEngineer(for: race), current.canStartEngineer,
               board(current.id).connection == .connected, Date.now.timeIntervalSince(current.received) < 90 else { return }
-        if #available(iOS 26.0, *) { RaceContinuation.shared.finish("engineer restarted") }
         engineer.start(current, automatically: automatically)
         #if DEBUG
-        if simulation?.audioOnly == true { return }
-        #endif
-        if #available(iOS 26.0, *) {
+        if simulation?.audioOnly == false, #available(iOS 26.0, *) {
+            RaceContinuation.shared.finish("engineer restarted")
             RaceContinuation.shared.start(current, on: board(current.id)) { [weak self] in
-                self?.backgroundReady = true
+                self?.testTaskReady = true
             } onEnd: { [weak self] cancelled in
                 guard let self else { return }
-                self.backgroundReady = false
+                self.testTaskReady = false
                 if cancelled { self.engineer.stop() }
                 if self.completion != nil, self.assertion == .invalid { self.endBackgroundWork() }
             }
         }
+        #endif
     }
 
     func stopEngineer() {
         engineer.stop()
-        if #available(iOS 26.0, *) { RaceContinuation.shared.finish("engineer stopped") }
+        #if DEBUG
+        if simulation?.audioOnly == false, #available(iOS 26.0, *) { RaceContinuation.shared.finish("engineer stopped") }
+        #endif
     }
 
     func automaticStartChanged() {
@@ -254,32 +232,29 @@ final class PersonalRaceMonitor {
 
     private func resetEngineer() {
         engineer.reset()
-        if #available(iOS 26.0, *) { RaceContinuation.shared.finish("engineer reset") }
+        #if DEBUG
+        if simulation?.audioOnly == false, #available(iOS 26.0, *) { RaceContinuation.shared.finish("engineer reset") }
+        #endif
     }
 
     private func updateEngineer(_ sample: PersonalRace?) {
         guard let active = engineer.entry else { return }
         board(active.id).recoverSilentFeed()
         engineer.observe(sample)
-        if #available(iOS 26.0, *) {
+        #if DEBUG
+        if simulation?.audioOnly == false, #available(iOS 26.0, *) {
             if let sample { RaceContinuation.shared.report(sample) }
             if engineer.entry == nil { RaceContinuation.shared.finish("session ended") }
         }
-    }
-
-    private func canContinue(_ entry: PersonalRace) -> Bool {
-        #if DEBUG
-        if simulation?.audioOnly == true { return engineer.outputRunning }
         #endif
-        if #available(iOS 26.0, *) { return RaceContinuation.shared.running(for: entry) }
-        return false
     }
 
     private func continueTiming(_ entry: PersonalRace, library: PilotLibrary, primo: PrimoSession) {
         board(entry.id).recordDiagnostic("Continued: entering background")
         completion = Task { [weak self] in
+            defer { if !Task.isCancelled { self?.endBackgroundWork() } }
             while !Task.isCancelled {
-                guard let self, let active = self.engineer.entry, self.canContinue(active) else { return }
+                guard let self, let active = self.engineer.entry, self.backgroundReady else { return }
                 let sample = self.candidate(entry.id, library: library, primo: primo)
                 if let sample, sample.continuesEngineer(for: active) {
                     self.current = sample
@@ -300,17 +275,17 @@ final class PersonalRaceMonitor {
         endBackgroundWork(resuming: true)
     }
 
-    // Without a running continued task, finish only the lap already being timed.
+    // A race without active audio only gets a short window to finish the current lap.
     func enterBackground(library: PilotLibrary, primo: PrimoSession) {
         guard assertion == .invalid, completion == nil, !backgroundFinished else { return }
-        if let entry = engineer.entry {
-            if canContinue(entry) {
-                continueTiming(entry, library: library, primo: primo)
-                return
-            }
-            if #available(iOS 26.0, *) { RaceContinuation.shared.finish("not launched before background") }
+        if let entry = engineer.entry, backgroundReady {
+            continueTiming(entry, library: library, primo: primo)
+            return
         }
-        if engineer.entry != nil { EngineerJournal.shared.record("Background: no continued task, current lap only") }
+        #if DEBUG
+        if simulation?.audioOnly == false, #available(iOS 26.0, *) { RaceContinuation.shared.finish("not launched before background") }
+        #endif
+        if engineer.entry != nil { EngineerJournal.shared.record("Background: current lap only") }
         guard let entry = current, entry.canFinishLap, publisher.isActive(entry) || engineer.entry != nil else {
             backgroundFinished = true
             return
@@ -334,6 +309,12 @@ final class PersonalRaceMonitor {
                 self.updateEngineer(sample)
                 let updated = await self.publisher.updateInBackground(sample)
                 guard !Task.isCancelled, updated || self.engineer.entry != nil else { break }
+                // Locking during voice preparation can put us here before the greeting starts.
+                if self.backgroundReady {
+                    self.endBackgroundWork(resuming: true)
+                    self.continueTiming(sample, library: library, primo: primo)
+                    return
+                }
                 if sample.completedLap(since: entry) { break }
                 do { try await Task.sleep(for: .seconds(1)) } catch { return }
             }

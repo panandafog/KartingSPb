@@ -107,18 +107,6 @@ struct RaceVoiceControls: View {
     }
 
     @ViewBuilder private var backgroundStatus: some View {
-        #if DEBUG
-        if monitor.simulation?.audioOnly == true {
-            Text("Только фоновое аудио")
-        } else {
-            taskStatus
-        }
-        #else
-        taskStatus
-        #endif
-    }
-
-    @ViewBuilder private var taskStatus: some View {
         if monitor.backgroundReady {
             Text("Фоновое сопровождение включено")
         } else {

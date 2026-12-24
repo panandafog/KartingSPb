@@ -85,9 +85,7 @@ final class EngineerSpeechPlayer {
     private var clips: [String: EngineerClip] = [:]
     private var preparation: Task<Void, Never>?
     private var engine: AVAudioEngine?
-    #if DEBUG
     var outputRunning: Bool { engine?.isRunning == true }
-    #endif
     private var node: AVAudioPlayerNode?
     private var playbackID: UUID?
     private var timeout: Task<Void, Never>?

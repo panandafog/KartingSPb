@@ -1,5 +1,36 @@
+#if DEBUG
 import BackgroundTasks
+import KartingCore
 import UIKit
+
+struct EngineerTestRace {
+    let scope: LiveTimingModel.Scope
+    let start: Date
+    static let defaultAudioOnly = true
+    var audioOnly = Self.defaultAudioOnly
+    private let id = "test-" + UUID().uuidString
+
+    // Alternate 29 s and 31 s laps. A delayed poll must not replay missed crossings.
+    func sample(at date: Date) -> PersonalRace {
+        let duration = 12 * 60
+        let elapsed = min(duration, max(0, Int(date.timeIntervalSince(start))))
+        let odd = elapsed % 60 >= 29
+        let laps = elapsed / 60 * 2 + (odd ? 1 : 0)
+        let crossing = start.addingTimeInterval(Double(elapsed / 60 * 60 + (odd ? 29 : 0)))
+        let finished = elapsed == duration
+        let driver = LiveDriver(id: "test-driver", position: 1, name: "TEST", kart: "17", laps: laps,
+                                lastLap: laps == 0 ? nil : (odd ? 29_000 : 31_000),
+                                bestLap: laps == 0 ? nil : 29_000,
+                                averageLap: laps == 0 ? 30_000 : nil,
+                                previousLap: laps < 2 ? nil : (odd ? 31_000 : 29_000),
+                                lapStartedAt: finished ? nil : crossing)
+        let race = LiveRace(id: id, name: String(localized: "Тестовый заезд на 12 минут"), drivers: [driver],
+                            flag: finished ? .finished : .running, lastNewLap: crossing,
+                            progress: .remainingTime(seconds: duration - elapsed), progressObservedAt: date,
+                            startedAt: start, ranking: .position)
+        return PersonalRace(scope: scope, driver: driver, race: race, origin: .standard, received: date)
+    }
+}
 
 /// Fix the measurement at launch. Untimed sessions report real crossings without a target.
 struct RaceWorkProgress {
@@ -83,12 +114,7 @@ final class RaceContinuation {
         }
     }
 
-    func running(for race: PersonalRace) -> Bool {
-        guard let entry, race.continuesEngineer(for: entry) else { return false }
-        return task != nil
-    }
-
-    // Both launch paths start in the foreground for a specific detected race.
+    // Only the opt-in Debug simulation compares this task against background audio.
     func start(_ race: PersonalRace, on board: LiveTimingModel, onLaunch: @escaping () -> Void,
                onEnd: @escaping (_ cancelled: Bool) -> Void) {
         guard entry == nil, race.canStartEngineer, UIApplication.shared.applicationState == .active else { return }
@@ -184,3 +210,4 @@ final class RaceContinuation {
         callback?(cancelled)
     }
 }
+#endif
