@@ -6,12 +6,15 @@ import WidgetKit
 struct RaceWidget: Widget {
     typealias Context = ActivityViewContext<RaceActivityAttributes>
 
+    // The Live Activity host can supply a blue system accent. Load the shared asset directly.
+    private let raceAccent = Color(.accent)
+
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: RaceActivityAttributes.self) { context in
             VStack(alignment: .leading, spacing: 12) {
                 heading(context)
                 HStack(spacing: 12) {
-                    if let kart = context.state.kart { metric("Kart", "#" + kart).foregroundStyle(Color.accentColor) }
+                    if let kart = context.state.kart { metric("Kart", "#" + kart).foregroundStyle(raceAccent) }
                     if let best = context.state.best { metric("Best lap", best) }
                     if let place = context.state.position { metric("Position", "P\(place)") }
                     lapCount(context.state)
@@ -20,11 +23,11 @@ struct RaceWidget: Widget {
             .padding()
             .activityBackgroundTint(.black)
             .foregroundStyle(.white)
-            .activitySystemActionForegroundColor(Color.accentColor)
+            .activitySystemActionForegroundColor(raceAccent)
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    if let kart = context.state.kart { metric("Kart", "#" + kart).foregroundStyle(Color.accentColor) }
+                    if let kart = context.state.kart { metric("Kart", "#" + kart).foregroundStyle(raceAccent) }
                 }
                 DynamicIslandExpandedRegion(.center) {
                     if let best = context.state.best { metric("Best lap", best) }
@@ -49,7 +52,7 @@ struct RaceWidget: Widget {
             } minimal: {
                 badge(context)
             }
-            .keylineTint(Color.accentColor)
+            .keylineTint(raceAccent)
         }
     }
 
@@ -64,12 +67,12 @@ struct RaceWidget: Widget {
             }
         }
         .lineLimit(1)
-        .foregroundStyle(Color.accentColor)
+        .foregroundStyle(raceAccent)
     }
 
     private func heading(_ context: Context) -> some View {
         HStack(spacing: 6) {
-            Image(systemName: context.isStale ? "clock" : "flag.checkered").foregroundStyle(Color.accentColor)
+            Image(systemName: context.isStale ? "clock" : "flag.checkered").foregroundStyle(raceAccent)
             Text(context.attributes.club).lineLimit(1)
             Spacer(minLength: 0)
             if context.state.finished { Text("Finish") }
