@@ -927,6 +927,31 @@ struct PersonalRaceTests {
     }
 
     #if DEBUG
+    @Test func simulatedRaceRunsThroughTheNormalEngineerAndFinishesOnce() {
+        let start = Date.now
+        let test = EngineerTestRace(scope: sample(driver).scope, start: start)
+        let initial = test.sample(at: start)
+        var radio = RaceAnnouncements()
+        let settings = EngineerSettings()
+        let work = RaceWorkProgress(initial)
+        radio.start(initial, settings: settings)
+        #expect(initial.driver.laps == 0)
+        #expect(work.total == 721)
+        var cues = 0
+        for seconds in stride(from: 3, through: 720, by: 3) {
+            let entry = test.sample(at: start.addingTimeInterval(Double(seconds)))
+            #expect(entry.continuesEngineer(for: initial))
+            #expect(work.completed(entry) == (seconds == 720 ? work.total : Int64(seconds)))
+            if radio.next(entry, settings: settings) != nil { cues += 1 }
+            #expect(cues == seconds / 30)
+        }
+        let after = test.sample(at: start.addingTimeInterval(750))
+        #expect(after.driver.laps == 24)
+        #expect(after.state.finished)
+        #expect(radio.entry == nil)
+        #expect(radio.next(after, settings: settings) == nil)
+    }
+
     @Test func testPilotFollowsOnlyTheSelectedRaceAndRow() {
         let start = sample(driver)
         func update(_ entry: PersonalRace) -> PersonalRace? {

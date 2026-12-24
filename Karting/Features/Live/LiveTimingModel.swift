@@ -211,6 +211,18 @@ final class LiveTimingModel {
     }
 
     #if DEBUG
+    func simulate(_ sample: PersonalRace) {
+        if race?.drivers.first?.laps != sample.driver.laps {
+            EngineerJournal.shared.record("Simulation: lap \(sample.driver.laps ?? 0)")
+        }
+        scope = sample.scope
+        origin = sample.origin
+        connection = .connected
+        lastPacketAt = sample.received
+        estimates.update(sample.race, at: sample.received)
+        race = sample.race
+    }
+
     func debugReport(for scope: Scope, at date: Date = .now) -> String {
         let current = self.scope == scope
         let board = current ? race : nil

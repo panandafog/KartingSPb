@@ -268,37 +268,63 @@ struct DemoSignInHint: View {
 private struct PersonalRaceTestSettings: View {
     let track: RaceTrack
     @Environment(PersonalRaceMonitor.self) private var monitor
+    @Environment(\.demo) private var demo
+    @State private var showingSettings = false
 
     var body: some View {
-        let entries = monitor.testEntries(on: track)
         List {
             if let active = monitor.testPilot {
                 Section("Пилот для проверки") {
                     pilot(active.driver)
+                    if monitor.simulation != nil {
+                        Text(active.race.name)
+                        LabeledContent("Круги", value: "\(active.driver.laps ?? 0) / 24")
+                        if active.canStartEngineer {
+                            RaceVoiceControls(monitor: monitor, race: active, showingSettings: $showingSettings)
+                        } else {
+                            Text("Финиш")
+                        }
+                    }
                     Button("Остановить проверку", role: .destructive) { monitor.stopPilotTest() }
                 }
-            }
-            Section {
-                if entries.isEmpty {
-                    Text("Сейчас на табло нет доступных пилотов.").foregroundStyle(.secondary)
-                } else {
-                    ForEach(entries, id: \.driver.id) { entry in
-                        Button {
-                            monitor.startPilotTest(entry)
-                        } label: {
-                            pilot(entry.driver)
-                        }
-                        .disabled(monitor.testPilot?.sameEntry(as: entry) == true)
+            } else if !demo.active {
+                Section {
+                    Button("Тестовый заезд на 12 минут", systemImage: "play.circle") {
+                        monitor.startSimulation(on: track)
                     }
+                    .disabled(monitor.engineer.entry != nil)
+                } footer: {
+                    Text("24 круга без подключения к табло. Перед блокировкой экрана дождитесь включения фонового сопровождения.")
                 }
-            } header: {
-                Text(track.clubName)
-            } footer: {
-                Text("Выберите пилота для проверки личного заезда. Профиль не изменится. Для голосовых объявлений включите гоночного инженера.")
             }
+            if monitor.simulation == nil { livePilots }
         }
         .navigationTitle("Проверка участия в заезде")
         .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(isPresented: $showingSettings) { RaceEngineerSettings() }
+        .modifier(DebugOptionsToolbar(report: { EngineerJournal.shared.report }, allowsSaving: true, filename: "Race-Engineer.txt"))
+    }
+
+    private var livePilots: some View {
+        let entries = monitor.testEntries(on: track)
+        return Section {
+            if entries.isEmpty {
+                Text("Сейчас на табло нет доступных пилотов.").foregroundStyle(.secondary)
+            } else {
+                ForEach(entries, id: \.driver.id) { entry in
+                    Button {
+                        monitor.startPilotTest(entry)
+                    } label: {
+                        pilot(entry.driver)
+                    }
+                    .disabled(monitor.testPilot?.sameEntry(as: entry) == true)
+                }
+            }
+        } header: {
+            Text(track.clubName)
+        } footer: {
+            Text("Выберите пилота для проверки личного заезда. Профиль не изменится. Для голосовых объявлений включите гоночного инженера.")
+        }
     }
 
     private func pilot(_ driver: LiveDriver) -> some View {

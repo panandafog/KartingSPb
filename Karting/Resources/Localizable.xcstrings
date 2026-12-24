@@ -155,6 +155,28 @@
         }
       }
     },
+    "24 круга без подключения к табло. Перед блокировкой экрана дождитесь включения фонового сопровождения." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "24 laps without a live feed. Wait for background race tracking to turn on before locking the screen."
+          }
+        }
+      }
+    },
+    "Тестовый заезд на 12 минут" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "12-minute test race"
+          }
+        }
+      }
+    },
     "Проверка участия в заезде" : {
       "extractionState" : "manual",
       "localizations" : {

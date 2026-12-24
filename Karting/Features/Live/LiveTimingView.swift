@@ -83,11 +83,15 @@ struct LiveTimingView: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
-                if model.scope == scope, let origin = model.origin {
-                    DataSourceNotice(DataSource.live(on: track, origin: origin))
-                } else if track == .primo {
-                    DataSourceNotice(.apexLive)
+                #if DEBUG
+                if monitor.simulation?.scope.track != track {
+                    if model.scope == scope, let origin = model.origin {
+                        DataSourceNotice(DataSource.live(on: track, origin: origin))
+                    } else if track == .primo {
+                        DataSourceNotice(.apexLive)
+                    }
                 }
+                #endif
             }
 
             if race == nil && (model.scope != scope || model.connection == .connecting) {

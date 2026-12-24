@@ -81,6 +81,34 @@ struct PersonalRace: Identifiable {
     }
 }
 
+#if DEBUG
+struct EngineerTestRace {
+    let scope: LiveTimingModel.Scope
+    let start: Date
+    private let id = "test-" + UUID().uuidString
+
+    // Alternate 29 s and 31 s laps. A delayed poll must not replay missed crossings.
+    func sample(at date: Date) -> PersonalRace {
+        let duration = 12 * 60
+        let elapsed = min(duration, max(0, Int(date.timeIntervalSince(start))))
+        let odd = elapsed % 60 >= 29
+        let laps = elapsed / 60 * 2 + (odd ? 1 : 0)
+        let crossing = start.addingTimeInterval(Double(elapsed / 60 * 60 + (odd ? 29 : 0)))
+        let finished = elapsed == duration
+        let driver = LiveDriver(id: "test-driver", position: 1, name: "TEST", kart: "17", laps: laps,
+                                lastLap: laps == 0 ? nil : (odd ? 29_000 : 31_000),
+                                bestLap: laps == 0 ? nil : 29_000,
+                                previousLap: laps < 2 ? nil : (odd ? 31_000 : 29_000),
+                                lapStartedAt: finished ? nil : crossing)
+        let race = LiveRace(id: id, name: String(localized: "Тестовый заезд на 12 минут"), drivers: [driver],
+                            flag: finished ? .finished : .running, lastNewLap: crossing,
+                            progress: .remainingTime(seconds: duration - elapsed), progressObservedAt: date,
+                            startedAt: start, ranking: .position)
+        return PersonalRace(scope: scope, driver: driver, race: race, origin: .standard, received: date)
+    }
+}
+#endif
+
 @MainActor @Observable
 final class PersonalRaceMonitor {
     private let boards = Dictionary(uniqueKeysWithValues: RaceTrack.allCases.map { ($0, LiveTimingModel()) })
@@ -90,16 +118,37 @@ final class PersonalRaceMonitor {
     var primoMatch: (member: String, reference: PrimoLiveDriverReference)?
 
     func board(_ track: RaceTrack) -> LiveTimingModel {
+        #if DEBUG
+        if simulation?.scope.track == track, let testBoard { return testBoard }
+        #endif
         // Constructed from all cases above.
-        boards[track]!
+        return boards[track]!
     }
 
     #if DEBUG
     var bannerPreviewTrack: RaceTrack?
     private(set) var testPilot: PersonalRace?
     private var clearTestActivity = false
+    private(set) var simulation: EngineerTestRace?
+    private var testBoard: LiveTimingModel?
+
+    func startSimulation(on track: RaceTrack) {
+        guard testPilot == nil, engineer.entry == nil else { return }
+        let scope = board(track).scope ?? .init(track: track, api: .standard, signedIntoActivityBox: false)
+        let test = EngineerTestRace(scope: scope, start: .now)
+        let sample = test.sample(at: test.start)
+        let model = LiveTimingModel()
+        model.simulate(sample)
+        testBoard = model
+        simulation = test
+        testPilot = sample
+        current = sample
+        EngineerJournal.shared.record("Simulation: 12 min, 24 laps, offline")
+        if engineer.shouldAutoStart(sample) { startEngineer(for: sample, automatically: true) }
+    }
 
     func testEntries(on track: RaceTrack) -> [PersonalRace] {
+        guard simulation == nil else { return [] }
         let model = board(track)
         guard model.connection == .connected, let scope = model.scope, let origin = model.origin,
               let race = model.race, let received = model.lastPacketAt,
@@ -123,6 +172,9 @@ final class PersonalRaceMonitor {
 
     func stopPilotTest() {
         guard testPilot != nil else { return }
+        if simulation != nil { EngineerJournal.shared.record("Simulation: closed") }
+        simulation = nil
+        testBoard = nil
         testPilot = nil
         current = nil
         resetEngineer()
@@ -132,6 +184,12 @@ final class PersonalRaceMonitor {
 
     private func candidate(_ track: RaceTrack, library: PilotLibrary, primo: PrimoSession) -> PersonalRace? {
         let model = board(track)
+        #if DEBUG
+        if let simulation {
+            guard simulation.scope.track == track else { return nil }
+            model.simulate(simulation.sample(at: .now))
+        }
+        #endif
         guard let scope = model.scope, let origin = model.origin, let race = model.race,
               model.connection == .connected, let received = model.lastPacketAt,
               Date.now.timeIntervalSince(received) < 90 else { return nil }
