@@ -39,6 +39,8 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.panandafog.karting
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Karting SPb
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         TARGETED_DEVICE_FAMILY: '1,2'
@@ -57,6 +59,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.panandafog.karting.race
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_FILE: RaceWidget/Info.plist
+        INFOPLIST_KEY_CFBundleDisplayName: Karting SPb
         SKIP_INSTALL: YES
         APPLICATION_EXTENSION_API_ONLY: YES
   KartingTests:
