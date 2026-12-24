@@ -2,7 +2,9 @@
 
 Karting SPb is an iOS app for karting tracks in Saint Petersburg, Russia. It aggregates data from multiple timing APIs and public race archives so you can follow live races, review lap-by-lap results, and compare drivers and karts in one place.
 
-[Join the public beta on TestFlight](https://testflight.apple.com/join/Ynr6T8mq)
+[iOS on the App Store](https://apps.apple.com/app/id6843827187) · [Download the latest Android APK](https://github.com/panandafog/KartingSPb-Android/releases/latest/download/KartingSPb-arm64-v8a.apk) · [iOS beta on TestFlight](https://testflight.apple.com/join/Ynr6T8mq)
+
+[iOS source](https://github.com/panandafog/KartingSPb) · [Android source](https://github.com/panandafog/KartingSPb-Android) · [Shared Swift package](https://github.com/panandafog/KartingCore)
 
 ## Features
 
