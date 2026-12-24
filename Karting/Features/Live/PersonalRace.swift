@@ -190,7 +190,8 @@ final class PersonalRaceMonitor {
     }
 
     private func updateEngineer(_ sample: PersonalRace?) {
-        guard engineer.entry != nil else { return }
+        guard let active = engineer.entry else { return }
+        board(active.id).recoverSilentFeed()
         engineer.observe(sample)
         if #available(iOS 26.0, *) {
             if let sample { RaceContinuation.shared.report(sample) }
@@ -234,15 +235,18 @@ final class PersonalRaceMonitor {
             }
             RaceContinuation.shared.finish("not launched before background")
         }
+        if engineer.entry != nil { EngineerJournal.shared.record("Background: no continued task, current lap only") }
         guard let entry = current, entry.canFinishLap, publisher.isActive(entry) || engineer.entry != nil else {
             backgroundFinished = true
             return
         }
         let app = UIApplication.shared
         assertion = app.beginBackgroundTask(withName: "Finish current kart lap") { [weak self] in
+            if self?.engineer.entry != nil { EngineerJournal.shared.record("Background: current lap expired") }
             self?.endBackgroundWork()
         }
         guard assertion != .invalid else {
+            if engineer.entry != nil { EngineerJournal.shared.record("Background: current lap rejected") }
             backgroundFinished = true
             return
         }
@@ -268,6 +272,7 @@ final class PersonalRaceMonitor {
         completion = nil
         guard assertion != .invalid else { return }
         if let current { board(current.id).recordDiagnostic("Background: lap update ended") }
+        if engineer.entry != nil { EngineerJournal.shared.record("Background: current lap ended, resuming=\(resuming)") }
         let token = assertion
         assertion = .invalid
         UIApplication.shared.endBackgroundTask(token)
@@ -276,15 +281,19 @@ final class PersonalRaceMonitor {
     func run(library: PilotLibrary, primo: PrimoSession) async {
         while !Task.isCancelled {
             let candidates = RaceTrack.allCases.compactMap { candidate($0, library: library, primo: primo) }
-            let pinned = engineer.entry.flatMap { entry in candidates.first { $0.continuesEngineer(for: entry) } }
-            current = pinned ?? candidates.max { first, second in
-                if (first.race.flag == .finished) != (second.race.flag == .finished) { return first.race.flag == .finished }
-                return (first.race.latestTiming?.date ?? first.race.startedAt ?? first.received)
-                    < (second.race.latestTiming?.date ?? second.race.startedAt ?? second.received)
+            // Another club's latest result must not end a session during a brief outage.
+            if let active = engineer.entry {
+                current = candidates.first { $0.id == active.id }
+            } else {
+                current = candidates.max { first, second in
+                    if (first.race.flag == .finished) != (second.race.flag == .finished) { return first.race.flag == .finished }
+                    return (first.race.latestTiming?.date ?? first.race.startedAt ?? first.received)
+                        < (second.race.latestTiming?.date ?? second.race.startedAt ?? second.received)
+                }
             }
             #if DEBUG
             if testPilot != nil {
-                if let current { testPilot = current } else { stopPilotTest() }
+                if let current { testPilot = current } else if engineer.entry == nil { stopPilotTest() }
             }
             if clearTestActivity {
                 clearTestActivity = false

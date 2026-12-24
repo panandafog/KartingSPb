@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 struct DebugOptionsToolbar: ViewModifier {
     let report: (@MainActor () async throws -> String)?
     var allowsSaving = false
+    var filename = "Driver-Display.txt"
     @State private var saving = false
     @State private var document: DebugText?
     @State private var exporting = false
@@ -51,7 +52,7 @@ struct DebugOptionsToolbar: ViewModifier {
                 }
             }
             .fileExporter(isPresented: $exporting, document: document, contentType: .plainText,
-                          defaultFilename: "Driver-Display.txt") { result in
+                          defaultFilename: filename) { result in
                 if case .failure(let error) = result { failure = error.localizedDescription }
                 document = nil
             }

@@ -32,6 +32,7 @@
 		2BE0C611ADD0753E14A9F696 /* DriverDisplaySettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67C43AA7E1E1A69D771655A9 /* DriverDisplaySettings.swift */; };
 		2CEEE4445950500E47A78A6A /* ActivityBoxAccountClient+SessionReads.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2890BE5F00929CF88EEF324D /* ActivityBoxAccountClient+SessionReads.swift */; };
 		3138C00932A10452F1BDA4CC /* PrimoPersonalLaps.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D352D9B05F6694A8CEA290B /* PrimoPersonalLaps.swift */; };
+		327485813D2359127A1A146D /* EngineerJournal.swift in Sources */ = {isa = PBXBuildFile; fileRef = A091923BB11F7AE548FE5D6F /* EngineerJournal.swift */; };
 		344C0AD85DBC6C1862B7D799 /* PilotCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D358C984DFF54B3152B7D46 /* PilotCardView.swift */; };
 		354C6C42BA4DA5633194D131 /* ActivityBoxRaceLicenseView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25DF394A6B61C0B94108CB90 /* ActivityBoxRaceLicenseView.swift */; };
 		46B38D5D4A4F22D53957382B /* PrimoDebugCabinet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE698FDC4090FF662AD4548D /* PrimoDebugCabinet.swift */; };
@@ -228,6 +229,7 @@
 		9B3C459541728851CC42BFAE /* Privacy-ru.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = "Privacy-ru.md"; sourceTree = "<group>"; };
 		9EE0AB7A61246828153B09F2 /* TimingProfiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimingProfiles.swift; sourceTree = "<group>"; };
 		9FA1019FA6C90C056515B005 /* PrimoBestTimesClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrimoBestTimesClient.swift; sourceTree = "<group>"; };
+		A091923BB11F7AE548FE5D6F /* EngineerJournal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngineerJournal.swift; sourceTree = "<group>"; };
 		A21817EF59C4415ADB7FEDCF /* LiveTimingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveTimingTests.swift; sourceTree = "<group>"; };
 		A36E6756CAE8946C4B779104 /* DriverResultRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriverResultRow.swift; sourceTree = "<group>"; };
 		A678F719F49B51F991F81711 /* ActivityBoxPilotDirectoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityBoxPilotDirectoryView.swift; sourceTree = "<group>"; };
@@ -460,6 +462,7 @@
 				68EA750487B546D66BAB07CD /* DriverDisplay.swift */,
 				4962AA053FD04037FB236D63 /* DriverDisplayLayout.swift */,
 				E08C2F7E569115336F6F0A7D /* DriverDisplayOrientation.swift */,
+				A091923BB11F7AE548FE5D6F /* EngineerJournal.swift */,
 				966B1D647A7DA9187F3E88DB /* LiveDriverRow.swift */,
 				24AEAFF750FDDA23CB175EA7 /* LiveTimingModel.swift */,
 				A91B4C9166B96D0CBB290D58 /* LiveTimingView.swift */,
@@ -765,6 +768,7 @@
 				2BE0C611ADD0753E14A9F696 /* DriverDisplaySettings.swift in Sources */,
 				8177A40512D1F7E22E496A61 /* DriverResultRow.swift in Sources */,
 				1DA82CA96AE14365D5309A88 /* DriverResultsView.swift in Sources */,
+				327485813D2359127A1A146D /* EngineerJournal.swift in Sources */,
 				6682F5127E925604756B1529 /* HTTPTransport.swift in Sources */,
 				6C429403DD60CACB3EC63195 /* HeatChartData.swift in Sources */,
 				FEE5A49C3272E91D0490912D /* HeatChartsView.swift in Sources */,

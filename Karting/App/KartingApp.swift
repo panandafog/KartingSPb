@@ -65,6 +65,9 @@ struct KartingApp: App {
             try primoSession.signOut()
             try await services.clearLocalData()
             try pilots.clearLocalData()
+            #if DEBUG
+            EngineerJournal.shared.clear()
+            #endif
             for key in [EngineerSettings.key, PersonalRace.bannerSetting, LoadingStyle.key, "raceTrack", "archiveAPI",
                         "showsDataSources", PilotIndexSchedule.setting,
                         "showsDebugOptions", "kartRankingSort", "rankingCategory", "kartRankingPeriod", "pilotRankingPeriod"]

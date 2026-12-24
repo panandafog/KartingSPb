@@ -1,16 +1,21 @@
 import BackgroundTasks
 import UIKit
 
-/// Fix the measurement at launch. Without a countdown, only the finish is measurable.
+/// Fix the measurement at launch. Untimed sessions report real crossings without a target.
 struct RaceWorkProgress {
-    enum Unit { case laps, seconds, finishOnly }
+    enum Unit { case laps, seconds, untimed }
     let unit: Unit
     private let remainingAtStart: Int
+    private var lastLaps: Int?
+    private var lastCrossing: Date?
+    private(set) var crossings: Int64 = 0
 
     // A zero countdown can precede the final crossing. Reserve the last step for the flag.
-    var total: Int64 { Int64(remainingAtStart) + 1 }
+    var total: Int64 { unit == .untimed ? -1 : Int64(remainingAtStart) + 1 }
 
     init(_ race: PersonalRace) {
+        lastLaps = race.driver.laps
+        lastCrossing = race.driver.lapStartedAt
         switch race.race.progress {
         case .remainingLaps(let count, _) where count > 0:
             unit = .laps
@@ -19,17 +24,39 @@ struct RaceWorkProgress {
             unit = .seconds
             remainingAtStart = seconds
         default:
-            unit = .finishOnly
+            unit = .untimed
             remainingAtStart = 0
         }
     }
 
     func completed(_ sample: PersonalRace) -> Int64? {
+        guard unit != .untimed else { return nil }
         if sample.race.flag == .finished { return total }
         switch (unit, sample.race.progress) {
         case (.laps, .remainingLaps(let count, _)), (.seconds, .remainingTime(let count)):
             return Int64(remainingAtStart - min(remainingAtStart, max(0, count)))
         default: return nil
+        }
+    }
+
+    mutating func update(_ sample: PersonalRace, progress: Progress) {
+        if unit == .untimed {
+            if let before = lastLaps, let now = sample.driver.laps {
+                crossings += Int64(max(0, now - before))
+            } else if let before = lastCrossing, let now = sample.driver.lapStartedAt, now > before {
+                crossings += 1
+            }
+            lastLaps = sample.driver.laps
+            lastCrossing = sample.driver.lapStartedAt
+            let finished = sample.race.flag == .finished
+            if finished {
+                progress.totalUnitCount = crossings + 1
+                progress.completedUnitCount = crossings + 1
+            } else if progress.completedUnitCount != crossings {
+                progress.completedUnitCount = crossings
+            }
+        } else if let count = completed(sample) {
+            progress.completedUnitCount = max(progress.completedUnitCount, count)
         }
     }
 }
@@ -66,7 +93,7 @@ final class RaceContinuation {
                onEnd: @escaping (_ cancelled: Bool) -> Void) {
         guard entry == nil, race.canStartEngineer, UIApplication.shared.applicationState == .active else { return }
         guard registered else {
-            board.recordDiagnostic("Continued: registration rejected")
+            log("registration rejected")
             return
         }
         self.board = board
@@ -79,7 +106,7 @@ final class RaceContinuation {
         request.strategy = .fail
         do {
             try BGTaskScheduler.shared.submit(request)
-            board.recordDiagnostic("Continued: submitted, awaiting launch")
+            log("submitted, awaiting launch")
         } catch {
             let failure = error as NSError
             finish("submission rejected \(failure.domain) \(failure.code)")
@@ -101,7 +128,7 @@ final class RaceContinuation {
         }
         incoming.progress.totalUnitCount = work.total
         incoming.progress.completedUnitCount = 0
-        board?.recordDiagnostic("Continued: launched, unit=\(work.unit), total=\(work.total)")
+        log("launched, unit=\(work.unit), total=\(work.total)")
         onLaunch?()
         report(entry)
     }
@@ -110,14 +137,19 @@ final class RaceContinuation {
         guard let entry else { return }
         guard sample.continuesEngineer(for: entry) else { finish("entry changed"); return }
         self.entry = sample
-        guard let task, let work else { return }
-        if let count = work.completed(sample) {
-            task.progress.completedUnitCount = max(task.progress.completedUnitCount, count)
+        guard let task, var work else { return }
+        let before = work.crossings
+        work.update(sample, progress: task.progress)
+        self.work = work
+        if work.crossings != before, sample.race.flag != .finished {
+            let count = Int(work.crossings)
+            task.updateTitle(task.title, subtitle: String(localized: "Кругов с запуска инженера: \(count)"))
         }
         if sample.received.timeIntervalSince(lastLog) >= 15 {
             lastLog = sample.received
             let background = UIApplication.shared.applicationState == .background
-            board?.recordDiagnostic("Continued: packet background=\(background), progress=\(task.progress.completedUnitCount)/\(work.total)")
+            let total = task.progress.isIndeterminate ? "unknown" : String(task.progress.totalUnitCount)
+            log("packet background=\(background), progress=\(task.progress.completedUnitCount)/\(total)")
         }
         if sample.race.flag == .finished {
             finish("finish", success: true)
@@ -126,9 +158,14 @@ final class RaceContinuation {
         }
     }
 
+    private func log(_ message: String) {
+        board?.recordDiagnostic("Continued: \(message)")
+        EngineerJournal.shared.record("Continued: \(message)")
+    }
+
     func finish(_ reason: String, success: Bool = false, cancelled: Bool = false) {
         guard entry != nil else { return }
-        board?.recordDiagnostic("Continued: \(reason)")
+        log(reason)
         if let task {
             task.expirationHandler = nil
             task.setTaskCompleted(success: success)

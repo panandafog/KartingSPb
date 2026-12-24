@@ -174,7 +174,7 @@ struct LiveTimingView: View {
         #if DEBUG
         .modifier(DebugOptionsToolbar(report: {
             await model.exportReport(for: scope, accounts: services.activityBoxAccounts)
-        }))
+        }, allowsSaving: true, filename: "Live-Timing.txt"))
         #endif
         .navigationDestination(for: LivePilotDestination.self) { destination in
             switch destination {

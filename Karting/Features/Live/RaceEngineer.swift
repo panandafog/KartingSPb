@@ -2,6 +2,24 @@ import AVFoundation
 import KartingCore
 import SwiftUI
 
+@MainActor
+struct EngineerAudioSession {
+    let outputPorts: () -> [AVAudioSession.Port]
+    let activate: () throws -> Void
+    let deactivate: () -> Void
+
+    static let live = Self(outputPorts: {
+        AVAudioSession.sharedInstance().currentRoute.outputs.map(\.portType)
+    }, activate: {
+        let session = AVAudioSession.sharedInstance()
+        // Ducking for an entire race would silence other apps between announcements.
+        try session.setCategory(.playback, mode: .voicePrompt, options: [.mixWithOthers])
+        try session.setActive(true)
+    }, deactivate: {
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    })
+}
+
 @MainActor @Observable
 final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
     var settings: EngineerSettings {
@@ -9,7 +27,7 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
             if let data = try? JSONEncoder().encode(settings) {
                 UserDefaults.standard.set(data, forKey: EngineerSettings.key)
             }
-            if settings.requiresHeadphones != oldValue.requiresHeadphones { stopSpeech() }
+            if settings.requiresHeadphones != oldValue.requiresHeadphones { refreshAudioRoute() }
         }
     }
 
@@ -17,25 +35,29 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
     var entry: PersonalRace? { announcements.entry }
     private(set) var startedAutomatically = false
     @ObservationIgnored private var stoppedHeats: [RaceTrack: PersonalRace.BannerID] = [:]
-    private let outputPorts: () -> [AVAudioSession.Port]
+    private let audio: EngineerAudioSession
+    private let journal: EngineerJournal
     private(set) var issue: String?
     @ObservationIgnored private var synthesizer: AVSpeechSynthesizer?
     @ObservationIgnored private var current: ObjectIdentifier?
     @ObservationIgnored private var active = false
-    @ObservationIgnored private var routeObserver: Task<Void, Never>?
-    private var audio: AVAudioSession { .sharedInstance() }
+    @ObservationIgnored private var interrupted = false
+    @ObservationIgnored private var missingFeed = false
 
-    init(settings: EngineerSettings = .load(), outputPorts: @escaping () -> [AVAudioSession.Port] = {
-        AVAudioSession.sharedInstance().currentRoute.outputs.map(\.portType)
-    }) {
+    init(settings: EngineerSettings = .load(), audio: EngineerAudioSession = .live, journal: EngineerJournal = .shared) {
         self.settings = settings
-        self.outputPorts = outputPorts
+        self.audio = audio
+        self.journal = journal
         super.init()
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(routeChanged), name: AVAudioSession.routeChangeNotification, object: nil)
+        center.addObserver(self, selector: #selector(interruption(_:)), name: AVAudioSession.interruptionNotification, object: nil)
+        center.addObserver(self, selector: #selector(mediaReset), name: AVAudioSession.mediaServicesWereResetNotification, object: nil)
     }
 
     private var allowedRoute: Bool {
         guard settings.requiresHeadphones else { return true }
-        let outputs = outputPorts()
+        let outputs = audio.outputPorts()
         return !outputs.isEmpty && outputs.allSatisfy {
             [AVAudioSession.Port.headphones, .bluetoothA2DP, .bluetoothHFP, .bluetoothLE].contains($0)
         }
@@ -54,21 +76,35 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
         stoppedHeats[race.id] = nil
         startedAutomatically = automatically
         announcements.start(race, settings: settings)
-        if !allowedRoute { issue = String(localized: "Подключите наушники для голосовых объявлений.") }
+        journal.record("Start: \(race.id.rawValue), \(race.origin), automatic=\(automatically)")
+        journal.packet(race.received)
+        refreshAudioRoute()
     }
 
     func observe(_ race: PersonalRace?) {
-        guard entry != nil else { return }
-        if let message = announcements.next(race, settings: settings) {
+        guard let previous = entry else { return }
+        if let race, race.continuesEngineer(for: previous) {
+            if race.received != previous.received { journal.packet(race.received) }
+            if missingFeed { journal.record("Timing: restored") }
+            missingFeed = false
+        } else if race == nil && !missingFeed {
+            journal.record("Timing: awaiting fresh data, last=\(previous.received.formatted(.iso8601))")
+            missingFeed = true
+        }
+        let message = announcements.next(race, settings: settings)
+        if let message {
             issue = speak(message)
-        } else if entry == nil {
-            stopSpeech()
-        } else {
-            issue = allowedRoute ? nil : String(localized: "Подключите наушники для голосовых объявлений.")
+        } else if entry != nil {
+            issue = prepareAudio()
+        }
+        if entry == nil {
+            journal.record("End: \(race.map { String(describing: $0.race.phase(at: $0.received)) } ?? "timing timeout")")
+            if message == nil || current == nil { stopSpeech() }
         }
     }
 
     func preview() -> String? {
+        if entry == nil { interrupted = false }
         let phrases = EngineerPhrases(settings: settings)
         let example = DisplayReadings.sample
         let text = phrases.lap(example.driver, previous: example.previous, record: false, remaining: nil)
@@ -77,11 +113,17 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
     }
 
     func stop() {
-        if let entry { stoppedHeats[entry.id] = entry.bannerID }
+        if let entry {
+            stoppedHeats[entry.id] = entry.bannerID
+            journal.record("Engineer stopped")
+        }
         reset()
     }
 
     func reset() {
+        if entry != nil { journal.record("Session closed") }
+        interrupted = false
+        missingFeed = false
         startedAutomatically = false
         announcements = RaceAnnouncements()
         issue = nil
@@ -89,50 +131,98 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
     }
 
     private func stopSpeech() {
+        if current != nil { journal.record("Speech: stopped") }
         current = nil
         synthesizer?.stopSpeaking(at: .immediate)
         releaseAudio()
     }
 
     private func releaseAudio() {
-        routeObserver?.cancel()
-        routeObserver = nil
         guard active else { return }
         active = false
-        try? audio.setActive(false, options: .notifyOthersOnDeactivation)
+        audio.deactivate()
+        journal.record("Audio: released")
+    }
+
+    @objc private nonisolated func routeChanged() {
+        Task { @MainActor [weak self] in self?.refreshAudioRoute() }
+    }
+
+    private func refreshAudioRoute() {
+        guard entry != nil || current != nil else { return }
+        journal.record("Audio route: \(audio.outputPorts().map(\.rawValue).joined(separator: ","))")
+        issue = prepareAudio()
+    }
+
+    @objc private nonisolated func interruption(_ notification: Notification) {
+        guard let raw = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+              let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
+        let options = notification.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+        let resume = AVAudioSession.InterruptionOptions(rawValue: options).contains(.shouldResume)
+        Task { @MainActor [weak self] in self?.handleInterruption(began: type == .began, resume: resume) }
+    }
+
+    func handleInterruption(began: Bool, resume: Bool) {
+        guard entry != nil || current != nil else { return }
+        journal.record("Audio interruption: began=\(began), resume=\(resume)")
+        interrupted = began || !resume
+        if began {
+            active = false // iOS has already deactivated the session.
+            stopSpeech()
+        }
+        if entry != nil {
+            issue = prepareAudio()
+        } else {
+            interrupted = false
+        }
+    }
+
+    @objc private nonisolated func mediaReset() {
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            self.journal.record("Audio: media services reset")
+            self.active = false
+            self.current = nil
+            self.synthesizer = nil
+            self.interrupted = false
+            self.refreshAudioRoute()
+        }
+    }
+
+    private func prepareAudio() -> String? {
+        if interrupted { return String(localized: "Звук прерван. Перезапустите инженера, чтобы возобновить объявления.") }
+        if allowedRoute && !active {
+            do {
+                try audio.activate()
+                active = true
+                journal.record("Audio: active")
+            } catch {
+                journal.record("Audio: activation failed code=\((error as NSError).code)")
+                return String(localized: "Не удалось воспроизвести объявление.")
+            }
+        }
+        guard allowedRoute else {
+            stopSpeech()
+            return String(localized: "Подключите наушники для голосовых объявлений.")
+        }
+        return nil
     }
 
     private func speak(_ text: String) -> String? {
-        guard allowedRoute else { return String(localized: "Подключите наушники для голосовых объявлений.") }
+        if let error = prepareAudio() { return error }
         let locale = settings.language == "ru" ? "ru-RU" : "en-US"
         guard let voice = AVSpeechSynthesisVoice(identifier: settings.voiceID) ?? AVSpeechSynthesisVoice(language: locale) else {
+            journal.record("Speech: voice unavailable")
+            if entry == nil { releaseAudio() }
             return String(localized: "Выбранный голос недоступен.")
         }
         let speaker = synthesizer ?? AVSpeechSynthesizer()
         synthesizer = speaker
         speaker.delegate = self
         speaker.usesApplicationAudioSession = true
-        do {
-            if !active {
-                try audio.setCategory(.playback, mode: .voicePrompt, options: [.duckOthers])
-                try audio.setActive(true)
-                active = true
-            }
-        } catch {
-            releaseAudio()
-            return String(localized: "Не удалось воспроизвести объявление.")
-        }
         guard allowedRoute else {
             stopSpeech()
             return String(localized: "Подключите наушники для голосовых объявлений.")
-        }
-        if routeObserver == nil {
-            routeObserver = Task { [weak self] in
-                for await _ in NotificationCenter.default.notifications(named: AVAudioSession.routeChangeNotification) {
-                    guard !Task.isCancelled, let self else { return }
-                    if !self.allowedRoute { self.stopSpeech() }
-                }
-            }
         }
         let utterance = AVSpeechUtterance(string: text)
         utterance.voice = voice
@@ -143,19 +233,28 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
         return nil
     }
 
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didStart utterance: AVSpeechUtterance) {
+        let id = ObjectIdentifier(utterance)
+        Task { @MainActor [weak self] in
+            guard let self, self.current == id else { return }
+            self.journal.record("Speech: started")
+        }
+    }
+
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        completed(ObjectIdentifier(utterance))
+        completed(ObjectIdentifier(utterance), cancelled: false)
     }
 
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
-        completed(ObjectIdentifier(utterance))
+        completed(ObjectIdentifier(utterance), cancelled: true)
     }
 
-    private nonisolated func completed(_ id: ObjectIdentifier) {
+    private nonisolated func completed(_ id: ObjectIdentifier, cancelled: Bool) {
         Task { @MainActor [weak self] in
             guard let self, self.current == id else { return }
             self.current = nil
-            self.releaseAudio()
+            self.journal.record(cancelled ? "Speech: cancelled" : "Speech: completed")
+            if self.entry == nil { self.releaseAudio() }
         }
     }
 }

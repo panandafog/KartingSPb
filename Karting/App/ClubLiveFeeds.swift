@@ -30,10 +30,17 @@ struct ClubLiveFeeds: View {
                 monitor.automaticStartChanged()
             }
             .onChange(of: phase) { _, next in
+                if monitor.engineer.entry != nil { EngineerJournal.shared.record("App: \(next)") }
                 if next == .active { monitor.endBackgroundWork(resuming: true) }
                 if next == .background && !demo.active { monitor.enterBackground(library: library, primo: primo) }
             }
             #if DEBUG
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataWillBecomeUnavailableNotification)) { _ in
+                if monitor.engineer.entry != nil { EngineerJournal.shared.record("Protected data unavailable (lock signal)") }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in
+                if monitor.engineer.entry != nil { EngineerJournal.shared.record("Protected data available") }
+            }
             .onChange(of: debugOptions) { _, enabled in
                 if !enabled {
                     monitor.bannerPreviewTrack = nil
@@ -109,7 +116,7 @@ struct ClubLiveFeeds: View {
                 guard enabled else { return }
                 let plan = LiveFeedPlan(track: track, preferActivityBox: effective == .activityBox, supportsKartChronoLive: true)
                 let source = plan.primary == .activityBox ? services.activityBoxLiveTiming : services.liveTiming
-                await model.watch(scope: scope, source: source)
+                await model.watch(scope: scope, source: source, engineer: monitor.engineer)
             }
             .task(id: publicBoard ? scope : nil) {
                 guard publicBoard else { return }

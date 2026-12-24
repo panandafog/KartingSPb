@@ -364,6 +364,28 @@
         }
       }
     },
+    "Кругов с запуска инженера: %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laps since coaching started: %lld"
+          }
+        }
+      }
+    },
+    "Звук прерван. Перезапустите инженера, чтобы возобновить объявления." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio interrupted. Restart the engineer to resume announcements."
+          }
+        }
+      }
+    },
     "Автоматический запуск" : {
       "extractionState" : "manual",
       "localizations" : {

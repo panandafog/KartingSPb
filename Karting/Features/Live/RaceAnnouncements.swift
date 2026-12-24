@@ -30,6 +30,7 @@ struct EngineerSettings: Codable, Equatable {
 }
 
 struct RaceAnnouncements {
+    static let reconnectGrace: TimeInterval = 120
     private(set) var entry: PersonalRace?
     private var radio = RaceRadio()
 
@@ -44,7 +45,7 @@ struct RaceAnnouncements {
     mutating func next(_ sample: PersonalRace?, settings: EngineerSettings, now: Date = .now) -> String? {
         guard let previous = entry else { return nil }
         guard let sample else {
-            if now.timeIntervalSince(previous.received) >= 30 { self = Self() }
+            if now.timeIntervalSince(previous.received) >= Self.reconnectGrace { self = Self() }
             return nil
         }
         let phase = sample.race.phase(at: sample.received)

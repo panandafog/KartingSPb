@@ -20,6 +20,8 @@ final class LiveTimingModel {
     private(set) var race: LiveRace?
     private(set) var lastPacketAt: Date?
     private(set) var scope: Scope?
+    @ObservationIgnored private var listener: Task<Void, Error>?
+    @ObservationIgnored private var attemptStarted = Date.distantPast
     private var estimates = LiveLapEstimates()
     var initialLapStarts: [String: Date] { estimates.initialLapStarts }
     var typicalLapDuration: TimeInterval? { estimates.typicalLapDuration }
@@ -95,7 +97,16 @@ final class LiveTimingModel {
         }
     }
 
-    func watch(scope: Scope, source: any LiveTimingSource) async {
+    // A socket may answer ping frames without delivering timing data.
+    func recoverSilentFeed(now: Date = .now) {
+        guard let listener, !listener.isCancelled,
+              now.timeIntervalSince(max(attemptStarted, lastPacketAt ?? .distantPast)) >= 45 else { return }
+        EngineerJournal.shared.record("Timing: silent feed, reconnecting")
+        connection = .reconnecting
+        listener.cancel()
+    }
+
+    func watch(scope: Scope, source: any LiveTimingSource, engineer: RaceEngineer) async {
         guard !Task.isCancelled else { return }
         if self.scope != scope {
             self.scope = scope
@@ -109,16 +120,28 @@ final class LiveTimingModel {
         connection = .connecting
         var retryDelay = 2
         while !Task.isCancelled {
-            let previousPacket = lastPacketAt
-            do {
+            attemptStarted = .now
+            let attempt = Task {
+                try Task.checkCancellation()
                 try await source.listen(to: scope.track) { event in
-                    await self.apply(event, scope: scope)
+                    try await self.receive(event, scope: scope, engineer: engineer)
                 }
-            } catch {
-                // The next attempt handles transport failures for either provider.
             }
-            guard !Task.isCancelled else { return }
-            if previousPacket != lastPacketAt { retryDelay = 2 }
+            listener = attempt
+            let result = await withTaskCancellationHandler {
+                await attempt.result
+            } onCancel: {
+                attempt.cancel()
+            }
+            guard !Task.isCancelled, self.scope == scope else { return }
+            listener = nil
+            if let lastPacketAt, lastPacketAt >= attemptStarted { retryDelay = 2 }
+            if engineer.entry?.scope == scope {
+                retryDelay = min(retryDelay, 5)
+                if case .failure(let error) = result {
+                    EngineerJournal.shared.record("Timing: disconnected code=\((error as NSError).code), retry in \(retryDelay)s")
+                }
+            }
             connection = .reconnecting
             do {
                 try await Task.sleep(for: .seconds(retryDelay))
@@ -146,13 +169,22 @@ final class LiveTimingModel {
         }
     }
 
-    private func apply(_ event: LiveTimingEvent, scope: Scope) {
+    private func receive(_ event: LiveTimingEvent, scope: Scope, engineer: RaceEngineer) throws {
         guard !Task.isCancelled, self.scope == scope else { return }
         switch event {
         case .diagnostic(let message):
             recordDiagnostic(message)
         case .connected(let origin):
+            if let entry = engineer.entry, entry.scope == scope {
+                // A fallback board uses different identifiers. Retry the original feed during recovery.
+                guard entry.origin == origin else {
+                    EngineerJournal.shared.record("Timing: holding original source during reconnect")
+                    throw URLError(.networkConnectionLost)
+                }
+                EngineerJournal.shared.record("Timing: connected, waiting for packet")
+            }
             if self.origin != origin { resetRace() }
+            lastPacketAt = nil
             estimates = LiveLapEstimates()
             self.origin = origin
             connection = .connected
@@ -195,7 +227,7 @@ final class LiveTimingModel {
             "Last timing packet: \(lastPacket)"
         ]
         let events = current ? diagnostics.map { "\($0.date.formatted(.iso8601)) \($0.message)" } : []
-        return (header + events).joined(separator: "\n")
+        return (header + events + ["", EngineerJournal.shared.report]).joined(separator: "\n")
     }
 
     // Only explicit debug exports request rankings. Keep the final board available across an idle frame.

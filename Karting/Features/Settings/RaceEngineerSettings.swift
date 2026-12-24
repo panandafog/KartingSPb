@@ -57,6 +57,9 @@ struct RaceEngineerSettings: View {
             }
         }
         .navigationTitle("Гоночный инженер")
+        #if DEBUG
+        .modifier(DebugOptionsToolbar(report: { EngineerJournal.shared.report }, allowsSaving: true, filename: "Race-Engineer.txt"))
+        #endif
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { voices = AVSpeechSynthesisVoice.speechVoices() }
     }
