@@ -270,6 +270,7 @@ private struct PersonalRaceTestSettings: View {
     @Environment(PersonalRaceMonitor.self) private var monitor
     @Environment(\.demo) private var demo
     @State private var showingSettings = false
+    @State private var audioOnly = false
 
     var body: some View {
         @Bindable var engineer = monitor.engineer
@@ -290,12 +291,18 @@ private struct PersonalRaceTestSettings: View {
                 }
             } else if !demo.active {
                 Section {
+                    Toggle("Только фоновое аудио", isOn: $audioOnly)
+                        .disabled(engineer.playback == .system)
                     Button("Тестовый заезд на 12 минут", systemImage: "play.circle") {
-                        monitor.startSimulation(on: track)
+                        monitor.startSimulation(on: track, audioOnly: audioOnly && engineer.playback != .system)
                     }
                     .disabled(monitor.engineer.entry != nil)
                 } footer: {
-                    Text("24 круга без подключения к табло. Перед блокировкой экрана дождитесь включения фонового сопровождения.")
+                    if audioOnly && engineer.playback != .system {
+                        Text("Без системной задачи. Дождитесь приветствия и готовности голоса, затем заблокируйте экран.")
+                    } else {
+                        Text("24 круга без подключения к табло. Перед блокировкой экрана дождитесь включения фонового сопровождения.")
+                    }
                 }
             }
             Section("Гоночный инженер") {
@@ -303,6 +310,10 @@ private struct PersonalRaceTestSettings: View {
                     Text("Автоматически").tag(RaceEngineer.Playback.automatic)
                     Text("Из буфера").tag(RaceEngineer.Playback.buffered)
                     Text("Системный").tag(RaceEngineer.Playback.system)
+                }
+                .disabled(monitor.simulation?.audioOnly == true)
+                .onChange(of: engineer.playback) { _, value in
+                    if value == .system { audioOnly = false }
                 }
                 if engineer.entry != nil, engineer.playback != .system {
                     if engineer.speechReady {

@@ -45,6 +45,7 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
     var playback = Playback.automatic
     var speechReady: Bool { player?.ready == true }
     var speechUnavailable: Bool { player?.unavailable == true }
+    var outputRunning: Bool { player?.outputRunning == true }
     #endif
     private var usePreparedSpeech: Bool {
         #if DEBUG

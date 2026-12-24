@@ -99,14 +99,30 @@ struct RaceVoiceControls: View {
         if active {
             VStack(alignment: .leading, spacing: 4) {
                 if let issue = monitor.engineer.issue { Text(issue) }
-                if monitor.backgroundReady {
-                    Text("Фоновое сопровождение включено")
-                } else {
-                    Text("Для голосовых объявлений оставьте приложение открытым.")
-                }
+                backgroundStatus
             }
             .font(.footnote)
             .foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder private var backgroundStatus: some View {
+        #if DEBUG
+        if monitor.simulation?.audioOnly == true {
+            Text("Только фоновое аудио")
+        } else {
+            taskStatus
+        }
+        #else
+        taskStatus
+        #endif
+    }
+
+    @ViewBuilder private var taskStatus: some View {
+        if monitor.backgroundReady {
+            Text("Фоновое сопровождение включено")
+        } else {
+            Text("Для голосовых объявлений оставьте приложение открытым.")
         }
     }
 }

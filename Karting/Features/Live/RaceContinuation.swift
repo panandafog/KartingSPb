@@ -123,7 +123,8 @@ final class RaceContinuation {
         incoming.expirationHandler = { [weak self] in
             Task { @MainActor in
                 guard let self, let active = self.task, ObjectIdentifier(active) == taskID else { return }
-                self.finish("expired or cancelled", cancelled: true)
+                self.finish("expired or cancelled, progressCancelled=\(active.progress.isCancelled), " +
+                            "progress=\(active.progress.completedUnitCount)/\(active.progress.totalUnitCount)", cancelled: true)
             }
         }
         incoming.progress.totalUnitCount = work.total

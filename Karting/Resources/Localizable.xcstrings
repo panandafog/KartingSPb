@@ -221,6 +221,28 @@
         }
       }
     },
+    "Только фоновое аудио" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Background audio only"
+          }
+        }
+      }
+    },
+    "Без системной задачи. Дождитесь приветствия и готовности голоса, затем заблокируйте экран." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No system task. Wait for the greeting and Voice ready, then lock the screen."
+          }
+        }
+      }
+    },
     "Гоночный инженер на связи" : {
       "extractionState" : "manual",
       "localizations" : {
