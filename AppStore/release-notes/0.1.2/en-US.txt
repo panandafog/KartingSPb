@@ -1,0 +1,4 @@
+- Follow your race from the Lock Screen with Live Activities. See your kart, position, best time and lap progress.
+- Open Driver Display or start the experimental voice race engineer from Live. Select a driver manually or use automatic race detection. Preview voices without headphones.
+- Customize Driver Display layouts and finish results. Compare up to five sectors when the track publishes them.
+- Revisit recent races and profiles faster while fresh results load.
