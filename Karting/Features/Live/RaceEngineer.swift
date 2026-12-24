@@ -137,19 +137,6 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
         }
     }
 
-    func preview() -> String? {
-        if entry == nil { interrupted = false }
-        let phrases = EngineerPhrases(settings: settings)
-        let example = DisplayReadings.sample
-        let text = phrases.lap(example.driver, previous: example.previous, record: false, remaining: nil)
-            ?? phrases.finish(example.driver)
-        if entry == nil {
-            if let error = prepareAudio() { return error }
-            return speakDirectly(text)
-        }
-        return speak(text)
-    }
-
     func stop() {
         if let entry {
             stoppedHeats[entry.id] = entry.bannerID
@@ -281,8 +268,7 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
 
     private func speakDirectly(_ text: String) -> String? {
         player?.stop()
-        let locale = settings.language == "ru" ? "ru-RU" : "en-US"
-        guard let voice = AVSpeechSynthesisVoice(identifier: settings.voiceID) ?? AVSpeechSynthesisVoice(language: locale) else {
+        guard let utterance = settings.utterance(text) else {
             journal.record("Speech: voice unavailable")
             if entry == nil { releaseAudio() }
             return String(localized: "Выбранный голос недоступен.")
@@ -295,9 +281,6 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
             stopSpeech()
             return String(localized: "Подключите наушники для голосовых объявлений.")
         }
-        let utterance = AVSpeechUtterance(string: text)
-        utterance.voice = voice
-        utterance.rate = Float(settings.rate)
         current = ObjectIdentifier(utterance)
         if speaker.isSpeaking { speaker.stopSpeaking(at: .immediate) }
         speaker.speak(utterance)
@@ -329,5 +312,24 @@ extension RaceEngineer {
             self.journal.record(cancelled ? "Speech: cancelled" : "Speech: completed")
             if self.entry == nil { self.releaseAudio() }
         }
+    }
+}
+
+extension EngineerSettings {
+    func utterance(_ text: String) -> AVSpeechUtterance? {
+        let locale = language == "ru" ? "ru-RU" : "en-US"
+        guard let voice = AVSpeechSynthesisVoice(identifier: voiceID) ?? AVSpeechSynthesisVoice(language: locale) else { return nil }
+        let utterance = AVSpeechUtterance(string: text)
+        utterance.voice = voice
+        utterance.rate = Float(rate)
+        return utterance
+    }
+
+    func sampleUtterance() -> AVSpeechUtterance? {
+        let phrases = EngineerPhrases(settings: self)
+        let example = DisplayReadings.sample
+        let text = phrases.lap(example.driver, previous: example.previous, record: false, remaining: nil)
+            ?? phrases.finish(example.driver)
+        return utterance(text)
     }
 }

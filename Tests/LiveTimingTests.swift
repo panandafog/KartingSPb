@@ -1151,6 +1151,23 @@ struct PersonalRaceTests {
         #expect(engineer.issue == nil && engineer.entry != nil)
     }
 
+    @MainActor @Test func voiceSampleIsIndependentOfTheRaceHeadphoneRequirement() throws {
+        var settings = EngineerSettings()
+        settings.language = "en"
+        settings.rate = 0.425
+        let engineer = RaceEngineer(settings: settings, audio: .stub { [.builtInSpeaker] })
+        #expect(engineer.settings.requiresHeadphones)
+        let utterance = try #require(engineer.settings.sampleUtterance())
+        #expect(!utterance.speechString.isEmpty)
+        #expect(utterance.voice?.language.hasPrefix("en") == true)
+        #expect(utterance.rate == Float(settings.rate))
+        #expect(!engineer.shouldAutoStart(sample(driver)))
+        engineer.start(sample(driver))
+        #expect(engineer.issue != nil)
+        #expect(engineer.settings.sampleUtterance() != nil)
+        #expect(engineer.issue != nil && engineer.settings.requiresHeadphones)
+    }
+
     @MainActor @Test func speakerAndManualModesRespectSettings() {
         var settings = EngineerSettings()
         settings.headphonesOnly = false

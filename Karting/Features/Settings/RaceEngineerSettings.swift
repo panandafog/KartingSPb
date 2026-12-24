@@ -5,6 +5,7 @@ import SwiftUI
 struct RaceEngineerSettings: View {
     @Environment(RaceEngineer.self) private var engineer
     @State private var failure: String?
+    @State private var sampleSpeaker: AVSpeechSynthesizer?
     @State private var voices: [AVSpeechSynthesisVoice] = []
 
     var body: some View {
@@ -60,7 +61,7 @@ struct RaceEngineerSettings: View {
                 Slider(value: $engineer.settings.rate, in: 0.35...0.65, step: 0.025) {
                     Text("Скорость речи")
                 } minimumValueLabel: { Image(systemName: "tortoise") } maximumValueLabel: { Image(systemName: "hare") }
-                Button("Прослушать пример", systemImage: "speaker.wave.2") { failure = engineer.preview() }
+                Button("Прослушать пример", systemImage: "speaker.wave.2", action: playSample)
                 if let failure { Text(failure).foregroundStyle(.secondary) }
             }
             .disabled(!engineer.settings.enabled)
@@ -71,6 +72,21 @@ struct RaceEngineerSettings: View {
         #endif
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { voices = AVSpeechSynthesisVoice.speechVoices() }
+        .onDisappear { sampleSpeaker?.stopSpeaking(at: .immediate) }
+    }
+
+    private func playSample() {
+        sampleSpeaker?.stopSpeaking(at: .immediate)
+        guard let utterance = engineer.settings.sampleUtterance() else {
+            failure = String(localized: "Выбранный голос недоступен.")
+            return
+        }
+        failure = nil
+        // Keep the sample on the system output without changing the race audio session.
+        let speaker = sampleSpeaker ?? AVSpeechSynthesizer()
+        speaker.usesApplicationAudioSession = false
+        sampleSpeaker = speaker
+        speaker.speak(utterance)
     }
 }
 
