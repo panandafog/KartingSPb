@@ -1,14 +1,13 @@
-#if DEBUG
 import BackgroundTasks
 import UIKit
 
-/// For the on-device experiment only. Use progress reported by the board, never simulated laps.
+/// Prefer the actual race distance. Without it, offer a bounded observation window.
 struct RaceWorkProgress {
     enum Unit { case laps, seconds, observation }
     let unit: Unit
     let total: Int
     let start: Date
-    static let maximumDuration = 20 * 60
+    static let observationDuration = 20 * 60
 
     init(_ race: PersonalRace) {
         start = race.received
@@ -21,7 +20,7 @@ struct RaceWorkProgress {
             total = seconds
         default:
             unit = .observation
-            total = Self.maximumDuration
+            total = Self.observationDuration
         }
     }
 
@@ -40,16 +39,16 @@ struct RaceWorkProgress {
 @MainActor
 final class RaceContinuation {
     static let shared = RaceContinuation()
-    private let identifier = "com.panandafog.karting.personalRace"
+    private let identifier = (Bundle.main.bundleIdentifier ?? "com.panandafog.karting") + ".personalRace.engineer"
     private var registered = false
-    private var attempted = Set<String>()
     private var entry: PersonalRace?
     private var task: BGContinuedProcessingTask?
     private var work: RaceWorkProgress?
     private weak var board: LiveTimingModel?
     private var lastLog = Date.distantPast
     private var timeout: Task<Void, Never>?
-    private var onEnd: (() -> Void)?
+    private var onEnd: ((Bool) -> Void)?
+    private var onLaunch: (() -> Void)?
 
     private init() {
         registered = BGTaskScheduler.shared.register(forTaskWithIdentifier: identifier, using: .main) { task in
@@ -60,38 +59,35 @@ final class RaceContinuation {
     }
 
     func running(for race: PersonalRace) -> Bool {
-        guard let entry, race.sameEntry(as: entry) else { return false }
+        guard let entry, race.continuesEngineer(for: entry) else { return false }
         return task != nil
     }
 
-    func observe(_ race: PersonalRace, on board: LiveTimingModel, onEnd: @escaping () -> Void) {
-        if let entry, !race.sameEntry(as: entry) { finish("entry changed") }
-        if entry != nil {
-            if task != nil { report(race) }
-            return
-        }
-        let phase = race.race.phase(at: race.received)
-        guard phase == .running || phase == .warmup || phase == .snapshot,
-              UIApplication.shared.applicationState == .active else { return }
-        let key = race.id.rawValue + ":" + race.attributes.race
-        guard attempted.insert(key).inserted else { return }
+    // Called only by the explicit start action on the personal race card.
+    func start(_ race: PersonalRace, on board: LiveTimingModel, onLaunch: @escaping () -> Void,
+               onEnd: @escaping (_ cancelled: Bool) -> Void) {
+        guard entry == nil, race.canStartEngineer, UIApplication.shared.applicationState == .active else { return }
         guard registered else {
             board.recordDiagnostic("Continued: registration rejected")
             return
         }
         self.board = board
         self.entry = race
+        self.onLaunch = onLaunch
         self.onEnd = onEnd
-        work = RaceWorkProgress(race)
+        let progress = RaceWorkProgress(race)
+        work = progress
         let request = BGContinuedProcessingTaskRequest(identifier: identifier, title: race.scope.track.clubName,
-                                                       subtitle: String(localized: "Хронометраж заезда"))
+                                                       subtitle: String(localized: "Гоночный инженер"))
         request.strategy = .fail
         do {
             try BGTaskScheduler.shared.submit(request)
             board.recordDiagnostic("Continued: submitted, awaiting launch")
-            timeout = Task { [weak self] in
-                do { try await Task.sleep(for: .seconds(RaceWorkProgress.maximumDuration)) } catch { return }
-                self?.finish("time limit")
+            if progress.unit == .observation {
+                timeout = Task { [weak self] in
+                    do { try await Task.sleep(for: .seconds(RaceWorkProgress.observationDuration)) } catch { return }
+                    self?.finish("observation ended")
+                }
             }
         } catch {
             let failure = error as NSError
@@ -105,17 +101,26 @@ final class RaceContinuation {
             return
         }
         task = incoming
+        let taskID = ObjectIdentifier(incoming)
         incoming.expirationHandler = { [weak self] in
-            Task { @MainActor in self?.finish("expired or cancelled") }
+            Task { @MainActor in
+                guard let self, let active = self.task, ObjectIdentifier(active) == taskID else { return }
+                self.finish("expired or cancelled", cancelled: true)
+            }
         }
-        incoming.progress.totalUnitCount = Int64(work.total)
+        // A zero countdown can precede the final crossing. Reserve the last step for the flag.
+        incoming.progress.totalUnitCount = Int64(work.total) + (work.unit == .observation ? 0 : 1)
         incoming.progress.completedUnitCount = 0
         board?.recordDiagnostic("Continued: launched, unit=\(work.unit), total=\(work.total)")
+        onLaunch?()
         report(entry)
     }
 
     func report(_ sample: PersonalRace) {
-        guard let task, let work, running(for: sample) else { return }
+        guard let entry else { return }
+        guard sample.continuesEngineer(for: entry) else { finish("entry changed"); return }
+        self.entry = sample
+        guard let task, let work else { return }
         if let count = work.completed(sample) {
             task.progress.completedUnitCount = max(task.progress.completedUnitCount, Int64(count))
         }
@@ -131,13 +136,14 @@ final class RaceContinuation {
         }
     }
 
-    func finish(_ reason: String, success: Bool = false) {
+    func finish(_ reason: String, success: Bool = false, cancelled: Bool = false) {
         guard entry != nil else { return }
         board?.recordDiagnostic("Continued: \(reason)")
         timeout?.cancel()
         timeout = nil
         if let task {
             task.expirationHandler = nil
+            if success { task.progress.completedUnitCount = task.progress.totalUnitCount }
             task.setTaskCompleted(success: success)
         } else {
             BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: identifier)
@@ -149,7 +155,7 @@ final class RaceContinuation {
         lastLog = .distantPast
         let callback = onEnd
         onEnd = nil
-        callback?()
+        onLaunch = nil
+        callback?(cancelled)
     }
 }
-#endif

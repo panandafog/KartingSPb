@@ -6,7 +6,7 @@
     <string>Камера нужна для входа по QR-коду вашей гоночной лицензии.</string>
     <key>BGTaskSchedulerPermittedIdentifiers</key>
     <array>
-        <string>$(PRODUCT_BUNDLE_IDENTIFIER).personalRace</string>
+        <string>$(PRODUCT_BUNDLE_IDENTIFIER).personalRace.*</string>
     </array>
     <key>UIBackgroundModes</key>
     <array>

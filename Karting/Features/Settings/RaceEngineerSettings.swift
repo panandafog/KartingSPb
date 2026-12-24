@@ -10,10 +10,9 @@ struct RaceEngineerSettings: View {
         @Bindable var engineer = engineer
         Form {
             Section {
-                Toggle("Голосовые объявления", isOn: $engineer.settings.enabled)
                 Toggle("Только в наушниках", isOn: $engineer.settings.headphonesOnly)
             } footer: {
-                Text("Объявления начнутся автоматически, когда табло покажет вас в заезде. Для стабильной работы оставьте приложение открытым.")
+                Text("Запустите инженера на вкладке «Сейчас», когда табло покажет вас в заезде. Для каждого заезда запуск отдельный.")
             }
             Section("Частота объявлений") {
                 Picker("Озвучивать", selection: $engineer.settings.frequency) {
@@ -53,5 +52,51 @@ struct RaceEngineerSettings: View {
         .navigationTitle("Гоночный инженер")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { voices = AVSpeechSynthesisVoice.speechVoices() }
+    }
+}
+
+struct RaceVoiceControls: View {
+    let monitor: PersonalRaceMonitor
+    let race: PersonalRace
+    @Binding var showingSettings: Bool
+
+    var body: some View {
+        let active = monitor.engineer.entry != nil
+        HStack(spacing: 12) {
+            Button {
+                if active { monitor.stopEngineer() } else { monitor.startEngineer(for: race) }
+            } label: {
+                Label {
+                    if active { Text("Остановить инженера") } else { Text("Запустить инженера") }
+                } icon: {
+                    Image(systemName: active ? "stop.circle.fill" : "speaker.wave.2.fill")
+                }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            Divider().frame(height: 24)
+            Button {
+                showingSettings = true
+            } label: {
+                Image(systemName: "gearshape")
+                    .font(.title3)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("Настройки голосовых объявлений")
+        }
+        .buttonStyle(.borderless)
+        if active {
+            VStack(alignment: .leading, spacing: 4) {
+                if let issue = monitor.engineer.issue { Text(issue) }
+                if monitor.backgroundReady {
+                    Text("Фоновое сопровождение включено")
+                } else {
+                    Text("Для голосовых объявлений оставьте приложение открытым.")
+                }
+            }
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+        }
     }
 }

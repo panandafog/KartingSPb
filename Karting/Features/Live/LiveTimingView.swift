@@ -46,12 +46,19 @@ struct LiveTimingView: View {
                             Image(systemName: "chevron.right").font(.caption.bold())
                         }
                     }
-                    voiceControls
+                    if personal.canStartEngineer || monitor.engineer.entry != nil {
+                        RaceVoiceControls(monitor: monitor, race: personal, showingSettings: $showingEngineerSettings)
+                    }
                     #if DEBUG
                     if monitor.testPilot != nil {
                         Button("Остановить проверку", systemImage: "stop.circle") { monitor.stopPilotTest() }
                     }
                     #endif
+                }
+            } else if let active = monitor.engineer.entry {
+                Section {
+                    Text("Переподключаемся…").foregroundStyle(.secondary)
+                    RaceVoiceControls(monitor: monitor, race: active, showingSettings: $showingEngineerSettings)
                 }
             }
             Section {
@@ -188,32 +195,6 @@ struct LiveTimingView: View {
         }
         .onChange(of: confirmedLinks, initial: true) { _, links in
             library.rememberConfirmed(links, on: track)
-        }
-    }
-
-    private var voiceControls: some View {
-        @Bindable var engineer = monitor.engineer
-        return HStack(spacing: 12) {
-            Toggle(isOn: $engineer.settings.enabled) {
-                Label {
-                    Text("Голосовые объявления")
-                } icon: {
-                    Image(systemName: engineer.settings.enabled ? "speaker.wave.2.fill" : "speaker.slash")
-                        .foregroundStyle(engineer.settings.enabled ? Color.accentColor : .secondary)
-                }
-            }
-            .tint(Color.accentColor)
-            Divider().frame(height: 24)
-            Button {
-                showingEngineerSettings = true
-            } label: {
-                Image(systemName: "gearshape")
-                    .font(.title3)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.borderless)
-            .accessibilityLabel("Настройки голосовых объявлений")
         }
     }
 

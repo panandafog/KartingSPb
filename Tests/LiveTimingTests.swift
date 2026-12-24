@@ -951,13 +951,68 @@ struct PersonalRaceTests {
         #expect(!sample(next, flag: .finished).shouldShowBanner(visibleTrack: nil, dismissed: nil))
     }
 
+    @Test func savedPreferencesCannotStartOrCarryVoiceIntoAnotherRace() throws {
+        var old = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(EngineerSettings())) as? [String: Any])
+        old["enabled"] = true
+        old["frequency"] = 2
+        let settings = try JSONDecoder().decode(EngineerSettings.self, from: JSONSerialization.data(withJSONObject: old))
+        #expect(settings.frequency == 2)
+        var events = RaceAnnouncements()
+        #expect(events.next(sample(driver), settings: settings) == nil)
+        #expect(events.entry == nil)
+        events.start(sample(driver), settings: settings)
+        #expect(events.entry != nil)
+        #expect(events.next(sample(driver, heat: "next"), settings: settings) == nil)
+        #expect(events.entry == nil)
+        var next = driver
+        next.laps = 7
+        #expect(events.next(sample(next, heat: "next"), settings: settings) == nil)
+        next.laps = 8
+        #expect(events.next(sample(next, heat: "next"), settings: settings) == nil)
+        events.start(sample(next, flag: .finished), settings: settings)
+        #expect(events.entry == nil)
+    }
+
+    @MainActor @Test func detectionAndUpdatesCannotRestartAStoppedEngineer() {
+        let engineer = RaceEngineer()
+        let entry = sample(driver)
+        engineer.observe(entry)
+        #expect(engineer.entry == nil)
+        engineer.start(entry)
+        #expect(engineer.entry?.sameEntry(as: entry) == true)
+        engineer.stop()
+        engineer.observe(entry)
+        #expect(engineer.entry == nil)
+    }
+
+    @Test func engineerKeepsShortDisconnectsAndRejectsReusedSlots() {
+        let settings = EngineerSettings()
+        let race = sample(driver)
+        var events = RaceAnnouncements()
+        events.start(race, settings: settings)
+        #expect(events.next(nil, settings: settings, now: race.received.addingTimeInterval(10)) == nil)
+        #expect(events.entry != nil)
+        #expect(events.next(nil, settings: settings, now: race.received.addingTimeInterval(31)) == nil)
+        #expect(events.entry == nil)
+        var replacement = driver
+        replacement.activityBoxPersonID = "456"
+        events.start(race, settings: settings)
+        #expect(events.next(sample(replacement), settings: settings) == nil)
+        #expect(events.entry == nil)
+        var restart = driver
+        restart.laps = 0
+        events.start(race, settings: settings)
+        #expect(events.next(sample(restart), settings: settings) == nil)
+        #expect(events.entry == nil)
+    }
+
     @Test func engineerOmitsComparisonsAndRecordsByDefault() {
         var settings = EngineerSettings()
-        settings.enabled = true
         settings.language = "ru"
         var events = RaceAnnouncements()
         var row = driver
         row.lastLap = 32_500
+        events.start(sample(row), settings: settings)
         #expect(events.next(sample(row), settings: settings) == nil)
         row.laps = 7
         row.lastLap = 31_990
@@ -967,12 +1022,12 @@ struct PersonalRaceTests {
 
     @Test func engineerSpeaksOnlyNewLapsAndOneFinish() {
         var settings = EngineerSettings()
-        settings.enabled = true
         settings.delta = true
         settings.language = "ru"
         var events = RaceAnnouncements()
         var row = driver
         row.lastLap = 32_500
+        events.start(sample(row), settings: settings)
         #expect(events.next(sample(row), settings: settings) == nil)
         row.laps = 7
         row.lastLap = 32_040
@@ -982,6 +1037,7 @@ struct PersonalRaceTests {
         #expect(events.next(sample(row), settings: settings) == nil)
         let finish = sample(row, flag: .finished)
         #expect(events.next(finish, settings: settings)?.contains("Финиш") == true)
+        #expect(events.entry == nil)
         #expect(events.next(finish, settings: settings) == nil)
         #expect(events.next(sample(row, heat: "other", flag: .finished), settings: settings) == nil)
     }
@@ -989,11 +1045,11 @@ struct PersonalRaceTests {
     @Test func engineerRespectsFrequencyAndPersonalBests() {
         var events = RaceAnnouncements()
         var settings = EngineerSettings()
-        settings.enabled = true
         settings.records = true
         settings.frequency = 3
         settings.language = "en"
         var row = driver
+        events.start(sample(row), settings: settings)
         #expect(events.next(sample(row), settings: settings) == nil)
         row.laps = 7
         row.lastLap = 32_030
@@ -1006,7 +1062,6 @@ struct PersonalRaceTests {
         #expect(events.next(sample(row), settings: settings)?.contains("Position") == true)
         row.laps = 10
         #expect(events.next(sample(row, heat: "13"), settings: settings) == nil)
-        settings.enabled = false
         #expect(events.next(sample(row, heat: "13", flag: .finished), settings: settings) == nil)
     }
 
@@ -1132,7 +1187,7 @@ struct RaceWorkProgressTests {
     @Test func observationWindowIsBoundedByReceivedPackets() {
         let work = RaceWorkProgress(sample(nil))
         #expect(work.completed(sample(nil, after: 8)) == 8)
-        #expect(work.completed(sample(nil, after: 9999)) == RaceWorkProgress.maximumDuration)
+        #expect(work.completed(sample(nil, after: 9999)) == RaceWorkProgress.observationDuration)
     }
 }
 #endif

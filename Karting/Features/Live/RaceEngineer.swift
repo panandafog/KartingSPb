@@ -8,11 +8,13 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
             if let data = try? JSONEncoder().encode(settings) {
                 UserDefaults.standard.set(data, forKey: EngineerSettings.key)
             }
-            if !settings.enabled || settings.headphonesOnly != oldValue.headphonesOnly { stop() }
+            if settings.headphonesOnly != oldValue.headphonesOnly { stopSpeech() }
         }
     }
 
-    @ObservationIgnored private var announcements = RaceAnnouncements()
+    private var announcements = RaceAnnouncements()
+    var entry: PersonalRace? { announcements.entry }
+    private(set) var issue: String?
     @ObservationIgnored private var synthesizer: AVSpeechSynthesizer?
     @ObservationIgnored private var current: ObjectIdentifier?
     @ObservationIgnored private var active = false
@@ -27,9 +29,21 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
         }
     }
 
+    func start(_ race: PersonalRace) {
+        stop()
+        announcements.start(race, settings: settings)
+        if !allowedRoute { issue = String(localized: "Подключите наушники для голосовых объявлений.") }
+    }
+
     func observe(_ race: PersonalRace?) {
-        guard let message = announcements.next(race, settings: settings) else { return }
-        _ = speak(message)
+        guard entry != nil else { return }
+        if let message = announcements.next(race, settings: settings) {
+            issue = speak(message)
+        } else if entry == nil {
+            stopSpeech()
+        } else {
+            issue = allowedRoute ? nil : String(localized: "Подключите наушники для голосовых объявлений.")
+        }
     }
 
     func preview() -> String? {
@@ -42,6 +56,7 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
 
     func stop() {
         announcements = RaceAnnouncements()
+        issue = nil
         stopSpeech()
     }
 

@@ -3,7 +3,6 @@ import Foundation
 
 struct EngineerSettings: Codable, Equatable {
     static let key = "raceEngineer.v1"
-    var enabled = false
     var headphonesOnly = true
     var language = Bundle.main.preferredLocalizations.first == "ru" ? "ru" : "en"
     var voiceID = ""
@@ -24,26 +23,54 @@ struct EngineerSettings: Codable, Equatable {
 }
 
 struct RaceAnnouncements {
-    private var previous: PersonalRace?
+    private(set) var entry: PersonalRace?
     private var radio = RaceRadio()
 
-    mutating func next(_ entry: PersonalRace?, settings: EngineerSettings) -> String? {
-        guard settings.enabled, let entry else {
+    mutating func start(_ race: PersonalRace, settings: EngineerSettings) {
+        self = Self()
+        guard race.canStartEngineer else { return }
+        entry = race
+        // Establish a baseline at the tap, without announcing a lap from before it.
+        _ = next(race, settings: settings)
+    }
+
+    mutating func next(_ sample: PersonalRace?, settings: EngineerSettings, now: Date = .now) -> String? {
+        guard let previous = entry else { return nil }
+        guard let sample else {
+            if now.timeIntervalSince(previous.received) >= 30 { self = Self() }
+            return nil
+        }
+        let phase = sample.race.phase(at: sample.received)
+        guard sample.continuesEngineer(for: previous), phase != .waiting, phase != .stopped else {
             self = Self()
             return nil
         }
-        if let previous, !entry.sameEntry(as: previous) || LiveHeat(previous.race) != LiveHeat(entry.race) {
-            radio = RaceRadio()
-        }
-        previous = entry
+        entry = phase == .finished ? nil : sample
         var remaining: Int?
-        if case .remainingLaps(let count, _) = entry.race.progress { remaining = count }
-        guard let cue = radio.next(driver: entry.driver, phase: entry.race.phase(at: entry.received),
-                                   remaining: remaining, at: entry.received, frequency: settings.frequency,
+        if case .remainingLaps(let count, _) = sample.race.progress { remaining = count }
+        guard let cue = radio.next(driver: sample.driver, phase: phase,
+                                   remaining: remaining, at: sample.received, frequency: settings.frequency,
                                    records: settings.records, warnings: settings.remaining) else { return nil }
         let speech = EngineerPhrases(settings: settings)
-        if cue.finish { return settings.finish ? speech.finish(entry.driver) : nil }
-        return speech.lap(entry.driver, previous: cue.previous, record: cue.record, remaining: cue.remaining)
+        if cue.finish { return settings.finish ? speech.finish(sample.driver) : nil }
+        return speech.lap(sample.driver, previous: cue.previous, record: cue.record, remaining: cue.remaining)
+    }
+}
+
+extension PersonalRace {
+    var canStartEngineer: Bool {
+        switch race.phase(at: received) {
+        case .running, .warmup, .snapshot: true
+        case .waiting, .stopped, .finished, .paused: false
+        }
+    }
+
+    func continuesEngineer(for previous: Self) -> Bool {
+        guard sameEntry(as: previous), LiveHeat(race) == LiveHeat(previous.race) else { return false }
+        if let before = previous.race.startedAt, let start = race.startedAt, before != start { return false }
+        if let before = previous.driver.laps, let laps = driver.laps, laps < before { return false }
+        if let before = previous.driver.activityBoxPersonID, let person = driver.activityBoxPersonID, before != person { return false }
+        return true
     }
 }
 

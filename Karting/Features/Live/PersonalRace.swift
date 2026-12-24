@@ -116,17 +116,16 @@ final class PersonalRaceMonitor {
 
     func startPilotTest(_ entry: PersonalRace) {
         guard let fresh = testEntries(on: entry.id).first(where: { $0.sameEntry(as: entry) }) else { return }
-        engineer.stop()
+        stopEngineer()
         testPilot = fresh
         current = fresh
-        engineer.observe(fresh)
     }
 
     func stopPilotTest() {
         guard testPilot != nil else { return }
         testPilot = nil
         current = nil
-        engineer.stop()
+        stopEngineer()
         clearTestActivity = true
     }
     #endif
@@ -157,67 +156,76 @@ final class PersonalRaceMonitor {
     @ObservationIgnored private var assertion: UIBackgroundTaskIdentifier = .invalid
     @ObservationIgnored private var completion: Task<Void, Never>?
 
-    #if DEBUG
+    private(set) var backgroundReady = false
+
+    func startEngineer(for race: PersonalRace) {
+        guard let current, current.continuesEngineer(for: race), current.canStartEngineer,
+              board(current.id).connection == .connected, Date.now.timeIntervalSince(current.received) < 90 else { return }
+        stopEngineer()
+        engineer.start(current)
+        if #available(iOS 26.0, *) {
+            RaceContinuation.shared.start(current, on: board(current.id)) { [weak self] in
+                self?.backgroundReady = true
+            } onEnd: { [weak self] cancelled in
+                guard let self else { return }
+                self.backgroundReady = false
+                if cancelled { self.engineer.stop() }
+                if self.completion != nil, self.assertion == .invalid { self.endBackgroundWork() }
+            }
+        }
+    }
+
+    func stopEngineer() {
+        engineer.stop()
+        if #available(iOS 26.0, *) { RaceContinuation.shared.finish("engineer stopped") }
+    }
+
+    private func updateEngineer(_ sample: PersonalRace?) {
+        guard engineer.entry != nil else { return }
+        engineer.observe(sample)
+        if #available(iOS 26.0, *) {
+            if let sample { RaceContinuation.shared.report(sample) }
+            if engineer.entry == nil { RaceContinuation.shared.finish("session ended") }
+        }
+    }
+
     @available(iOS 26.0, *)
     private func continueTiming(_ entry: PersonalRace, library: PilotLibrary, primo: PrimoSession) {
         board(entry.id).recordDiagnostic("Continued: entering background")
         completion = Task { [weak self] in
-            while !Task.isCancelled, RaceContinuation.shared.running(for: entry) {
-                guard let self, let sample = self.candidate(entry.id, library: library, primo: primo),
-                      sample.sameEntry(as: entry) else {
-                    RaceContinuation.shared.finish("lost race or participant")
-                    return
+            while !Task.isCancelled {
+                guard let self, let active = self.engineer.entry, RaceContinuation.shared.running(for: active) else { return }
+                let sample = self.candidate(entry.id, library: library, primo: primo)
+                if let sample, sample.continuesEngineer(for: active) {
+                    self.current = sample
+                    _ = await self.publisher.updateInBackground(sample)
+                    guard !Task.isCancelled else { return }
                 }
-                self.engineer.observe(sample)
-                let updated = await self.publisher.updateInBackground(sample)
-                guard !Task.isCancelled else { return }
-                guard updated else {
-                    RaceContinuation.shared.finish("activity unavailable")
-                    return
-                }
-                RaceContinuation.shared.report(sample)
+                self.updateEngineer(sample)
                 do { try await Task.sleep(for: .seconds(3)) } catch { return }
             }
         }
     }
 
-    private func observeContinuation() {
-        guard #available(iOS 26.0, *) else { return }
-        guard let current, publisher.isActive(current) else {
-            RaceContinuation.shared.finish("no matching activity")
-            return
-        }
-        RaceContinuation.shared.observe(current, on: board(current.id)) { [weak self] in
-            guard let self, self.completion != nil, self.assertion == .invalid else { return }
-            self.endBackgroundWork()
-        }
-    }
-    #endif
-
     func disconnect() {
         #if DEBUG
         stopPilotTest()
         #endif
-        engineer.stop()
+        stopEngineer()
         endBackgroundWork(resuming: true)
-        #if DEBUG
-        if #available(iOS 26.0, *) { RaceContinuation.shared.finish("monitor disconnected") }
-        #endif
     }
 
     // Without a running continued task, finish only the lap already being timed.
     func enterBackground(library: PilotLibrary, primo: PrimoSession) {
         guard assertion == .invalid, completion == nil, !backgroundFinished else { return }
-        #if DEBUG
-        if #available(iOS 26.0, *) {
-            if let current, RaceContinuation.shared.running(for: current) {
-                continueTiming(current, library: library, primo: primo)
+        if #available(iOS 26.0, *), let entry = engineer.entry {
+            if RaceContinuation.shared.running(for: entry) {
+                continueTiming(entry, library: library, primo: primo)
                 return
             }
             RaceContinuation.shared.finish("not launched before background")
         }
-        #endif
-        guard let entry = current, entry.canFinishLap, publisher.isActive(entry) || engineer.settings.enabled else {
+        guard let entry = current, entry.canFinishLap, publisher.isActive(entry) || engineer.entry != nil else {
             backgroundFinished = true
             return
         }
@@ -235,9 +243,9 @@ final class PersonalRaceMonitor {
             while !Task.isCancelled, ContinuousClock.now < deadline {
                 guard let self, let sample = self.candidate(entry.id, library: library, primo: primo),
                       sample.sameEntry(as: entry) else { break }
-                self.engineer.observe(sample)
+                self.updateEngineer(sample)
                 let updated = await self.publisher.updateInBackground(sample)
-                guard !Task.isCancelled, updated || self.engineer.settings.enabled else { break }
+                guard !Task.isCancelled, updated || self.engineer.entry != nil else { break }
                 if sample.completedLap(since: entry) { break }
                 do { try await Task.sleep(for: .seconds(1)) } catch { return }
             }
@@ -259,7 +267,8 @@ final class PersonalRaceMonitor {
     func run(library: PilotLibrary, primo: PrimoSession) async {
         while !Task.isCancelled {
             let candidates = RaceTrack.allCases.compactMap { candidate($0, library: library, primo: primo) }
-            current = candidates.max { first, second in
+            let pinned = engineer.entry.flatMap { entry in candidates.first { $0.continuesEngineer(for: entry) } }
+            current = pinned ?? candidates.max { first, second in
                 if (first.race.flag == .finished) != (second.race.flag == .finished) { return first.race.flag == .finished }
                 return (first.race.latestTiming?.date ?? first.race.startedAt ?? first.received)
                     < (second.race.latestTiming?.date ?? second.race.startedAt ?? second.received)
@@ -274,11 +283,8 @@ final class PersonalRaceMonitor {
                 guard !Task.isCancelled else { return }
             }
             #endif
-            engineer.observe(current)
+            updateEngineer(current)
             await publisher.refresh(current)
-            #if DEBUG
-            if !Task.isCancelled { observeContinuation() }
-            #endif
             do { try await Task.sleep(for: .seconds(3)) } catch { return }
         }
     }

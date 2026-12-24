@@ -21,7 +21,7 @@ struct ClubLiveFeeds: View {
         Color.clear
             .background {
                 ForEach(RaceTrack.allCases, id: \.self) { track in
-                    if phase != .background || (!monitor.backgroundFinished && monitor.current?.id == track) {
+                    if phase != .background || (!monitor.backgroundFinished && (monitor.current ?? monitor.engineer.entry)?.id == track) {
                         feed(track)
                     }
                 }

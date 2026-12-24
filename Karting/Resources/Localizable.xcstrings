@@ -309,6 +309,50 @@
         }
       }
     },
+    "Запустить инженера" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start race engineer"
+          }
+        }
+      }
+    },
+    "Остановить инженера" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop race engineer"
+          }
+        }
+      }
+    },
+    "Фоновое сопровождение включено" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Background race tracking is on"
+          }
+        }
+      }
+    },
+    "Для голосовых объявлений оставьте приложение открытым." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep the app open for voice announcements."
+          }
+        }
+      }
+    },
     "Голосовые объявления" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -331,13 +375,13 @@
         }
       }
     },
-    "Объявления начнутся автоматически, когда табло покажет вас в заезде. Для стабильной работы оставьте приложение открытым." : {
+    "Запустите инженера на вкладке «Сейчас», когда табло покажет вас в заезде. Для каждого заезда запуск отдельный." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Announcements start automatically when you appear on the live board. Keep the app open for reliable updates."
+            "value" : "Start the engineer from the Live tab when you appear on the timing board. Start it separately for each race."
           }
         }
       }
