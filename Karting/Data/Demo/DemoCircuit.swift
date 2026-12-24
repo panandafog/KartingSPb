@@ -1,3 +1,4 @@
+import KartingCore
 import Foundation
 
 /// A single offline fixture supplies the archive, personal results, leaderboards and timing replay.

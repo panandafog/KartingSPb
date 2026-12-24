@@ -1,3 +1,4 @@
+import KartingCore
 import Foundation
 
 struct KartRankingHeat: Identifiable, Sendable {
@@ -97,10 +98,8 @@ enum KartRankingMerge {
         var archiveDriverResults: [TimingProfileResult] = []
 
         func paceSamples(kart: String, track: RaceTrack, dates: ClosedRange<Date>) -> [KartPaceAdjustment.Sample] {
-            let archive = archiveDriverResults.compactMap { result -> KartPaceAdjustment.Sample? in
-                guard let driver = result.counterpart, driver.track == track, let date = result.date, dates.contains(date) else { return nil }
-                return .init(kart: kart, driver: .archive(driver), source: result.heat.source, date: date,
-                             configuration: result.heat.configuration, heatID: String(result.heat.id), time: result.lapTime)
+            let archive = archiveDriverResults.compactMap { result in
+                KartPaceAdjustment.ArchiveRun(result)?.sample(kart: kart, track: track, dates: dates, source: result.heat.source)
             }
             let saved = heats.flatMap { observation -> [KartPaceAdjustment.Sample] in
                 guard case .activityBox(let race) = observation.origin, let date = observation.date else { return [] }
@@ -165,129 +164,5 @@ enum KartRankingMerge {
             if let start = left.startedAt, let other = right.startedAt { return start == other }
             return equalLap && left.title == right.title && abs(left.finishReceivedAt.timeIntervalSince(right.finishReceivedAt)) < 60
         }
-    }
-}
-
-enum KartPaceAdjustment {
-    enum Driver: Hashable {
-        case archive(TimingProfileReference)
-        case activityBox(String)
-    }
-
-    struct Sample {
-        let kart: String
-        let driver: Driver
-        let source: DataSource
-        let date: Date
-        let configuration: String?
-        let heatID: String
-        let time: Int
-    }
-
-    struct Score: Sendable {
-        let group: Int
-        let percent: Double
-        let comparisons: Int
-        let sources: [DataSource]
-    }
-
-    private struct Context: Hashable {
-        let driver: Driver
-        let day: Date
-        let source: DataSource
-        let configuration: String?
-    }
-
-    private struct Comparison {
-        let other: String
-        let difference: Double
-        let weight: Double
-    }
-
-    static func scores(samples: [Sample]) -> [String: Score] {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = ArchiveTime.moscow
-        let matched = Dictionary(grouping: samples.filter { $0.time > 0 }) { sample in
-            Context(driver: sample.driver, day: calendar.startOfDay(for: sample.date),
-                    source: sample.source, configuration: sample.configuration?.trimmingCharacters(in: .whitespacesAndNewlines))
-        }
-        var graph: [String: [Comparison]] = [:]
-        var support: [String: Set<Context>] = [:]
-        for (context, samples) in matched {
-            let byKart = Dictionary(grouping: samples, by: \.kart)
-            guard byKart.count > 1 else { continue }
-            let paces = byKart.map { kart, runs in
-                let heats = Dictionary(runs.map { ($0.heatID, $0.time) }, uniquingKeysWith: min)
-                return (kart, log(median(heats.values.map(Double.init))))
-            }.sorted { $0.0 < $1.0 }
-            let weight = 1 / Double(paces.count - 1)
-            for (index, left) in paces.enumerated() {
-                support[left.0, default: []].insert(context)
-                for right in paces.dropFirst(index + 1) {
-                    let difference = left.1 - right.1
-                    graph[left.0, default: []].append(.init(other: right.0, difference: difference, weight: weight))
-                    graph[right.0, default: []].append(.init(other: left.0, difference: -difference, weight: weight))
-                }
-            }
-        }
-
-        // Separate fleets with no shared comparisons have no common reference pace.
-        var remaining = Set(graph.keys)
-        var groups: [[String]] = []
-        while let seed = remaining.min() {
-            var group = [seed]
-            remaining.remove(seed)
-            var cursor = 0
-            while cursor < group.count {
-                for edge in graph[group[cursor], default: []] where remaining.remove(edge.other) != nil { group.append(edge.other) }
-                cursor += 1
-            }
-            groups.append(group.sorted())
-        }
-        groups.sort { (-$0.count, $0.first ?? "") < (-$1.count, $1.first ?? "") }
-
-        var scores: [String: Score] = [:]
-        for (index, group) in groups.enumerated() {
-            let paces = fit(group: group, graph: graph)
-            let baseline = median(paces)
-            let sources = Set(group.flatMap { support[$0, default: []].map(\.source) }).sorted { $0.title < $1.title }
-            for (kart, pace) in zip(group, paces) {
-                let percent = (expm1(pace - baseline) * 1000).rounded() / 10
-                scores[kart] = Score(group: index + 1, percent: percent == 0 ? 0 : percent,
-                                     comparisons: support[kart, default: []].count, sources: sources)
-            }
-        }
-        return scores
-    }
-
-    // Minimize the weighted error between each observed pair and the fitted difference.
-    // Pin the first kart to zero, then remove that arbitrary reference by centering the fit.
-    private static func fit(group: [String], graph: [String: [Comparison]]) -> [Double] {
-        let others = Array(group.dropFirst())
-        let index = Dictionary(uniqueKeysWithValues: others.enumerated().map { ($0.element, $0.offset) })
-        let size = others.count
-        var rows = Array(repeating: Array(repeating: 0.0, count: size + 1), count: size)
-        for (i, kart) in others.enumerated() {
-            for edge in graph[kart, default: []] {
-                rows[i][i] += edge.weight
-                rows[i][size] += edge.weight * edge.difference
-                if let j = index[edge.other] { rows[i][j] -= edge.weight }
-            }
-        }
-        for i in 0..<size {
-            let pivot = rows[i][i]
-            for j in i...size { rows[i][j] /= pivot }
-            for k in 0..<size where k != i {
-                let factor = rows[k][i]
-                for j in i...size { rows[k][j] -= factor * rows[i][j] }
-            }
-        }
-        return [0] + rows.map { $0[size] }
-    }
-
-    private static func median(_ values: [Double]) -> Double {
-        let sorted = values.sorted()
-        let middle = sorted.count / 2
-        return sorted.count.isMultiple(of: 2) ? (sorted[middle - 1] + sorted[middle]) / 2 : sorted[middle]
     }
 }

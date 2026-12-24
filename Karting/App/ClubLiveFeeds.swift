@@ -1,3 +1,4 @@
+import KartingCore
 import SwiftUI
 
 /// Own one live feed per eligible club, shared with the visible timing screen.
@@ -56,7 +57,7 @@ struct ClubLiveFeeds: View {
                 while !Task.isCancelled {
                     if let details = try? await services.primoLiveDetails.details(for: candidate.reference, lapLimit: 1),
                        !Task.isCancelled, let member = details.memberID {
-                        if member == candidate.member { monitor.primoMatch = (member, candidate.reference) }
+                        if let reference = candidate.verified(by: member) { monitor.primoMatch = (member, reference) }
                         return
                     }
                     do { try await Task.sleep(for: .seconds(45)) } catch { return }
@@ -103,7 +104,8 @@ struct ClubLiveFeeds: View {
             }
             .task(id: enabled ? scope : nil) {
                 guard enabled else { return }
-                let source = effective == .activityBox ? services.activityBoxLiveTiming : services.liveTiming
+                let plan = LiveFeedPlan(track: track, preferActivityBox: effective == .activityBox, supportsKartChronoLive: true)
+                let source = plan.primary == .activityBox ? services.activityBoxLiveTiming : services.liveTiming
                 await model.watch(scope: scope, source: source)
             }
             .task(id: publicBoard ? scope : nil) {
@@ -117,19 +119,9 @@ struct ClubLiveFeeds: View {
         return false
     }
 
-    private struct PrimoCandidate: Equatable {
-        let member: String
-        let reference: PrimoLiveDriverReference
-    }
-
-    private var primoCandidate: PrimoCandidate? {
+    private var primoCandidate: PrimoLiveCandidate? {
         guard !demo.active, phase == .active, case .signedIn(let ranking) = primo.status,
-              let name = ranking.nickname?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty,
               let race = monitor.board(.primo).race else { return nil }
-        // Nickname only narrows the lookup. Require the actual member ID in the live detail response.
-        let rows = race.drivers.filter { $0.name?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == name.lowercased() }
-        guard rows.count == 1, let row = rows.first,
-              let reference = PrimoLiveDriverReference(raceID: race.id, driverID: row.id) else { return nil }
-        return .init(member: ranking.memberID, reference: reference)
+        return PrimoLiveCandidate(race: race, nickname: ranking.nickname, member: ranking.memberID)
     }
 }

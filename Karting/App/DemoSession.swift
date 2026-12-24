@@ -1,3 +1,4 @@
+import KartingCore
 import SwiftUI
 
 // Public demo values only. The demo password field is independent of both providers' credentials.

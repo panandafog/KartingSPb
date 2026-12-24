@@ -1,3 +1,4 @@
+import KartingCore
 import SwiftUI
 
 struct LiveTimingView: View {
@@ -112,6 +113,10 @@ struct LiveTimingView: View {
                 Section("Актуальность данных") {
                     LiveClock(interval: 1) { date in
                         VStack(spacing: 10) {
+                            if race.timingIsStale(at: date) {
+                                Label("Нет свежих данных", systemImage: "clock.badge.exclamationmark")
+                                    .foregroundStyle(.secondary)
+                            }
                             if let timing = race.latestTiming {
                                 VStack(alignment: .leading, spacing: 4) {
                                     LabeledContent(timing.label.localizedResultText) {

@@ -11,7 +11,7 @@ struct RaceWidget: Widget {
             VStack(alignment: .leading, spacing: 12) {
                 heading(context)
                 HStack(spacing: 12) {
-                    if let kart = context.state.kart { metric("Kart", "#" + kart).foregroundStyle(.orange) }
+                    if let kart = context.state.kart { metric("Kart", "#" + kart).foregroundStyle(Color.accentColor) }
                     if let best = context.state.best { metric("Best lap", best) }
                     if let place = context.state.position { metric("Position", "P\(place)") }
                     lapCount(context.state)
@@ -20,11 +20,11 @@ struct RaceWidget: Widget {
             .padding()
             .activityBackgroundTint(.black)
             .foregroundStyle(.white)
-            .activitySystemActionForegroundColor(.orange)
+            .activitySystemActionForegroundColor(Color.accentColor)
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    if let kart = context.state.kart { metric("Kart", "#" + kart).foregroundStyle(.orange) }
+                    if let kart = context.state.kart { metric("Kart", "#" + kart).foregroundStyle(Color.accentColor) }
                 }
                 DynamicIslandExpandedRegion(.center) {
                     if let best = context.state.best { metric("Best lap", best) }
@@ -49,7 +49,7 @@ struct RaceWidget: Widget {
             } minimal: {
                 badge(context)
             }
-            .keylineTint(.orange)
+            .keylineTint(Color.accentColor)
         }
     }
 
@@ -64,12 +64,12 @@ struct RaceWidget: Widget {
             }
         }
         .lineLimit(1)
-        .foregroundStyle(.orange)
+        .foregroundStyle(Color.accentColor)
     }
 
     private func heading(_ context: Context) -> some View {
         HStack(spacing: 6) {
-            Image(systemName: context.isStale ? "clock" : "flag.checkered").foregroundStyle(.orange)
+            Image(systemName: context.isStale ? "clock" : "flag.checkered").foregroundStyle(Color.accentColor)
             Text(context.attributes.club).lineLimit(1)
             Spacer(minLength: 0)
             if context.state.finished { Text("Finish") }

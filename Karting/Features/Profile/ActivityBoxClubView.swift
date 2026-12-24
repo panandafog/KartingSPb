@@ -1,3 +1,4 @@
+import KartingCore
 import PDFKit
 import SwiftUI
 import UniformTypeIdentifiers

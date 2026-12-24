@@ -1,3 +1,4 @@
+import KartingCore
 import SwiftUI
 
 struct ActivityBoxRaceCardsView: View {
@@ -89,17 +90,9 @@ struct RacePaceComparison: View {
     let details: RaceResultPresentation
     let portrait: RacePortraitLookup
 
-    private struct Entry: Identifiable {
-        let driver: DriverResult
-        let pace: RacePace
-        var id: Int { driver.id }
-    }
-
     var body: some View {
-        let entries = details.drivers.compactMap { driver in
-            RacePace(driver.lapResults).map { Entry(driver: driver, pace: $0) }
-        }.sorted { ($0.pace.median, $0.id) < ($1.pace.median, $1.id) }
-        if entries.count > 1, let leader = entries.first {
+        let entries = RacePace.comparison(details.drivers)
+        if entries.count > 1 {
             Section {
                 DisclosureGroup("Сравнение темпа") {
                     DataSourceNotice(details.source)
@@ -114,7 +107,7 @@ struct RacePaceComparison: View {
                             Spacer()
                             VStack(alignment: .trailing) {
                                 Text(ArchiveTime.formatted(entry.pace.median)).lapTint(entry.pace.median, in: scale)
-                                let gap = entry.pace.median - leader.pace.median
+                                let gap = entry.gap
                                 if gap > 0 {
                                     Text(verbatim: "+" + ArchiveTime.formatted(gap))
                                         .font(.caption).foregroundStyle(.secondary)

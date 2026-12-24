@@ -1,3 +1,4 @@
+import KartingCore
 import SwiftUI
 
 /// Relative pace within one set of comparable times, in milliseconds.

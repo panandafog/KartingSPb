@@ -1,54 +1,8 @@
+import KartingCore
 import Foundation
 
-enum ActivityBoxPilotIdentity {
-    static func id(_ value: String?) -> String? {
-        guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !value.isEmpty, !value.allSatisfy({ $0 == "0" || $0 == "-" }) else { return nil }
-        return UUID(uuidString: value)?.uuidString.lowercased() ?? value
-    }
-
-    struct PersonID: Decodable, Hashable, Sendable {
-        let value: String?
-
-        init(_ raw: String?) { value = ActivityBoxPilotIdentity.id(raw) }
-
-        init(from decoder: any Decoder) throws {
-            let field = try decoder.singleValueContainer()
-            let raw = (try? field.decode(String.self)) ?? (try? field.decode(UInt64.self)).map(String.init)
-            value = ActivityBoxPilotIdentity.id(raw)
-        }
-    }
-}
-
-struct ActivityBoxFavoritePilot: Equatable, Codable, Identifiable, Sendable {
-    let track: RaceTrack
-    let id: String
-    let name: String
-}
-
-struct PilotIdentity: Identifiable {
-    let archive: Pilot?
-    let activityBox: ActivityBoxFavoritePilot?
-
-    var id: String {
-        if let archive { return "archive:\(archive.reference.track.rawValue):\(archive.reference.id)" }
-        return "activity-box:\(activityBox?.track.rawValue ?? ""):\(activityBox?.id ?? "")"
-    }
-
+extension PilotIdentity {
     var name: String { activityBox?.name ?? archive?.displayName ?? String(localized: "Пилот") }
-
-    func matches(_ text: String) -> Bool {
-        let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        return query.isEmpty || name.localizedStandardContains(query)
-            || archive?.displayName.localizedStandardContains(query) == true
-            || archive?.nickname?.localizedStandardContains(query) == true
-            || archive?.reference.id.description == query || activityBox?.id == query
-    }
-}
-
-struct PilotLink: Equatable, Codable {
-    let archive: Pilot
-    let activityBox: ActivityBoxFavoritePilot
 }
 
 struct ActivityBoxDirectoryPilot: Identifiable, Sendable {
@@ -196,83 +150,6 @@ enum PilotIndexPlan: String, Codable, Sendable {
         case .weeklyPoints: .shortPeriods
         case .shortPeriods: .weeklyLaps
         case .weeklyLaps: .weeklyPoints
-        }
-    }
-}
-
-/// Only race facts are retained. The two sources may be seen in either order.
-struct PilotResultIndex: Codable {
-    struct Result: Codable, Hashable {
-        let name: String
-        let date: Date
-        let kart: String
-        let lap: Int
-        let reference: TimingProfileReference?
-        let personID: String?
-
-        init?(name: String?, date: Date?, kart: String?, lap: Int?, reference: TimingProfileReference? = nil, personID: String? = nil) {
-            guard let name = name?.trimmingCharacters(in: .whitespacesAndNewlines),
-                  !["", "-", "—", "без имени", "unnamed"].contains(name.lowercased()),
-                  let date, let kart = ActivityBoxKartRecord.kartNumber(kart), let lap, lap > 0 else { return nil }
-            self.name = name
-            self.date = date
-            self.kart = kart
-            self.lap = lap
-            self.reference = reference
-            self.personID = ActivityBoxPilotIdentity.id(personID)
-        }
-    }
-
-    private struct Key: Hashable {
-        let alias: String
-        let kart: String
-        let lap: Int
-
-        init(_ row: Result) {
-            alias = row.name.lowercased()
-            kart = row.kart
-            lap = row.lap
-        }
-    }
-
-    private var archive: [Result] = []
-    private var rankings: [Result] = []
-
-    mutating func add(_ results: [Result], records: [ActivityBoxPilotRanking], on track: RaceTrack) -> Bool {
-        let rows = records.compactMap {
-            Result(name: $0.participant, date: $0.recordedAt, kart: $0.kart, lap: $0.lapTime, personID: $0.pilotID)
-        }
-        let drivers = results.filter { $0.reference?.track == track && $0.reference?.kind == .driver }
-        let changed = Self.merge(drivers, into: &archive)
-        return Self.merge(rows, into: &rankings) || changed
-    }
-
-    private static func merge(_ rows: [Result], into saved: inout [Result]) -> Bool {
-        guard !rows.isEmpty else { return false }
-        var seen = Set(saved)
-        let additions = rows.filter { seen.insert($0).inserted }
-        guard !additions.isEmpty else { return false }
-        let latest = Array((saved + additions).sorted { $0.date > $1.date }.prefix(1500))
-        guard latest != saved else { return false }
-        saved = latest
-        return true
-    }
-
-    mutating func discardOldestQuarter() {
-        if !archive.isEmpty { archive.removeLast(max(1, archive.count / 4)) }
-        if !rankings.isEmpty { rankings.removeLast(max(1, rankings.count / 4)) }
-    }
-
-    func candidates(on track: RaceTrack) -> [PilotLink] {
-        let byResult = Dictionary(grouping: rankings, by: Key.init)
-        return archive.compactMap { row in
-            guard let reference = row.reference, reference.track == track, let records = byResult[Key(row)] else { return nil }
-            let window = ActivityBoxRacePortraits.window(around: row.date)
-            let earlier = ActivityBoxRankingTime.earlier(window)
-            let matches = records.filter { window.contains($0.date) || earlier.contains($0.date) }
-            guard let first = matches.first, let id = first.personID, matches.allSatisfy({ $0.personID == id }) else { return nil }
-            return PilotLink(archive: Pilot(reference: reference, name: row.name),
-                             activityBox: ActivityBoxFavoritePilot(track: track, id: id, name: first.name))
         }
     }
 }

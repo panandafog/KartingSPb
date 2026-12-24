@@ -1,3 +1,4 @@
+import KartingCore
 import SwiftUI
 
 enum DisplayLayout: String, CaseIterable {
@@ -79,7 +80,7 @@ struct DisplayReadings {
     var raceBest: Int?
 
     static func finish(driver: LiveDriver, race: LiveRace, previous: Int?) -> Self {
-        let fastest = race.drivers.compactMap(\.bestLap).filter { $0 > 0 }.min()
+        let fastest = race.fastestLap
         return Self(driver: driver, previous: previous, progress: nil, highlight: nil, raceBest: fastest)
     }
 

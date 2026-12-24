@@ -9,18 +9,24 @@ settings:
     MARKETING_VERSION: 0.1.1
     CURRENT_PROJECT_VERSION: 15
     DEVELOPMENT_TEAM: 3HG9ZBM8AV
+packages:
+  KartingCore:
+    path: ../KartingCore
 targets:
   Karting:
     type: application
     platform: iOS
     sources:
       - Karting
+      - path: ../KartingCore/Resources/ActivityBoxVenues.json
+        buildPhase: resources
       - Shared
       - path: AppIcon.icon
         type: file
         buildPhase: resources
     dependencies:
       - target: RaceWidget
+      - package: KartingCore
     settings:
       configs:
         Debug:
@@ -42,10 +48,13 @@ targets:
     platform: iOS
     sources:
       - Shared
+      - path: Karting/Resources/Assets.xcassets
+        buildPhase: resources
       - path: RaceWidget
         excludes: [Info.plist]
     settings:
       base:
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         PRODUCT_BUNDLE_IDENTIFIER: com.panandafog.karting.race
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_FILE: RaceWidget/Info.plist
