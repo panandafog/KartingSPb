@@ -7,17 +7,18 @@ struct EngineerAudioSession {
     let outputPorts: () -> [AVAudioSession.Port]
     let activate: () throws -> Void
     let deactivate: () -> Void
+    var preparesSpeech = false
 
     static let live = Self(outputPorts: {
         AVAudioSession.sharedInstance().currentRoute.outputs.map(\.portType)
     }, activate: {
         let session = AVAudioSession.sharedInstance()
         // Ducking for an entire race would silence other apps between announcements.
-        try session.setCategory(.playback, mode: .voicePrompt, options: [.mixWithOthers])
+        try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
         try session.setActive(true)
     }, deactivate: {
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-    })
+    }, preparesSpeech: true)
 }
 
 @MainActor @Observable
@@ -28,6 +29,7 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
                 UserDefaults.standard.set(data, forKey: EngineerSettings.key)
             }
             if settings.requiresHeadphones != oldValue.requiresHeadphones { refreshAudioRoute() }
+            if entry != nil { player?.prepare(settings) }
         }
     }
 
@@ -37,6 +39,19 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
     @ObservationIgnored private var stoppedHeats: [RaceTrack: PersonalRace.BannerID] = [:]
     private let audio: EngineerAudioSession
     private let journal: EngineerJournal
+    private let player: EngineerSpeechPlayer?
+    #if DEBUG
+    enum Playback { case automatic, buffered, system }
+    var playback = Playback.automatic
+    var speechReady: Bool { player?.ready == true }
+    var speechUnavailable: Bool { player?.unavailable == true }
+    #endif
+    private var usePreparedSpeech: Bool {
+        #if DEBUG
+        if playback != .automatic { return playback == .buffered }
+        #endif
+        return UIApplication.shared.applicationState != .active
+    }
     private(set) var issue: String?
     @ObservationIgnored private var synthesizer: AVSpeechSynthesizer?
     @ObservationIgnored private var current: ObjectIdentifier?
@@ -48,6 +63,7 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
         self.settings = settings
         self.audio = audio
         self.journal = journal
+        player = audio.preparesSpeech ? EngineerSpeechPlayer(journal: journal) : nil
         super.init()
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(routeChanged), name: AVAudioSession.routeChangeNotification, object: nil)
@@ -78,6 +94,7 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
         announcements.start(race, settings: settings)
         journal.record("Start: \(race.id.rawValue), \(race.origin), automatic=\(automatically)")
         journal.packet(race.received)
+        player?.prepare(settings)
         refreshAudioRoute()
     }
 
@@ -98,6 +115,7 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
             issue = prepareAudio()
         }
         if entry == nil {
+            player?.clearVocabulary()
             journal.record("End: \(race.map { String(describing: $0.race.phase(at: $0.received)) } ?? "timing timeout")")
             if message == nil || current == nil { stopSpeech() }
         }
@@ -126,6 +144,7 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
         missingFeed = false
         startedAutomatically = false
         announcements = RaceAnnouncements()
+        player?.clearVocabulary()
         issue = nil
         stopSpeech()
     }
@@ -133,6 +152,7 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
     private func stopSpeech() {
         if current != nil { journal.record("Speech: stopped") }
         current = nil
+        player?.stop()
         synthesizer?.stopSpeaking(at: .immediate)
         releaseAudio()
     }
@@ -184,6 +204,9 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
             self.active = false
             self.current = nil
             self.synthesizer = nil
+            self.player?.stop()
+            self.player?.clearVocabulary()
+            if self.entry != nil { self.player?.prepare(self.settings) }
             self.interrupted = false
             self.refreshAudioRoute()
         }
@@ -210,6 +233,22 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
 
     private func speak(_ text: String) -> String? {
         if let error = prepareAudio() { return error }
+        player?.stop()
+        if usePreparedSpeech, let player {
+            current = nil
+            synthesizer?.stopSpeaking(at: .immediate)
+            let token = ObjectIdentifier(player)
+            if player.play(text, settings: settings, canPlay: { allowedRoute && !interrupted }, completion: { [weak self] success in
+                guard let self, self.current == token else { return }
+                self.current = nil
+                if !success { self.issue = String(localized: "Не удалось воспроизвести объявление.") }
+                if self.entry == nil { self.releaseAudio() }
+            }) {
+                current = token
+                return nil
+            }
+            journal.record("PCM: falling back to system speech")
+        }
         let locale = settings.language == "ru" ? "ru-RU" : "en-US"
         guard let voice = AVSpeechSynthesisVoice(identifier: settings.voiceID) ?? AVSpeechSynthesisVoice(language: locale) else {
             journal.record("Speech: voice unavailable")

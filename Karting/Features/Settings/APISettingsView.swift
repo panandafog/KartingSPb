@@ -272,6 +272,7 @@ private struct PersonalRaceTestSettings: View {
     @State private var showingSettings = false
 
     var body: some View {
+        @Bindable var engineer = monitor.engineer
         List {
             if let active = monitor.testPilot {
                 Section("Пилот для проверки") {
@@ -295,6 +296,22 @@ private struct PersonalRaceTestSettings: View {
                     .disabled(monitor.engineer.entry != nil)
                 } footer: {
                     Text("24 круга без подключения к табло. Перед блокировкой экрана дождитесь включения фонового сопровождения.")
+                }
+            }
+            Section("Гоночный инженер") {
+                Picker("Воспроизведение", selection: $engineer.playback) {
+                    Text("Автоматически").tag(RaceEngineer.Playback.automatic)
+                    Text("Из буфера").tag(RaceEngineer.Playback.buffered)
+                    Text("Системный").tag(RaceEngineer.Playback.system)
+                }
+                if engineer.entry != nil, engineer.playback != .system {
+                    if engineer.speechReady {
+                        Label("Голос подготовлен", systemImage: "checkmark.circle")
+                    } else if engineer.speechUnavailable {
+                        Label("Не удалось подготовить голос полностью", systemImage: "exclamationmark.triangle")
+                    } else {
+                        Text("Подготовка голоса…")
+                    }
                 }
             }
             if monitor.simulation == nil { livePilots }

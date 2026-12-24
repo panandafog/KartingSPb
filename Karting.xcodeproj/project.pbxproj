@@ -52,6 +52,7 @@
 		6682F5127E925604756B1529 /* HTTPTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FC80F00F1FFE1CA4D72F008 /* HTTPTransport.swift */; };
 		69D0B2145A3A8F54DD46014A /* ApexLiveState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4872D5CC0D4D55073CEEC04E /* ApexLiveState.swift */; };
 		6AD84FB2D1AC1A6FCE45498E /* DataSourceNotice.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF4D0A92EB51F8FADC4D8B56 /* DataSourceNotice.swift */; };
+		6C3231D1BEA5EC8A60F7EBB3 /* EngineerSpeechPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0DF2307C522BC2F8ADC714 /* EngineerSpeechPlayer.swift */; };
 		6C429403DD60CACB3EC63195 /* HeatChartData.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7CE12D9023190F04D67D365 /* HeatChartData.swift */; };
 		6C487A5286F8726F36312EF0 /* ClubLiveFeeds.swift in Sources */ = {isa = PBXBuildFile; fileRef = 085B01295C74C671E8C797E0 /* ClubLiveFeeds.swift */; };
 		6EAC466569A90E781A7435D9 /* RaceWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 6F58CF73C1F728783F98AA4C /* RaceWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -196,6 +197,7 @@
 		54995D776ECACFC1D64451C8 /* ActivityBoxExtras.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityBoxExtras.swift; sourceTree = "<group>"; };
 		5754D31579E69178A6F5DF21 /* ArchiveAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArchiveAPI.swift; sourceTree = "<group>"; };
 		581733D8BB9F93E79134BE98 /* ActivityBoxKeychain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityBoxKeychain.swift; sourceTree = "<group>"; };
+		5A0DF2307C522BC2F8ADC714 /* EngineerSpeechPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngineerSpeechPlayer.swift; sourceTree = "<group>"; };
 		5D358C984DFF54B3152B7D46 /* PilotCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PilotCardView.swift; sourceTree = "<group>"; };
 		645B627195F777A9C5B8896D /* ActivityBoxRaceParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityBoxRaceParser.swift; sourceTree = "<group>"; };
 		6656A0A96C4305DFBC946814 /* DemoAccount.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoAccount.swift; sourceTree = "<group>"; };
@@ -463,6 +465,7 @@
 				4962AA053FD04037FB236D63 /* DriverDisplayLayout.swift */,
 				E08C2F7E569115336F6F0A7D /* DriverDisplayOrientation.swift */,
 				A091923BB11F7AE548FE5D6F /* EngineerJournal.swift */,
+				5A0DF2307C522BC2F8ADC714 /* EngineerSpeechPlayer.swift */,
 				966B1D647A7DA9187F3E88DB /* LiveDriverRow.swift */,
 				24AEAFF750FDDA23CB175EA7 /* LiveTimingModel.swift */,
 				A91B4C9166B96D0CBB290D58 /* LiveTimingView.swift */,
@@ -769,6 +772,7 @@
 				8177A40512D1F7E22E496A61 /* DriverResultRow.swift in Sources */,
 				1DA82CA96AE14365D5309A88 /* DriverResultsView.swift in Sources */,
 				327485813D2359127A1A146D /* EngineerJournal.swift in Sources */,
+				6C3231D1BEA5EC8A60F7EBB3 /* EngineerSpeechPlayer.swift in Sources */,
 				6682F5127E925604756B1529 /* HTTPTransport.swift in Sources */,
 				6C429403DD60CACB3EC63195 /* HeatChartData.swift in Sources */,
 				FEE5A49C3272E91D0490912D /* HeatChartsView.swift in Sources */,

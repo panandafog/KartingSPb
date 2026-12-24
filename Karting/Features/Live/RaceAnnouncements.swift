@@ -85,6 +85,13 @@ extension PersonalRace {
 struct EngineerPhrases {
     let settings: EngineerSettings
 
+    // Keep multi-word cues together. Whole seconds beyond the cache can be read digit by digit.
+    var essentialVocabulary: [String] {
+        ["Позиция", "точка"].map(phrase) + (0...9).map(String.init)
+            + ["Финиш", "Лучший круг", "Личный рекорд заезда", "Быстрее на", "Медленнее на",
+               "Последний круг", "Осталось два круга"].map(phrase)
+    }
+
     private func phrase(_ key: String) -> String {
         if settings.language == "ru" { return key }
         let bundle = Bundle.main.path(forResource: settings.language, ofType: "lproj").flatMap(Bundle.init(path:))

@@ -927,6 +927,39 @@ struct PersonalRaceTests {
     }
 
     #if DEBUG
+    @Test func preparedVoiceCoversRaceMessagesWithOnlyEssentialClips() throws {
+        for language in ["ru", "en"] {
+            var settings = EngineerSettings()
+            settings.language = language
+            settings.delta = true
+            let phrases = EngineerPhrases(settings: settings)
+            let clips = Dictionary(uniqueKeysWithValues: phrases.essentialVocabulary.map {
+                ($0, EngineerClip(rate: 1_000, samples: [1]))
+            })
+            var row = driver
+            row.position = 12
+            row.lastLap = 32_040
+            for previous in [30_000, 32_500] {
+                for remaining in [1, 2] {
+                    let text = try #require(phrases.lap(row, previous: previous, record: true, remaining: remaining))
+                    #expect(EngineerClip.assemble(text, from: clips) != nil)
+                }
+            }
+            #expect(EngineerClip.assemble(phrases.finish(row), from: clips) != nil)
+            #expect(EngineerClip.assemble("Unknown 1.", from: clips) == nil)
+        }
+    }
+
+    @Test func preparedVoiceKeepsDigitOrderAndRejectsEmptyOrMismatchedAudio() throws {
+        let digits = (0...9).map { (String($0), EngineerClip(rate: 1_000, samples: [Float($0 + 1)])) }
+        var clips = Dictionary(uniqueKeysWithValues: digits)
+        let assembled = try #require(EngineerClip.assemble("32 0 4.", from: clips))
+        #expect(assembled.samples.filter { $0 != 0 } == [4, 3, 1, 5])
+        clips["4"] = EngineerClip(rate: 8_000, samples: [1])
+        #expect(EngineerClip.assemble("0 4.", from: clips) == nil)
+        #expect(EngineerClip(rate: 1_000, samples: [0, 0, 0]).trimmed() == nil)
+    }
+
     @Test func simulatedRaceRunsThroughTheNormalEngineerAndFinishesOnce() {
         let start = Date.now
         let test = EngineerTestRace(scope: sample(driver).scope, start: start)
