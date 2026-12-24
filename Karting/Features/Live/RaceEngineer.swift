@@ -29,7 +29,7 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
                 UserDefaults.standard.set(data, forKey: EngineerSettings.key)
             }
             if settings.requiresHeadphones != oldValue.requiresHeadphones { refreshAudioRoute() }
-            if entry != nil { player?.prepare(settings) }
+            if entry != nil { prepareVoice() }
         }
     }
 
@@ -50,7 +50,7 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
         #if DEBUG
         if playback != .automatic { return playback == .buffered }
         #endif
-        return UIApplication.shared.applicationState != .active
+        return true
     }
     private(set) var issue: String?
     @ObservationIgnored private var synthesizer: AVSpeechSynthesizer?
@@ -58,6 +58,7 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
     @ObservationIgnored private var active = false
     @ObservationIgnored private var interrupted = false
     @ObservationIgnored private var missingFeed = false
+    @ObservationIgnored private var introductionPending = false
 
     init(settings: EngineerSettings = .load(), audio: EngineerAudioSession = .live, journal: EngineerJournal = .shared) {
         self.settings = settings
@@ -94,8 +95,18 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
         announcements.start(race, settings: settings)
         journal.record("Start: \(race.id.rawValue), \(race.origin), automatic=\(automatically)")
         journal.packet(race.received)
-        player?.prepare(settings)
+        introductionPending = true
         refreshAudioRoute()
+    }
+
+    private func prepareVoice() {
+        guard active, entry != nil else { return }
+        player?.prepare(settings) { [weak self] phrase in
+            guard let self, self.introductionPending, self.entry != nil, self.active, self.allowedRoute else { return }
+            self.introductionPending = false
+            self.journal.record("Speech: introduction")
+            self.issue = self.speak(phrase)
+        }
     }
 
     func observe(_ race: PersonalRace?) {
@@ -110,6 +121,7 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
         }
         let message = announcements.next(race, settings: settings)
         if let message {
+            introductionPending = false
             issue = speak(message)
         } else if entry != nil {
             issue = prepareAudio()
@@ -127,6 +139,10 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
         let example = DisplayReadings.sample
         let text = phrases.lap(example.driver, previous: example.previous, record: false, remaining: nil)
             ?? phrases.finish(example.driver)
+        if entry == nil {
+            if let error = prepareAudio() { return error }
+            return speakDirectly(text)
+        }
         return speak(text)
     }
 
@@ -142,6 +158,7 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
         if entry != nil { journal.record("Session closed") }
         interrupted = false
         missingFeed = false
+        introductionPending = false
         startedAutomatically = false
         announcements = RaceAnnouncements()
         player?.clearVocabulary()
@@ -152,12 +169,12 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
     private func stopSpeech() {
         if current != nil { journal.record("Speech: stopped") }
         current = nil
-        player?.stop()
         synthesizer?.stopSpeaking(at: .immediate)
         releaseAudio()
     }
 
     private func releaseAudio() {
+        player?.stop()
         guard active else { return }
         active = false
         audio.deactivate()
@@ -206,7 +223,6 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
             self.synthesizer = nil
             self.player?.stop()
             self.player?.clearVocabulary()
-            if self.entry != nil { self.player?.prepare(self.settings) }
             self.interrupted = false
             self.refreshAudioRoute()
         }
@@ -219,6 +235,7 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
                 try audio.activate()
                 active = true
                 journal.record("Audio: active")
+                prepareVoice()
             } catch {
                 journal.record("Audio: activation failed code=\((error as NSError).code)")
                 return String(localized: "Не удалось воспроизвести объявление.")
@@ -233,7 +250,6 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
 
     private func speak(_ text: String) -> String? {
         if let error = prepareAudio() { return error }
-        player?.stop()
         if usePreparedSpeech, let player {
             current = nil
             synthesizer?.stopSpeaking(at: .immediate)
@@ -247,8 +263,19 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
                 current = token
                 return nil
             }
+            #if DEBUG
+            if playback == .buffered {
+                if entry == nil { releaseAudio() }
+                return String(localized: "Не удалось воспроизвести объявление.")
+            }
+            #endif
             journal.record("PCM: falling back to system speech")
         }
+        return speakDirectly(text)
+    }
+
+    private func speakDirectly(_ text: String) -> String? {
+        player?.stop()
         let locale = settings.language == "ru" ? "ru-RU" : "en-US"
         guard let voice = AVSpeechSynthesisVoice(identifier: settings.voiceID) ?? AVSpeechSynthesisVoice(language: locale) else {
             journal.record("Speech: voice unavailable")
@@ -271,7 +298,9 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
         speaker.speak(utterance)
         return nil
     }
+}
 
+extension RaceEngineer {
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didStart utterance: AVSpeechUtterance) {
         let id = ObjectIdentifier(utterance)
         Task { @MainActor [weak self] in

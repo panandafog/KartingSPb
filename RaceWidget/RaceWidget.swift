@@ -19,6 +19,7 @@ struct RaceWidget: Widget {
                     if let place = context.state.position { metric("Position", "P\(place)") }
                     lapCount(context.state)
                 }
+                lapProgress(context)
             }
             .padding()
             .activityBackgroundTint(.black)
@@ -36,9 +37,12 @@ struct RaceWidget: Widget {
                     if let place = context.state.position { metric("Position", "P\(place)") }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    HStack {
-                        heading(context)
-                        lapCount(context.state)
+                    VStack(spacing: 6) {
+                        HStack {
+                            heading(context)
+                            lapCount(context.state)
+                        }
+                        lapProgress(context)
                     }
                 }
             } compactLeading: {
@@ -53,6 +57,19 @@ struct RaceWidget: Widget {
                 badge(context)
             }
             .keylineTint(raceAccent)
+        }
+    }
+
+    @ViewBuilder private func lapProgress(_ context: Context) -> some View {
+        if !context.isStale, !context.state.finished, let interval = context.state.lapInterval {
+            ProgressView(timerInterval: interval, countsDown: false) {
+                EmptyView()
+            } currentValueLabel: {
+                EmptyView()
+            }
+            .progressViewStyle(.linear)
+            .tint(raceAccent)
+            .accessibilityLabel("Estimated lap progress")
         }
     }
 

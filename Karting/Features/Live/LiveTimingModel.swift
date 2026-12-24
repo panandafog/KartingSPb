@@ -25,6 +25,13 @@ final class LiveTimingModel {
     private var estimates = LiveLapEstimates()
     var initialLapStarts: [String: Date] { estimates.initialLapStarts }
     var typicalLapDuration: TimeInterval? { estimates.typicalLapDuration }
+
+    func lapInterval(for driver: LiveDriver) -> ClosedRange<Date>? {
+        guard let start = driver.lapStartedAt ?? initialLapStarts[driver.id],
+              let duration = driver.estimatedLapDuration ?? typicalLapDuration,
+              duration.isFinite, duration > 0 else { return nil }
+        return start...start.addingTimeInterval(duration)
+    }
     private(set) var links = LiveBoardLinks()
     private var portraits: ActivityBoxRacePortraits?
 

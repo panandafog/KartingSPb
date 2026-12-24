@@ -12,6 +12,7 @@ struct PersonalRace: Identifiable {
     let race: LiveRace
     let origin: LiveTimingOrigin
     let received: Date
+    var lapInterval: ClosedRange<Date>?
 
     struct BannerID: Equatable {
         let track: RaceTrack
@@ -39,7 +40,8 @@ struct PersonalRace: Identifiable {
         return .init(kart: driver.kart?.isEmpty == false ? driver.kart : nil,
                      position: driver.position.flatMap { $0 > 0 ? $0 : nil },
                      best: driver.bestLap.flatMap { $0 > 0 ? liveLapTime($0) : nil },
-                     remaining: remaining, laps: driver.laps, finished: race.flag == .finished, updatedAt: received)
+                     remaining: remaining, laps: driver.laps, finished: race.flag == .finished,
+                     lapInterval: race.supportsLapProgress(at: received) ? lapInterval : nil, updatedAt: received)
     }
 
     var canFinishLap: Bool {
@@ -98,6 +100,7 @@ struct EngineerTestRace {
         let driver = LiveDriver(id: "test-driver", position: 1, name: "TEST", kart: "17", laps: laps,
                                 lastLap: laps == 0 ? nil : (odd ? 29_000 : 31_000),
                                 bestLap: laps == 0 ? nil : 29_000,
+                                averageLap: laps == 0 ? 30_000 : nil,
                                 previousLap: laps < 2 ? nil : (odd ? 31_000 : 29_000),
                                 lapStartedAt: finished ? nil : crossing)
         let race = LiveRace(id: id, name: String(localized: "Тестовый заезд на 12 минут"), drivers: [driver],
@@ -195,7 +198,9 @@ final class PersonalRaceMonitor {
               Date.now.timeIntervalSince(received) < 90 else { return nil }
         #if DEBUG
         if let testPilot {
-            return testPilot.testUpdate(scope: scope, race: race, origin: origin, received: received)
+            guard var entry = testPilot.testUpdate(scope: scope, race: race, origin: origin, received: received) else { return nil }
+            entry.lapInterval = model.lapInterval(for: entry.driver)
+            return entry
         }
         #endif
         var verified: PrimoLiveDriverReference?
@@ -207,7 +212,8 @@ final class PersonalRaceMonitor {
                                              verifiedPrimo: verified, portraits: model.racePortraits)
         guard let driver = PersonalRace.match(in: race, track: track, origin: origin, links: model.links,
                                               identity: identity) else { return nil }
-        return .init(scope: scope, driver: driver, race: race, origin: origin, received: received)
+        return .init(scope: scope, driver: driver, race: race, origin: origin, received: received,
+                     lapInterval: model.lapInterval(for: driver))
     }
 
     private(set) var backgroundFinished = false

@@ -85,16 +85,19 @@ final class EngineerSpeechPlayer {
     private var clips: [String: EngineerClip] = [:]
     private var preparation: Task<Void, Never>?
     private var engine: AVAudioEngine?
+    private var node: AVAudioPlayerNode?
+    private var playbackID: UUID?
     private var timeout: Task<Void, Never>?
 
     init(journal: EngineerJournal) { self.journal = journal }
 
-    func prepare(_ settings: EngineerSettings) {
+    func prepare(_ settings: EngineerSettings, onIntroduction: @escaping @MainActor (String) -> Void) {
         let next = Voice(settings)
         guard voice != next else { return }
         clearVocabulary()
         voice = next
-        let essentials = EngineerPhrases(settings: settings).essentialVocabulary
+        let phrases = EngineerPhrases(settings: settings)
+        let essentials = phrases.essentialVocabulary
         let vocabulary = essentials + (10...60).map(String.init)
         preparation = Task { [weak self] in
             guard let selected = AVSpeechSynthesisVoice(identifier: next.identifier)
@@ -102,6 +105,7 @@ final class EngineerSpeechPlayer {
                 if !Task.isCancelled {
                     self?.unavailable = true
                     self?.journal.record("PCM: voice unavailable")
+                    onIntroduction(phrases.introduction)
                 }
                 return
             }
@@ -122,6 +126,7 @@ final class EngineerSpeechPlayer {
                     failures += 1
                     if failures >= 3 { break }
                 }
+                if key == phrases.introduction { onIntroduction(key) }
                 if key == essentials.last {
                     ready = essentials.allSatisfy { clips[$0] != nil }
                     journal.record("PCM: essential clips ready=\(ready)")
@@ -168,15 +173,54 @@ final class EngineerSpeechPlayer {
         voice = nil
     }
 
-    func stop() {
+    private func cancelAnnouncement() {
+        playbackID = nil
         timeout?.cancel()
         timeout = nil
-        engine?.stop()
-        engine = nil
+        node?.stop()
     }
 
-    // No silent keepalive between laps. Only run the engine while playing an announcement.
+    func stop() {
+        cancelAnnouncement()
+        engine?.stop()
+        engine = nil
+        node = nil
+    }
+
+    // Open the output for the greeting in the foreground. Starting a new graph on each
+    // crossing can fail with OSStatus 'what' after locking. No audio is queued between cues.
+    private func playbackNode(format: AVAudioFormat, canPlay: () -> Bool) -> AVAudioPlayerNode? {
+        guard canPlay() else { return nil }
+        if let engine, engine.isRunning, let node, node.outputFormat(forBus: 0) == format {
+            return node
+        }
+        if engine != nil { journal.record("PCM: output changed, reopening") }
+        stop()
+        let session = AVAudioSession.sharedInstance()
+        guard session.outputNumberOfChannels > 0 else {
+            journal.record("PCM: output unavailable")
+            return nil
+        }
+        let graph = AVAudioEngine()
+        let player = AVAudioPlayerNode()
+        graph.attach(player)
+        graph.connect(player, to: graph.mainMixerNode, format: format)
+        do {
+            try graph.start()
+        } catch {
+            let failure = error as NSError
+            journal.record("PCM: start failed \(failure.domain) \(failure.code), background=\(UIApplication.shared.applicationState != .active)")
+            return nil
+        }
+        guard canPlay() else { graph.stop(); return nil }
+        engine = graph
+        node = player
+        journal.record("PCM: output started, background=\(UIApplication.shared.applicationState != .active)")
+        return player
+    }
+
     func play(_ text: String, settings: EngineerSettings, canPlay: () -> Bool, completion: @escaping @MainActor (Bool) -> Void) -> Bool {
+        cancelAnnouncement()
         guard voice == Voice(settings), let clip = EngineerClip.assemble(text, from: clips),
               let format = AVAudioFormat(standardFormatWithSampleRate: clip.rate, channels: 1),
               let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(clip.samples.count)),
@@ -188,36 +232,16 @@ final class EngineerSpeechPlayer {
         clip.samples.withUnsafeBufferPointer { samples in
             if let source = samples.baseAddress { output[0].update(from: source, count: samples.count) }
         }
-        stop()
-        let session = AVAudioSession.sharedInstance()
-        do {
-            try session.setActive(true)
-        } catch {
-            journal.record("PCM: reactivation failed \((error as NSError).code)")
-            return false
-        }
-        guard canPlay(), session.outputNumberOfChannels > 0 else {
-            journal.record("PCM: output unavailable")
-            return false
-        }
-        let graph = AVAudioEngine()
-        let player = AVAudioPlayerNode()
-        graph.attach(player)
-        graph.connect(player, to: graph.mainMixerNode, format: format)
-        do {
-            try graph.start()
-        } catch {
-            journal.record("PCM: engine start failed \((error as NSError).code)")
-            return false
-        }
-        guard canPlay() else { graph.stop(); return false }
-        engine = graph
+        guard let player = playbackNode(format: format, canPlay: canPlay) else { return false }
+        let id = UUID()
+        playbackID = id
         let start = ContinuousClock.now
-        let done: @MainActor (Bool) -> Void = { [weak self, weak graph] success in
-            guard let self, let graph, self.engine === graph else { return }
+        let done: @MainActor (Bool) -> Void = { [weak self] success in
+            guard let self, self.playbackID == id else { return }
             let elapsed = start.duration(to: .now)
-            self.stop()
+            self.cancelAnnouncement()
             let plausible = success && elapsed >= .milliseconds(clip.milliseconds / 2)
+            if !plausible { self.stop() }
             self.journal.record("PCM: completed=\(success), elapsed=\(elapsed), durationOK=\(plausible)")
             completion(plausible)
         }

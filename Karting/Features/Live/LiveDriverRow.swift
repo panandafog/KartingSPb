@@ -18,8 +18,7 @@ struct LiveDriverRow: View {
     let driver: LiveDriver
     let pilot: PilotPresentation
     let showsLapProgress: Bool
-    let lapStartedAt: Date?
-    let lapDuration: TimeInterval?
+    let lapInterval: ClosedRange<Date>?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -91,7 +90,7 @@ struct LiveDriverRow: View {
                     .foregroundStyle(.secondary)
             }
             if showsLapProgress {
-                LiveLapProgressBar(startedAt: lapStartedAt, duration: lapDuration)
+                LiveLapProgressBar(interval: lapInterval)
             }
         }
     }
@@ -111,13 +110,13 @@ struct LiveDriverRow: View {
 }
 
 private struct LiveLapProgressBar: View {
-    let startedAt: Date?
-    let duration: TimeInterval?
+    let interval: ClosedRange<Date>?
 
     var body: some View {
-        if let startedAt, let duration {
+        if let interval {
             LiveClock(interval: 0.2) { date in
-                let elapsed = date.timeIntervalSince(startedAt)
+                let elapsed = date.timeIntervalSince(interval.lowerBound)
+                let duration = interval.upperBound.timeIntervalSince(interval.lowerBound)
                 ProgressView(value: min(1, max(0, elapsed / duration)))
                     .accessibilityLabel(String(localized: "Оценка прогресса круга"))
             }

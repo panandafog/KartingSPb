@@ -221,6 +221,17 @@
         }
       }
     },
+    "Гоночный инженер на связи" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Race engineer online"
+          }
+        }
+      }
+    },
     "Голос подготовлен" : {
       "extractionState" : "manual",
       "localizations" : {

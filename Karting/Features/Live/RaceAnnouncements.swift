@@ -85,9 +85,11 @@ extension PersonalRace {
 struct EngineerPhrases {
     let settings: EngineerSettings
 
+    var introduction: String { phrase("Гоночный инженер на связи") }
+
     // Keep multi-word cues together. Whole seconds beyond the cache can be read digit by digit.
     var essentialVocabulary: [String] {
-        ["Позиция", "точка"].map(phrase) + (0...9).map(String.init)
+        [introduction] + ["Позиция", "точка"].map(phrase) + (0...9).map(String.init)
             + ["Финиш", "Лучший круг", "Личный рекорд заезда", "Быстрее на", "Медленнее на",
                "Последний круг", "Осталось два круга"].map(phrase)
     }

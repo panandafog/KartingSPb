@@ -13,6 +13,7 @@ struct RaceActivityAttributes: ActivityAttributes {
         let remaining: Int?
         let laps: Int?
         let finished: Bool
+        var lapInterval: ClosedRange<Date>?
         var updatedAt = Date.now
     }
 }

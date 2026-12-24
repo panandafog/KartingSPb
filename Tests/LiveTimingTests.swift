@@ -936,6 +936,8 @@ struct PersonalRaceTests {
             let clips = Dictionary(uniqueKeysWithValues: phrases.essentialVocabulary.map {
                 ($0, EngineerClip(rate: 1_000, samples: [1]))
             })
+            #expect(phrases.introduction == (language == "ru" ? "Гоночный инженер на связи" : "Race engineer online"))
+            #expect(EngineerClip.assemble(phrases.introduction, from: clips) != nil)
             var row = driver
             row.position = 12
             row.lastLap = 32_040
@@ -958,6 +960,28 @@ struct PersonalRaceTests {
         clips["4"] = EngineerClip(rate: 8_000, samples: [1])
         #expect(EngineerClip.assemble("0 4.", from: clips) == nil)
         #expect(EngineerClip(rate: 1_000, samples: [0, 0, 0]).trimmed() == nil)
+    }
+
+    @MainActor @Test func widgetUsesLiveLapEstimateAndClearsItAfterTheFinish() throws {
+        let board = LiveTimingModel()
+        let start = Date.now
+        let test = EngineerTestRace(scope: sample(driver).scope, start: start)
+        var first = test.sample(at: start)
+        board.simulate(first)
+        first.lapInterval = board.lapInterval(for: first.driver)
+        #expect(first.state.lapInterval == start...start.addingTimeInterval(30))
+
+        var next = test.sample(at: start.addingTimeInterval(31))
+        board.simulate(next)
+        next.lapInterval = board.lapInterval(for: next.driver)
+        let range = try #require(next.state.lapInterval)
+        #expect(range.lowerBound == start.addingTimeInterval(29))
+        #expect(range.upperBound == start.addingTimeInterval(58))
+        let data = try JSONEncoder().encode(next.state)
+        #expect(try JSONDecoder().decode(RaceActivityAttributes.ContentState.self, from: data).lapInterval == range)
+        var finished = test.sample(at: start.addingTimeInterval(720))
+        finished.lapInterval = range
+        #expect(finished.state.lapInterval == nil)
     }
 
     @Test func simulatedRaceRunsThroughTheNormalEngineerAndFinishesOnce() {

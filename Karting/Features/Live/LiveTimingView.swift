@@ -216,8 +216,7 @@ struct LiveTimingView: View {
             .resolve(name: name, on: track, library: library)
         }
         let row = LiveDriverRow(scales: scales, driver: driver, pilot: pilot, showsLapProgress: showsLapProgress,
-                                lapStartedAt: driver.lapStartedAt ?? model.initialLapStarts[driver.id],
-                                lapDuration: driver.estimatedLapDuration ?? model.typicalLapDuration)
+                                lapInterval: model.lapInterval(for: driver))
         Group {
             if track == .primo, let reference = PrimoLiveDriverReference(raceID: race.id, driverID: driver.id) {
                 NavigationLink {
