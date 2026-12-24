@@ -64,6 +64,9 @@ struct APISettingsView: View {
             }
 
             Section {
+                let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
+                let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
+                LabeledContent("Версия", value: "\(version) (\(build))")
                 NavigationLink("О приложении") { AboutKartingView() }
                 PrivacyPolicyLink()
                 Button("Удалить данные с устройства", role: .destructive) { confirmingReset = true }
@@ -145,9 +148,6 @@ private struct AboutKartingView: View {
             Section("Картинг СПб") {
                 Text("Бесплатное независимое приложение для просмотра и анализа заездов на картодромах Санкт-Петербурга.")
                 Text("Приложение не представляет клубы или поставщиков хронометража. Данные и сопоставления профилей могут содержать ошибки.")
-                let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
-                let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
-                LabeledContent("Версия", value: "\(version) (\(build))")
             }
             Section {
                 PrivacyPolicyLink()
