@@ -1171,10 +1171,11 @@ struct RaceWorkProgressTests {
 
     @Test func measureOnlyTheRemainingLapsWhenJoiningMidRace() {
         let work = RaceWorkProgress(sample(.remainingLaps(6, total: 15)))
-        #expect(work.total == 6)
+        #expect(work.total == 7)
         #expect(work.completed(sample(.remainingLaps(4, total: 15))) == 2)
         #expect(work.completed(sample(.remainingLaps(8, total: 15))) == 0)
-        #expect(work.completed(sample(nil, finished: true)) == 6)
+        #expect(work.completed(sample(.remainingLaps(0, total: 15))) == 6)
+        #expect(work.completed(sample(nil, finished: true)) == work.total)
     }
 
     @Test func countdownComesFromTheFeed() {
@@ -1182,12 +1183,20 @@ struct RaceWorkProgressTests {
         #expect(work.completed(sample(.remainingTime(seconds: 430), after: 12)) == 0)
         #expect(work.completed(sample(.remainingTime(seconds: 400), after: 35)) == 30)
         #expect(work.completed(sample(.elapsed(seconds: 45))) == nil)
+        #expect(work.completed(sample(.remainingTime(seconds: 0))) == work.total - 1)
+        #expect(work.completed(sample(nil, finished: true)) == work.total)
     }
 
-    @Test func observationWindowIsBoundedByReceivedPackets() {
-        let work = RaceWorkProgress(sample(nil))
-        #expect(work.completed(sample(nil, after: 8)) == 8)
-        #expect(work.completed(sample(nil, after: 9999)) == RaceWorkProgress.observationDuration)
+    @Test func untimedRaceWaitsForFinishEvenIfCountdownAppearsLater() {
+        for initial in [nil, LiveRace.Progress.elapsed(seconds: 45)] {
+            let work = RaceWorkProgress(sample(initial))
+            #expect(work.unit == .finishOnly)
+            #expect(work.total == 1)
+            #expect(work.completed(sample(nil, after: 1201)) == nil)
+            #expect(work.completed(sample(.remainingTime(seconds: 0), after: 3600)) == nil)
+            #expect(work.completed(sample(.remainingLaps(1, total: 200), after: 8000)) == nil)
+            #expect(work.completed(sample(nil, after: 8100, finished: true)) == work.total)
+        }
     }
 }
 #endif
