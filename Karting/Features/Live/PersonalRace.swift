@@ -64,16 +64,13 @@ struct PersonalRace: Identifiable {
         return false
     }
 
-    #if DEBUG
-    func testUpdate(scope: LiveTimingModel.Scope, race: LiveRace, origin: LiveTimingOrigin, received: Date) -> Self? {
+    func selectedUpdate(scope: LiveTimingModel.Scope, race: LiveRace, origin: LiveTimingOrigin, received: Date) -> Self? {
         guard scope == self.scope, let row = target.resolve(race, origin: origin),
               row.id == driver.id, row.kart == driver.kart else { return nil }
-        if let before = driver.laps, let now = row.laps, now < before { return nil }
-        if self.race.flag == .finished && race.flag != .finished { return nil }
-        if race.id == nil, let start = self.race.startedAt, let next = race.startedAt, start != next { return nil }
-        return Self(scope: scope, driver: row, race: race, origin: origin, received: received)
+        let next = Self(scope: scope, driver: row, race: race, origin: origin, received: received)
+        guard next.continuesEngineer(for: self), self.race.flag != .finished || race.flag == .finished else { return nil }
+        return next
     }
-    #endif
 
     typealias Identity = PersonalTiming.Identity
 
@@ -87,9 +84,13 @@ struct PersonalRace: Identifiable {
 final class PersonalRaceMonitor {
     private let boards = Dictionary(uniqueKeysWithValues: RaceTrack.allCases.map { ($0, LiveTimingModel()) })
     private(set) var current: PersonalRace?
-    let engineer = RaceEngineer()
+    let engineer: RaceEngineer
     private let publisher = RaceActivityPublisher()
     var primoMatch: (member: String, reference: PrimoLiveDriverReference)?
+
+    init(engineer: RaceEngineer = RaceEngineer()) {
+        self.engineer = engineer
+    }
 
     func board(_ track: RaceTrack) -> LiveTimingModel {
         #if DEBUG
@@ -124,18 +125,7 @@ final class PersonalRaceMonitor {
 
     func testEntries(on track: RaceTrack) -> [PersonalRace] {
         guard simulation == nil else { return [] }
-        let model = board(track)
-        guard model.connection == .connected, let scope = model.scope, let origin = model.origin,
-              let race = model.race, let received = model.lastPacketAt,
-              Date.now.timeIntervalSince(received) < 90 else { return [] }
-        switch race.phase(at: .now) {
-        case .running, .warmup, .snapshot: break
-        default: return []
-        }
-        return race.drivers.compactMap { driver in
-            let sample = PersonalRace(scope: scope, driver: driver, race: race, origin: origin, received: received)
-            return sample.testUpdate(scope: scope, race: race, origin: origin, received: received)
-        }
+        return board(track).engineerEntries()
     }
 
     func startPilotTest(_ entry: PersonalRace) {
@@ -170,7 +160,7 @@ final class PersonalRaceMonitor {
               Date.now.timeIntervalSince(received) < 90 else { return nil }
         #if DEBUG
         if let testPilot {
-            guard var entry = testPilot.testUpdate(scope: scope, race: race, origin: origin, received: received) else { return nil }
+            guard var entry = testPilot.selectedUpdate(scope: scope, race: race, origin: origin, received: received) else { return nil }
             entry.lapInterval = model.lapInterval(for: entry.driver)
             return entry
         }
@@ -200,8 +190,21 @@ final class PersonalRaceMonitor {
         return engineer.outputRunning
     }
 
+    @discardableResult
+    func startSelectedEngineer(_ entry: PersonalRace) -> Bool {
+        guard engineer.settings.enabled, engineer.entry == nil,
+              let fresh = board(entry.id).follow(entry), fresh.canStartEngineer else { return false }
+        if let current, fresh.continuesEngineer(for: current) {
+            self.current = fresh
+            startEngineer(for: fresh)
+        } else {
+            engineer.start(fresh, selected: true)
+        }
+        return engineer.entry != nil
+    }
+
     func startEngineer(for race: PersonalRace, automatically: Bool = false) {
-        guard let current, current.continuesEngineer(for: race), current.canStartEngineer,
+        guard engineer.settings.enabled, let current, current.continuesEngineer(for: race), current.canStartEngineer,
               board(current.id).connection == .connected, Date.now.timeIntervalSince(current.received) < 90 else { return }
         engineer.start(current, automatically: automatically)
         #if DEBUG
@@ -239,7 +242,13 @@ final class PersonalRaceMonitor {
 
     private func updateEngineer(_ sample: PersonalRace?) {
         guard let active = engineer.entry else { return }
-        board(active.id).recoverSilentFeed()
+        let model = board(active.id)
+        model.recoverSilentFeed()
+        if engineer.selectedEntry != nil, sample == nil, model.connection == .connected, let race = model.race,
+           LiveHeat(race) != LiveHeat(active.race) || race.flag == .finished || race.flag == .stopped {
+            resetEngineer()
+            return
+        }
         engineer.observe(sample)
         #if DEBUG
         if simulation?.audioOnly == false, #available(iOS 26.0, *) {
@@ -249,14 +258,19 @@ final class PersonalRaceMonitor {
         #endif
     }
 
+    private func backgroundSample(_ entry: PersonalRace, library: PilotLibrary, primo: PrimoSession) -> PersonalRace? {
+        if let selected = engineer.selectedEntry { return board(selected.id).follow(selected) }
+        return candidate(entry.id, library: library, primo: primo)
+    }
+
     private func continueTiming(_ entry: PersonalRace, library: PilotLibrary, primo: PrimoSession) {
         board(entry.id).recordDiagnostic("Continued: entering background")
         completion = Task { [weak self] in
             defer { if !Task.isCancelled { self?.endBackgroundWork() } }
             while !Task.isCancelled {
                 guard let self, let active = self.engineer.entry, self.backgroundReady else { return }
-                let sample = self.candidate(entry.id, library: library, primo: primo)
-                if let sample, sample.continuesEngineer(for: active) {
+                let sample = self.backgroundSample(entry, library: library, primo: primo)
+                if self.engineer.selectedEntry == nil, let sample, sample.continuesEngineer(for: active) {
                     self.current = sample
                     _ = await self.publisher.updateInBackground(sample)
                     guard !Task.isCancelled else { return }
@@ -286,7 +300,7 @@ final class PersonalRaceMonitor {
         if simulation?.audioOnly == false, #available(iOS 26.0, *) { RaceContinuation.shared.finish("not launched before background") }
         #endif
         if engineer.entry != nil { EngineerJournal.shared.record("Background: current lap only") }
-        guard let entry = current, entry.canFinishLap, publisher.isActive(entry) || engineer.entry != nil else {
+        guard let entry = engineer.selectedEntry ?? current, entry.canFinishLap, publisher.isActive(entry) || engineer.entry != nil else {
             backgroundFinished = true
             return
         }
@@ -304,10 +318,11 @@ final class PersonalRaceMonitor {
         completion = Task { [weak self] in
             let deadline = ContinuousClock.now.advanced(by: .seconds(25))
             while !Task.isCancelled, ContinuousClock.now < deadline {
-                guard let self, let sample = self.candidate(entry.id, library: library, primo: primo),
+                guard let self, let sample = self.backgroundSample(entry, library: library, primo: primo),
                       sample.sameEntry(as: entry) else { break }
+                let personal = self.engineer.selectedEntry == nil
                 self.updateEngineer(sample)
-                let updated = await self.publisher.updateInBackground(sample)
+                let updated = personal ? await self.publisher.updateInBackground(sample) : false
                 guard !Task.isCancelled, updated || self.engineer.entry != nil else { break }
                 // Locking during voice preparation can put us here before the greeting starts.
                 if self.backgroundReady {
@@ -338,7 +353,7 @@ final class PersonalRaceMonitor {
         while !Task.isCancelled {
             let candidates = RaceTrack.allCases.compactMap { candidate($0, library: library, primo: primo) }
             // Another club's latest result must not end a session during a brief outage.
-            if let active = engineer.entry {
+            if let active = engineer.entry, engineer.selectedEntry == nil {
                 current = candidates.first { $0.id == active.id }
             } else {
                 current = candidates.max { first, second in
@@ -357,7 +372,11 @@ final class PersonalRaceMonitor {
                 guard !Task.isCancelled else { return }
             }
             #endif
-            updateEngineer(current)
+            if let selected = engineer.selectedEntry {
+                updateEngineer(board(selected.id).follow(selected))
+            } else {
+                updateEngineer(current)
+            }
             if let current, UIApplication.shared.applicationState == .active, engineer.shouldAutoStart(current) {
                 startEngineer(for: current, automatically: true)
             }

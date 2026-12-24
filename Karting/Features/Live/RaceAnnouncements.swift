@@ -3,7 +3,12 @@ import Foundation
 
 struct EngineerSettings: Codable, Equatable {
     static let key = "raceEngineer.v1"
-    // Older saved settings predate automatic starts.
+    // A missing preference keeps announcements available for existing installations.
+    private var enabledPreference: Bool?
+    var enabled: Bool {
+        get { enabledPreference ?? true }
+        set { enabledPreference = newValue }
+    }
     private var automaticStartPreference: Bool?
     var automaticStart: Bool {
         get { automaticStartPreference ?? true }

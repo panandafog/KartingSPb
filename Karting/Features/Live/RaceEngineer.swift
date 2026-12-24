@@ -36,6 +36,8 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
     private var announcements = RaceAnnouncements()
     var entry: PersonalRace? { announcements.entry }
     private(set) var startedAutomatically = false
+    private var followsSelection = false
+    var selectedEntry: PersonalRace? { followsSelection ? entry : nil }
     @ObservationIgnored private var stoppedHeats: [RaceTrack: PersonalRace.BannerID] = [:]
     private let audio: EngineerAudioSession
     private let journal: EngineerJournal
@@ -82,15 +84,16 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
     }
 
     func shouldAutoStart(_ race: PersonalRace, now: Date = .now) -> Bool {
-        guard settings.automaticStart, entry == nil, stoppedHeats[race.id] != race.bannerID,
+        guard settings.enabled, settings.automaticStart, entry == nil, stoppedHeats[race.id] != race.bannerID,
               race.canStartEngineer, !race.race.timingIsStale(at: now) else { return false }
         if race.race.phase(at: now) == .snapshot && !race.race.supportsLapProgress(at: now) { return false }
         return allowedRoute
     }
 
-    func start(_ race: PersonalRace, automatically: Bool = false) {
+    func start(_ race: PersonalRace, automatically: Bool = false, selected: Bool = false) {
+        guard settings.enabled, race.canStartEngineer else { return }
         reset()
-        guard race.canStartEngineer else { return }
+        followsSelection = selected
         stoppedHeats[race.id] = nil
         startedAutomatically = automatically
         announcements.start(race, settings: settings)
@@ -161,6 +164,7 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
         missingFeed = false
         introductionPending = false
         startedAutomatically = false
+        followsSelection = false
         announcements = RaceAnnouncements()
         player?.clearVocabulary()
         issue = nil

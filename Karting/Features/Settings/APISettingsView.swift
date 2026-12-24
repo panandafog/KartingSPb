@@ -283,9 +283,9 @@ private struct PersonalRaceTestSettings: View {
                     if monitor.simulation != nil {
                         Text(active.race.name)
                         LabeledContent("Круги", value: "\(active.driver.laps ?? 0) / 24")
-                        if active.canStartEngineer {
+                        if active.canStartEngineer && engineer.settings.enabled {
                             RaceVoiceControls(monitor: monitor, race: active, showingSettings: $showingSettings)
-                        } else {
+                        } else if !active.canStartEngineer {
                             Text("Финиш")
                         }
                     }

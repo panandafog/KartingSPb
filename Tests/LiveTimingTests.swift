@@ -1016,10 +1016,53 @@ struct PersonalRaceTests {
         #expect(radio.next(after, settings: settings) == nil)
     }
 
-    @Test func testPilotFollowsOnlyTheSelectedRaceAndRow() {
+    @MainActor @Test func manualEngineerFollowsOnlyTheChosenDriverWithoutClaimingTheirProfile() throws {
+        var settings = EngineerSettings()
+        settings.automaticStart = false
+        let engineer = RaceEngineer(settings: settings, audio: .stub { [.headphones] })
+        let monitor = PersonalRaceMonitor(engineer: engineer)
+        let board = monitor.board(.premium)
+        board.simulate(sample(driver))
+        let selection = try #require(board.engineerEntries().first)
+        #expect(monitor.startSelectedEngineer(selection))
+        #expect(!engineer.startedAutomatically)
+        #expect(engineer.selectedEntry?.driver.id == driver.id)
+        #expect(monitor.current == nil)
+        #expect(!monitor.startSelectedEngineer(selection))
+        monitor.stopEngineer()
+        #expect(engineer.entry == nil)
+        #expect(engineer.selectedEntry == nil)
+        board.simulate(sample(driver, heat: "next"))
+        #expect(!monitor.startSelectedEngineer(selection))
+        board.simulate(sample(driver, flag: .finished))
+        #expect(board.engineerEntries().isEmpty)
+        #expect(!monitor.startSelectedEngineer(selection))
+        board.simulate(PersonalRace(scope: selection.scope, driver: driver, race: selection.race,
+                                    origin: selection.origin, received: Date.now.addingTimeInterval(-100)))
+        #expect(board.engineerEntries().isEmpty)
+        #expect(!monitor.startSelectedEngineer(selection))
+    }
+
+    @MainActor @Test func disabledEngineerBlocksManualAndAutomaticStarts() throws {
+        var settings = EngineerSettings()
+        settings.enabled = false
+        let saved = try JSONEncoder().encode(settings)
+        let restored = try JSONDecoder().decode(EngineerSettings.self, from: saved)
+        #expect(!restored.enabled)
+        let engineer = RaceEngineer(settings: restored, audio: .stub { [.headphones] })
+        let race = sample(driver)
+        #expect(!engineer.shouldAutoStart(race))
+        engineer.start(race)
+        #expect(engineer.entry == nil)
+        let monitor = PersonalRaceMonitor(engineer: engineer)
+        monitor.board(.premium).simulate(race)
+        #expect(!monitor.startSelectedEngineer(race))
+    }
+
+    @Test func selectedPilotFollowsOnlyTheSelectedRaceAndRow() {
         let start = sample(driver)
         func update(_ entry: PersonalRace) -> PersonalRace? {
-            start.testUpdate(scope: entry.scope, race: entry.race, origin: entry.origin, received: entry.received)
+            start.selectedUpdate(scope: entry.scope, race: entry.race, origin: entry.origin, received: entry.received)
         }
         var row = driver
         row.laps = 7
@@ -1049,7 +1092,7 @@ struct PersonalRaceTests {
 
     @Test func automaticStartDefaultsAndLegacySettings() throws {
         var defaults = EngineerSettings()
-        #expect(defaults.automaticStart && defaults.headphonesOnly)
+        #expect(defaults.enabled && defaults.automaticStart && defaults.headphonesOnly)
         defaults.automaticStart = false
         let saved = try JSONEncoder().encode(defaults)
         let restored = try JSONDecoder().decode(EngineerSettings.self, from: saved)
@@ -1059,7 +1102,7 @@ struct PersonalRaceTests {
         old.removeValue(forKey: "automaticStartPreference")
         old["frequency"] = 3
         let migrated = try JSONDecoder().decode(EngineerSettings.self, from: JSONSerialization.data(withJSONObject: old))
-        #expect(migrated.automaticStart && migrated.requiresHeadphones && migrated.frequency == 3)
+        #expect(migrated.enabled && migrated.automaticStart && migrated.requiresHeadphones && migrated.frequency == 3)
     }
 
     @Test func announcementsNeedNewBaselineForEachRace() throws {

@@ -21,7 +21,7 @@ struct ClubLiveFeeds: View {
         Color.clear
             .background {
                 ForEach(RaceTrack.allCases, id: \.self) { track in
-                    if phase != .background || (!monitor.backgroundFinished && (monitor.current ?? monitor.engineer.entry)?.id == track) {
+                    if phase != .background || (!monitor.backgroundFinished && (monitor.engineer.entry ?? monitor.current)?.id == track) {
                         #if DEBUG
                         if monitor.simulation?.scope.track != track { feed(track) }
                         #else
@@ -29,6 +29,9 @@ struct ClubLiveFeeds: View {
                         #endif
                     }
                 }
+            }
+            .onChange(of: monitor.engineer.settings.enabled) { _, enabled in
+                if !enabled { monitor.stopEngineer() }
             }
             .onChange(of: monitor.engineer.settings.automaticStart) { _, _ in
                 monitor.automaticStartChanged()
@@ -91,7 +94,8 @@ struct ClubLiveFeeds: View {
         #else
         let followsTestPilot = false
         #endif
-        let enabled = selected == track || followsTestPilot || (!demo.active && (signedIn || hasArchive || (track == .primo && primoSignedIn)))
+        let enabled = selected == track || followsTestPilot || monitor.engineer.selectedEntry?.id == track ||
+            (!demo.active && (signedIn || hasArchive || (track == .primo && primoSignedIn)))
         let publicBoard = enabled && !demo.active && model.scope == scope && (
             (track == .drive && hasArchive && model.origin == .standard) ||
             (model.origin == .activityBox && (hasArchive || (signedIn && selected == track && liveTab)))

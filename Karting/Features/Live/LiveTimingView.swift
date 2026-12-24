@@ -8,6 +8,7 @@ struct LiveTimingView: View {
     let monitor: PersonalRaceMonitor
     @State private var personalDisplay: PersonalRace?
     @State private var showingEngineerSettings = false
+    @State private var choosingEngineer = false
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.appServices) private var services
     @Environment(PilotLibrary.self) private var library
@@ -30,7 +31,7 @@ struct LiveTimingView: View {
     var body: some View {
         let raceHeading = race.map { RacePresentation.live($0, on: track, start: model.startedAt) }
         List {
-            if let personal = monitor.current {
+            if let personal = monitor.engineer.selectedEntry ?? monitor.current {
                 Section {
                     Button {
                         personalDisplay = personal
@@ -46,7 +47,7 @@ struct LiveTimingView: View {
                             Image(systemName: "chevron.right").font(.caption.bold())
                         }
                     }
-                    if personal.canStartEngineer || monitor.engineer.entry != nil {
+                    if monitor.engineer.settings.enabled && (personal.canStartEngineer || monitor.engineer.entry != nil) {
                         RaceVoiceControls(monitor: monitor, race: personal, showingSettings: $showingEngineerSettings)
                     }
                     #if DEBUG
@@ -161,16 +162,16 @@ struct LiveTimingView: View {
         }
         .navigationTitle("Сейчас")
         .navigationBarTitleDisplayMode(.large)
-        .navigationDestination(isPresented: $showingEngineerSettings) {
-            RaceEngineerSettings()
-        }
+        .navigationDestination(isPresented: $showingEngineerSettings) { RaceEngineerSettings() }
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                LiveEngineerButton(monitor: monitor, scope: scope, choosing: $choosingEngineer)
                 Button("Экран пилота", systemImage: "speedometer") {
                     display = DriverDisplay.Request(target: nil)
                 }
             }
         }
+        .sheet(isPresented: $choosingEngineer) { EngineerPilotPicker(monitor: monitor, scope: scope) }
         .fullScreenCover(item: $personalDisplay) { personal in
             DriverDisplay(model: monitor.board(personal.scope.track), scope: personal.scope, initial: personal.target)
         }

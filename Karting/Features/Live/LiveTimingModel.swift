@@ -32,6 +32,21 @@ final class LiveTimingModel {
               duration.isFinite, duration > 0 else { return nil }
         return start...start.addingTimeInterval(duration)
     }
+
+    func follow(_ selected: PersonalRace, now: Date = .now) -> PersonalRace? {
+        guard connection == .connected, let scope, let origin, let race, let received = lastPacketAt,
+              now.timeIntervalSince(received) < 90, !race.timingIsStale(at: now) else { return nil }
+        return selected.selectedUpdate(scope: scope, race: race, origin: origin, received: received)
+    }
+
+    func engineerEntries(now: Date = .now) -> [PersonalRace] {
+        guard let scope, let origin, let race, let received = lastPacketAt else { return [] }
+        return race.drivers.compactMap { driver in
+            let entry = PersonalRace(scope: scope, driver: driver, race: race, origin: origin, received: received)
+            return entry.canStartEngineer ? follow(entry, now: now) : nil
+        }
+    }
+
     private(set) var links = LiveBoardLinks()
     private var portraits: ActivityBoxRacePortraits?
 

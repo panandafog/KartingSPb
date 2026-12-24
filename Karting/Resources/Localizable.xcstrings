@@ -551,13 +551,35 @@
         }
       }
     },
-    "Запустите инженера на вкладке «Сейчас», когда табло покажет вас в заезде. Для каждого заезда запуск отдельный." : {
+    "Кнопка инженера на вкладке «Сейчас» скрыта." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Start the engineer from the Live tab when you appear on the timing board. Start it separately for each race."
+            "value" : "The race engineer button is hidden on the Live tab."
+          }
+        }
+      }
+    },
+    "На вкладке «Сейчас» нажмите на наушники. Если приложение не узнало вас, выберите пилота на этот заезд." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap the headphones on the Live tab. If you weren’t recognized, choose a driver for this race."
+          }
+        }
+      }
+    },
+    "Нажмите на пилота, чтобы запустить объявления до конца заезда. Ваш профиль не изменится." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap a driver to start announcements for this race. Your profile won’t change."
           }
         }
       }
