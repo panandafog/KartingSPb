@@ -61,7 +61,7 @@ final class RaceContinuation {
         return task != nil
     }
 
-    // Called only by the explicit start action on the personal race card.
+    // Both launch paths start in the foreground for a specific detected race.
     func start(_ race: PersonalRace, on board: LiveTimingModel, onLaunch: @escaping () -> Void,
                onEnd: @escaping (_ cancelled: Bool) -> Void) {
         guard entry == nil, race.canStartEngineer, UIApplication.shared.applicationState == .active else { return }

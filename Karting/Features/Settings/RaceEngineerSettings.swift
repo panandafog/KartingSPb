@@ -10,9 +10,16 @@ struct RaceEngineerSettings: View {
         @Bindable var engineer = engineer
         Form {
             Section {
-                Toggle("Только в наушниках", isOn: $engineer.settings.headphonesOnly)
+                Toggle("Автоматический запуск", isOn: $engineer.settings.automaticStart)
+                if engineer.settings.automaticStart {
+                    Toggle("Только в наушниках", isOn: $engineer.settings.headphonesOnly)
+                }
             } footer: {
-                Text("Запустите инженера на вкладке «Сейчас», когда табло покажет вас в заезде. Для каждого заезда запуск отдельный.")
+                if engineer.settings.automaticStart {
+                    Text("В открытом приложении инженер запустится, когда вы появитесь на табло. Остановить его можно на вкладке «Сейчас».")
+                } else {
+                    Text("Запустите инженера на вкладке «Сейчас», когда табло покажет вас в заезде. Для каждого заезда запуск отдельный.")
+                }
             }
             Section("Частота объявлений") {
                 Picker("Озвучивать", selection: $engineer.settings.frequency) {

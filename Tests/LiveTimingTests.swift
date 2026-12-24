@@ -1,3 +1,4 @@
+import AVFoundation
 import KartingCore
 import Foundation
 import Testing
@@ -951,7 +952,22 @@ struct PersonalRaceTests {
         #expect(!sample(next, flag: .finished).shouldShowBanner(visibleTrack: nil, dismissed: nil))
     }
 
-    @Test func savedPreferencesCannotStartOrCarryVoiceIntoAnotherRace() throws {
+    @Test func automaticStartDefaultsAndLegacySettings() throws {
+        var defaults = EngineerSettings()
+        #expect(defaults.automaticStart && defaults.headphonesOnly)
+        defaults.automaticStart = false
+        let saved = try JSONEncoder().encode(defaults)
+        let restored = try JSONDecoder().decode(EngineerSettings.self, from: saved)
+        #expect(!restored.automaticStart && restored.headphonesOnly)
+        #expect(!restored.requiresHeadphones)
+        var old = try #require(JSONSerialization.jsonObject(with: saved) as? [String: Any])
+        old.removeValue(forKey: "automaticStartPreference")
+        old["frequency"] = 3
+        let migrated = try JSONDecoder().decode(EngineerSettings.self, from: JSONSerialization.data(withJSONObject: old))
+        #expect(migrated.automaticStart && migrated.requiresHeadphones && migrated.frequency == 3)
+    }
+
+    @Test func announcementsNeedNewBaselineForEachRace() throws {
         var old = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(EngineerSettings())) as? [String: Any])
         old["enabled"] = true
         old["frequency"] = 2
@@ -973,16 +989,58 @@ struct PersonalRaceTests {
         #expect(events.entry == nil)
     }
 
+    @MainActor @Test func engineerWaitsForHeadphonesAndResumesWithoutRestarting() {
+        var ports: [AVAudioSession.Port] = [.builtInSpeaker]
+        let engineer = RaceEngineer(settings: .init()) { ports }
+        let race = sample(driver)
+        #expect(!engineer.shouldAutoStart(race))
+        ports = []
+        #expect(!engineer.shouldAutoStart(race))
+        ports = [.headphones, .builtInSpeaker]
+        #expect(!engineer.shouldAutoStart(race))
+        ports = [.bluetoothA2DP]
+        #expect(engineer.shouldAutoStart(race))
+        #expect(!engineer.shouldAutoStart(sample(driver, flag: .finished)))
+        #expect(!engineer.shouldAutoStart(sample(driver, flag: .waiting)))
+        #expect(!engineer.shouldAutoStart(sample(driver, flag: .stopped)))
+        engineer.start(race, automatically: true)
+        #expect(!engineer.shouldAutoStart(race))
+        ports = [.builtInSpeaker]
+        engineer.observe(race)
+        #expect(engineer.issue != nil && engineer.entry != nil)
+        ports = [.headphones]
+        engineer.observe(race)
+        #expect(engineer.issue == nil && engineer.entry != nil)
+    }
+
+    @MainActor @Test func speakerAndManualModesRespectSettings() {
+        var settings = EngineerSettings()
+        settings.headphonesOnly = false
+        let speaker = RaceEngineer(settings: settings) { [.builtInSpeaker] }
+        #expect(speaker.shouldAutoStart(sample(driver)))
+        settings.automaticStart = false
+        settings.headphonesOnly = true
+        let manual = RaceEngineer(settings: settings) { [.builtInSpeaker] }
+        #expect(!manual.shouldAutoStart(sample(driver)))
+        manual.start(sample(driver))
+        #expect(manual.entry != nil && manual.issue == nil)
+    }
+
     @MainActor @Test func detectionAndUpdatesCannotRestartAStoppedEngineer() {
-        let engineer = RaceEngineer()
+        let engineer = RaceEngineer(settings: .init()) { [.headphones] }
         let entry = sample(driver)
-        engineer.observe(entry)
-        #expect(engineer.entry == nil)
-        engineer.start(entry)
+        #expect(engineer.shouldAutoStart(entry))
+        engineer.start(entry, automatically: true)
         #expect(engineer.entry?.sameEntry(as: entry) == true)
         engineer.stop()
         engineer.observe(entry)
         #expect(engineer.entry == nil)
+        var next = driver
+        next.laps = 7
+        #expect(!engineer.shouldAutoStart(sample(next)))
+        #expect(engineer.shouldAutoStart(sample(next, heat: "next")))
+        engineer.start(sample(next))
+        #expect(engineer.entry != nil && !engineer.startedAutomatically)
     }
 
     @Test func engineerKeepsShortDisconnectsAndRejectsReusedSlots() {

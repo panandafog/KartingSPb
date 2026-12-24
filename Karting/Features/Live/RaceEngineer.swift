@@ -1,19 +1,23 @@
 import AVFoundation
+import KartingCore
 import SwiftUI
 
 @MainActor @Observable
 final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
-    var settings = EngineerSettings.load() {
+    var settings: EngineerSettings {
         didSet {
             if let data = try? JSONEncoder().encode(settings) {
                 UserDefaults.standard.set(data, forKey: EngineerSettings.key)
             }
-            if settings.headphonesOnly != oldValue.headphonesOnly { stopSpeech() }
+            if settings.requiresHeadphones != oldValue.requiresHeadphones { stopSpeech() }
         }
     }
 
     private var announcements = RaceAnnouncements()
     var entry: PersonalRace? { announcements.entry }
+    private(set) var startedAutomatically = false
+    @ObservationIgnored private var stoppedHeats: [RaceTrack: PersonalRace.BannerID] = [:]
+    private let outputPorts: () -> [AVAudioSession.Port]
     private(set) var issue: String?
     @ObservationIgnored private var synthesizer: AVSpeechSynthesizer?
     @ObservationIgnored private var current: ObjectIdentifier?
@@ -21,16 +25,34 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
     @ObservationIgnored private var routeObserver: Task<Void, Never>?
     private var audio: AVAudioSession { .sharedInstance() }
 
+    init(settings: EngineerSettings = .load(), outputPorts: @escaping () -> [AVAudioSession.Port] = {
+        AVAudioSession.sharedInstance().currentRoute.outputs.map(\.portType)
+    }) {
+        self.settings = settings
+        self.outputPorts = outputPorts
+        super.init()
+    }
+
     private var allowedRoute: Bool {
-        guard settings.headphonesOnly else { return true }
-        let outputs = audio.currentRoute.outputs
+        guard settings.requiresHeadphones else { return true }
+        let outputs = outputPorts()
         return !outputs.isEmpty && outputs.allSatisfy {
-            [AVAudioSession.Port.headphones, .bluetoothA2DP, .bluetoothHFP, .bluetoothLE].contains($0.portType)
+            [AVAudioSession.Port.headphones, .bluetoothA2DP, .bluetoothHFP, .bluetoothLE].contains($0)
         }
     }
 
-    func start(_ race: PersonalRace) {
-        stop()
+    func shouldAutoStart(_ race: PersonalRace, now: Date = .now) -> Bool {
+        guard settings.automaticStart, entry == nil, stoppedHeats[race.id] != race.bannerID,
+              race.canStartEngineer, !race.race.timingIsStale(at: now) else { return false }
+        if race.race.phase(at: now) == .snapshot && !race.race.supportsLapProgress(at: now) { return false }
+        return allowedRoute
+    }
+
+    func start(_ race: PersonalRace, automatically: Bool = false) {
+        reset()
+        guard race.canStartEngineer else { return }
+        stoppedHeats[race.id] = nil
+        startedAutomatically = automatically
         announcements.start(race, settings: settings)
         if !allowedRoute { issue = String(localized: "Подключите наушники для голосовых объявлений.") }
     }
@@ -55,6 +77,12 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
     }
 
     func stop() {
+        if let entry { stoppedHeats[entry.id] = entry.bannerID }
+        reset()
+    }
+
+    func reset() {
+        startedAutomatically = false
         announcements = RaceAnnouncements()
         issue = nil
         stopSpeech()

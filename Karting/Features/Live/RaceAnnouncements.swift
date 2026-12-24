@@ -3,7 +3,14 @@ import Foundation
 
 struct EngineerSettings: Codable, Equatable {
     static let key = "raceEngineer.v1"
+    // Older saved settings predate automatic starts.
+    private var automaticStartPreference: Bool?
+    var automaticStart: Bool {
+        get { automaticStartPreference ?? true }
+        set { automaticStartPreference = newValue }
+    }
     var headphonesOnly = true
+    var requiresHeadphones: Bool { automaticStart && headphonesOnly }
     var language = Bundle.main.preferredLocalizations.first == "ru" ? "ru" : "en"
     var voiceID = ""
     var rate = 0.50
@@ -30,7 +37,7 @@ struct RaceAnnouncements {
         self = Self()
         guard race.canStartEngineer else { return }
         entry = race
-        // Establish a baseline at the tap, without announcing a lap from before it.
+        // Establish a baseline without announcing a lap completed before activation.
         _ = next(race, settings: settings)
     }
 

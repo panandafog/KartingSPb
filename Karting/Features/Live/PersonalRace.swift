@@ -116,7 +116,7 @@ final class PersonalRaceMonitor {
 
     func startPilotTest(_ entry: PersonalRace) {
         guard let fresh = testEntries(on: entry.id).first(where: { $0.sameEntry(as: entry) }) else { return }
-        stopEngineer()
+        resetEngineer()
         testPilot = fresh
         current = fresh
     }
@@ -125,7 +125,7 @@ final class PersonalRaceMonitor {
         guard testPilot != nil else { return }
         testPilot = nil
         current = nil
-        stopEngineer()
+        resetEngineer()
         clearTestActivity = true
     }
     #endif
@@ -158,11 +158,11 @@ final class PersonalRaceMonitor {
 
     private(set) var backgroundReady = false
 
-    func startEngineer(for race: PersonalRace) {
+    func startEngineer(for race: PersonalRace, automatically: Bool = false) {
         guard let current, current.continuesEngineer(for: race), current.canStartEngineer,
               board(current.id).connection == .connected, Date.now.timeIntervalSince(current.received) < 90 else { return }
-        stopEngineer()
-        engineer.start(current)
+        if #available(iOS 26.0, *) { RaceContinuation.shared.finish("engineer restarted") }
+        engineer.start(current, automatically: automatically)
         if #available(iOS 26.0, *) {
             RaceContinuation.shared.start(current, on: board(current.id)) { [weak self] in
                 self?.backgroundReady = true
@@ -178,6 +178,15 @@ final class PersonalRaceMonitor {
     func stopEngineer() {
         engineer.stop()
         if #available(iOS 26.0, *) { RaceContinuation.shared.finish("engineer stopped") }
+    }
+
+    func automaticStartChanged() {
+        if !engineer.settings.automaticStart && engineer.startedAutomatically { resetEngineer() }
+    }
+
+    private func resetEngineer() {
+        engineer.reset()
+        if #available(iOS 26.0, *) { RaceContinuation.shared.finish("engineer reset") }
     }
 
     private func updateEngineer(_ sample: PersonalRace?) {
@@ -211,7 +220,7 @@ final class PersonalRaceMonitor {
         #if DEBUG
         stopPilotTest()
         #endif
-        stopEngineer()
+        resetEngineer()
         endBackgroundWork(resuming: true)
     }
 
@@ -284,6 +293,9 @@ final class PersonalRaceMonitor {
             }
             #endif
             updateEngineer(current)
+            if let current, UIApplication.shared.applicationState == .active, engineer.shouldAutoStart(current) {
+                startEngineer(for: current, automatically: true)
+            }
             await publisher.refresh(current)
             do { try await Task.sleep(for: .seconds(3)) } catch { return }
         }

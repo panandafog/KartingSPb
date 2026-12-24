@@ -26,6 +26,9 @@ struct ClubLiveFeeds: View {
                     }
                 }
             }
+            .onChange(of: monitor.engineer.settings.automaticStart) { _, _ in
+                monitor.automaticStartChanged()
+            }
             .onChange(of: phase) { _, next in
                 if next == .active { monitor.endBackgroundWork(resuming: true) }
                 if next == .background && !demo.active { monitor.enterBackground(library: library, primo: primo) }

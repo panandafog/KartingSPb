@@ -364,6 +364,28 @@
         }
       }
     },
+    "Автоматический запуск" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatic start"
+          }
+        }
+      }
+    },
+    "В открытом приложении инженер запустится, когда вы появитесь на табло. Остановить его можно на вкладке «Сейчас»." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With the app open, the engineer starts when you appear on the timing board. You can stop it on the Live tab."
+          }
+        }
+      }
+    },
     "Только в наушниках" : {
       "extractionState" : "manual",
       "localizations" : {
