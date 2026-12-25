@@ -1,3 +1,4 @@
+import KartingCore
 import SwiftUI
 
 private struct LocalResetKey: EnvironmentKey {
@@ -15,10 +16,13 @@ struct APISettingsView: View {
     @Environment(\.requestLocalReset) private var requestLocalReset
     @State private var confirmingReset = false
     @Binding var api: ArchiveAPI
+    let track: RaceTrack
     @AppStorage(PilotIndexSchedule.setting) private var refreshPilotIndex = false
+    @AppStorage(PersonalRace.bannerSetting) private var showsRaceBanner = true
     #if DEBUG
     @AppStorage("showsDataSources") private var showsDataSources = false
     @AppStorage("showsDebugOptions") private var showsDebugOptions = false
+    @Environment(PersonalRaceMonitor.self) private var monitor
     @Environment(\.appServices) private var services
     @State private var retry = 0
     @State private var checks: [ActivityBoxAccessCheck] = []
@@ -47,6 +51,12 @@ struct APISettingsView: View {
                 }
             }
 
+            Section("Экспериментальные функции") {
+                Toggle("Баннер моего заезда", isOn: $showsRaceBanner)
+                NavigationLink("Экран пилота") { DriverDisplaySettings() }
+                NavigationLink("Гоночный инженер") { RaceEngineerSettings() }
+            }
+
             Section {
                 Toggle("Фоновое обновление профилей", isOn: $refreshPilotIndex)
             } footer: {
@@ -54,6 +64,9 @@ struct APISettingsView: View {
             }
 
             Section {
+                let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
+                let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
+                LabeledContent("Версия", value: "\(version) (\(build))")
                 NavigationLink("О приложении") { AboutKartingView() }
                 PrivacyPolicyLink()
                 Button("Удалить данные с устройства", role: .destructive) { confirmingReset = true }
@@ -69,6 +82,15 @@ struct APISettingsView: View {
             Section("Debug options") {
                 Toggle("Show debug options", isOn: $showsDebugOptions)
                 Toggle("Показывать источники данных", isOn: $showsDataSources)
+                if showsDebugOptions {
+                    Button("Показать тестовый баннер", systemImage: "bell.badge") {
+                        monitor.bannerPreviewTrack = monitor.testPilot?.id ?? track
+                    }
+                    NavigationLink("Проверка участия в заезде") {
+                        PersonalRaceTestSettings(track: track)
+                    }
+                    NavigationLink("Анимация загрузки") { LoadingStyleSettings() }
+                }
             }
 
             if api == .activityBox {
@@ -123,12 +145,9 @@ struct APISettingsView: View {
 private struct AboutKartingView: View {
     var body: some View {
         List {
-            Section("Live Karting") {
+            Section("Картинг СПб") {
                 Text("Бесплатное независимое приложение для просмотра и анализа заездов на картодромах Санкт-Петербурга.")
                 Text("Приложение не представляет клубы или поставщиков хронометража. Данные и сопоставления профилей могут содержать ошибки.")
-                let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
-                let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
-                LabeledContent("Версия", value: "\(version) (\(build))")
             }
             Section {
                 PrivacyPolicyLink()
@@ -244,3 +263,113 @@ struct DemoSignInHint: View {
         }
     }
 }
+
+#if DEBUG
+private struct PersonalRaceTestSettings: View {
+    let track: RaceTrack
+    @Environment(PersonalRaceMonitor.self) private var monitor
+    @Environment(\.demo) private var demo
+    @State private var showingSettings = false
+    @State private var prefersAudioOnly = EngineerTestRace.defaultAudioOnly
+
+    private var audioOnly: Bool { prefersAudioOnly && monitor.engineer.playback != .system }
+
+    var body: some View {
+        @Bindable var engineer = monitor.engineer
+        List {
+            if let active = monitor.testPilot {
+                Section("Пилот для проверки") {
+                    pilot(active.driver)
+                    if monitor.simulation != nil {
+                        Text(active.race.name)
+                        LabeledContent("Круги", value: "\(active.driver.laps ?? 0) / 24")
+                        if engineer.waitingFor != nil {
+                            Text("Ожидание вашего заезда")
+                        } else if active.canStartEngineer && engineer.settings.enabled {
+                            RaceVoiceControls(monitor: monitor, race: active, showingSettings: $showingSettings)
+                        } else if !active.canStartEngineer {
+                            Text("Финиш")
+                        }
+                    }
+                    Button("Остановить проверку", role: .destructive) { monitor.stopPilotTest() }
+                }
+            } else if !demo.active {
+                Section {
+                    Toggle("Только фоновое аудио", isOn: Binding(get: { audioOnly }, set: { prefersAudioOnly = $0 }))
+                        .disabled(engineer.playback == .system)
+                    Button("Тестовый заезд на 12 минут", systemImage: "play.circle") {
+                        monitor.startSimulation(on: track, audioOnly: audioOnly)
+                    }
+                    .disabled(engineer.entry != nil || engineer.waitingFor != nil)
+                    if audioOnly {
+                        Button("Тест со стартом через минуту", systemImage: "timer") {
+                            monitor.startSimulation(on: track, delay: 60)
+                        }
+                        .disabled(engineer.entry != nil || engineer.waitingFor != nil || !engineer.settings.enabled)
+                    }
+                } footer: {
+                    if audioOnly {
+                        Text("Без системной задачи. Дождитесь приветствия и готовности голоса, затем заблокируйте экран.")
+                    } else {
+                        Text("24 круга без подключения к табло. Перед блокировкой экрана дождитесь включения фонового сопровождения.")
+                    }
+                }
+            }
+            Section("Гоночный инженер") {
+                Picker("Воспроизведение", selection: $engineer.playback) {
+                    Text("Автоматически").tag(RaceEngineer.Playback.automatic)
+                    Text("Из буфера").tag(RaceEngineer.Playback.buffered)
+                    Text("Системный").tag(RaceEngineer.Playback.system)
+                }
+                .disabled(monitor.simulation?.audioOnly == true)
+                if engineer.entry != nil, engineer.playback != .system {
+                    if engineer.speechReady {
+                        Label("Голос подготовлен", systemImage: "checkmark.circle")
+                    } else if engineer.speechUnavailable {
+                        Label("Не удалось подготовить голос полностью", systemImage: "exclamationmark.triangle")
+                    } else {
+                        Text("Подготовка голоса…")
+                    }
+                }
+            }
+            if monitor.simulation == nil { livePilots }
+        }
+        .navigationTitle("Проверка участия в заезде")
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(isPresented: $showingSettings) { RaceEngineerSettings() }
+        .modifier(DebugOptionsToolbar(report: { EngineerJournal.shared.report }, allowsSaving: true, filename: "Race-Engineer.txt"))
+    }
+
+    private var livePilots: some View {
+        let entries = monitor.testEntries(on: track)
+        return Section {
+            if entries.isEmpty {
+                Text("Сейчас на табло нет доступных пилотов.").foregroundStyle(.secondary)
+            } else {
+                ForEach(entries, id: \.driver.id) { entry in
+                    Button {
+                        monitor.startPilotTest(entry)
+                    } label: {
+                        pilot(entry.driver)
+                    }
+                    .disabled(monitor.testPilot?.sameEntry(as: entry) == true)
+                }
+            }
+        } header: {
+            Text(track.clubName)
+        } footer: {
+            Text("Выберите пилота для проверки личного заезда. Профиль не изменится. Для голосовых объявлений включите гоночного инженера.")
+        }
+    }
+
+    private func pilot(_ driver: LiveDriver) -> some View {
+        HStack {
+            if let position = driver.position { Text(verbatim: "P\(position)").foregroundStyle(.secondary) }
+            Text(driver.name ?? driver.id)
+            Spacer()
+            if let kart = driver.kart { Text(verbatim: "#\(kart)").bold() }
+        }
+        .monospacedDigit()
+    }
+}
+#endif

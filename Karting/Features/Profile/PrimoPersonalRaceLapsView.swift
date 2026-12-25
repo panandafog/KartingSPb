@@ -1,3 +1,4 @@
+import KartingCore
 import SwiftUI
 
 struct PrimoPersonalRaceLapsView: View {
@@ -121,7 +122,7 @@ struct PrimoPersonalRaceLapsView: View {
             } else if let rosterFailure {
                 LoadErrorView(message: rosterFailure) { rosterAttempt += 1 }
             } else {
-                LoadingIndicator("Загрузка протокола…")
+                LoadingRows("Загрузка протокола…", .pilot, count: standings.isEmpty ? 5 : standings.count)
             }
         }
     }

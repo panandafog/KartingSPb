@@ -1,3 +1,4 @@
+import KartingCore
 import Foundation
 
 struct KartChronoLiveState {
@@ -113,7 +114,7 @@ struct KartChronoLiveState {
     mutating func applyLaps(_ data: Data) -> LiveRace? {
         let header = Data("BINLAPS:".utf8)
         guard heatID != nil || !drivers.isEmpty, data.starts(with: header) else { return nil }
-        let laps = KartChronoArchive.decodeLaps(data.dropFirst(header.count))
+        let laps = KartChronoParser.decodeLaps(data.dropFirst(header.count))
         if let latest = laps.filter({ $0.countsForRace && $0.number != nil && $0.time != nil }).compactMap(\.recordedAt).max() {
             lastPassingAt = max(lastPassingAt ?? latest, latest)
         }

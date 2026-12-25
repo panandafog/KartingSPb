@@ -1,3 +1,4 @@
+import KartingCore
 import Foundation
 import UIKit
 
@@ -231,7 +232,7 @@ struct RacePilotEvidence {
         }
         let targets = Dictionary(entries, uniquingKeysWith: { first, _ in first })
         async let published = try? services.activityBoxAccounts.publishedPilotRecords(on: track, during: windows + day, raceID: raceID)
-        async let archived = try? services.archive.matchedDrivers(on: track, startedAt: start, matching: targets)
+        async let archived = try? services.archive.matchedDrivers(on: track, startedAt: start, name: race.summary.title, matching: targets)
         let (matches, ranking) = await (archived, published)
         let drivers = matches ?? [:]
         let pilots = drivers.compactMapValues { driver in
@@ -380,12 +381,19 @@ final class PilotArchiveLoader {
     private(set) var searching = false
     private(set) var incomplete = false
 
-    func load(_ pilot: Pilot, services: AppServices, library: PilotLibrary, preview: Bool) async {
-        guard profile == nil else { return }
+    func load(_ pilot: Pilot, services: AppServices, library: PilotLibrary, preview: Bool,
+              snapshots: TabSnapshots? = nil) async {
+        guard !searching, profile == nil || snapshots != nil else { return }
+        let track = pilot.reference.track
+        if profile == nil, let saved = snapshots?.profiles[track], saved.reference == pilot.reference {
+            profile = saved.profile
+            history = PilotHistory(profile: saved.profile)
+        }
         error = nil
         do {
             let value = try await services.pilots.profile(pilot.reference, period: .fortnight)
             try Task.checkCancellation()
+            snapshots?.profiles[track] = (pilot.reference, value)
             profile = value
             history = PilotHistory(profile: value)
             library.updateName(value.name, for: pilot.reference, nickname: pilot.nickname)

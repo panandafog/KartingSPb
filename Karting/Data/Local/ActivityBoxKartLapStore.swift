@@ -1,3 +1,4 @@
+import KartingCore
 import Foundation
 
 actor ActivityBoxKartLapStore: ActivityBoxKartObservations {

@@ -1,8 +1,11 @@
+import KartingCore
 import Foundation
 
 struct LiveTimingClient: LiveTimingSource {
     let http: any HTTPTransport
     let webSocket: any WebSocketTransport
+
+    var useArchiveForDrive = false
 
     func listen(
         to track: RaceTrack,
@@ -22,7 +25,8 @@ struct LiveTimingClient: LiveTimingSource {
         _ track: RaceTrack,
         onEvent: @escaping @Sendable (LiveTimingEvent) async throws -> Void
     ) async throws {
-        let endpoint = try await LiveTimingEndpoint.make(for: track, http: http)
+        let archive = track == .drive && useArchiveForDrive
+        let endpoint = archive ? LiveTimingEndpoint.archive(track) : try await LiveTimingEndpoint.make(for: track, http: http)
         try Task.checkCancellation()
         if track == .primo { try await onEvent(.diagnostic("Apex WebSocket connecting")) }
         let socket = webSocket.connect(to: endpoint.request)
@@ -35,7 +39,7 @@ struct LiveTimingClient: LiveTimingSource {
 
             try await withThrowingTaskGroup(of: Void.self) { group in
                 group.addTask { try await socket.keepAlive() }
-                group.addTask { try await Self.consume(socket, track: track, onEvent: onEvent) }
+                group.addTask { try await Self.consume(socket, track: track, archive: archive, onEvent: onEvent) }
                 defer {
                     socket.close()
                     group.cancelAll()
@@ -50,6 +54,7 @@ struct LiveTimingClient: LiveTimingSource {
     private static func consume(
         _ socket: any WebSocketConnection,
         track: RaceTrack,
+        archive: Bool,
         onEvent: @Sendable (LiveTimingEvent) async throws -> Void
     ) async throws {
         var timing = TimingLiveState(track: track)
@@ -74,14 +79,14 @@ struct LiveTimingClient: LiveTimingSource {
             switch message {
             case .text(let text):
                 switch track {
-                case .drive: race = kartChrono.apply(text, now: receivedAt)
+                case .drive where !archive: race = kartChrono.apply(text, now: receivedAt)
                 case .primo:
                     race = apex.apply(text, receivedAt: receivedAt)
                     try await onEvent(.diagnostic("WS \(ApexLiveState.diagnosticShape(text)) parsed=\(race != nil)"))
                 default: race = timing.apply(text, now: receivedAt)
                 }
             case .binary(let data):
-                race = track == .drive ? kartChrono.applyLaps(data) : nil
+                race = track == .drive && !archive ? kartChrono.applyLaps(data) : nil
             case .unknown:
                 race = nil
             }
@@ -143,18 +148,19 @@ struct LiveTimingEndpoint {
     let subscription: String?
 
     static func make(for track: RaceTrack, http: any HTTPTransport) async throws -> LiveTimingEndpoint {
-        if track == .drive {
+        let plan = LiveFeedPlan(track: track, preferActivityBox: false, supportsKartChronoLive: true)
+        if plan.primary == .kartChrono {
             let page = URL(string: "https://rodeodrive.kartchrono.com/online/")!
             return try kartChrono(page: await http.html(at: page))
         }
-        if track == .primo {
-            var request = URLRequest(url: URL(string: "wss://live-data.apex-timing.com:8303/")!, timeoutInterval: 15)
-            request.setValue("https://www.apex-timing.com", forHTTPHeaderField: "Origin")
-            return LiveTimingEndpoint(request: request, subscription: nil)
-        }
-        var request = URLRequest(url: URL(string: "wss://timing.batyrshin.name/ws")!, timeoutInterval: 15)
-        request.setValue("https://timing.batyrshin.name", forHTTPHeaderField: "Origin")
-        return LiveTimingEndpoint(request: request, subscription: "listen track:\(track.rawValue)")
+        if plan.primary == .apex { return .apex }
+        return archive(track)
+    }
+
+    static func archive(_ track: RaceTrack) -> LiveTimingEndpoint {
+        var request = URLRequest(url: TimingRoutes.publicSocket, timeoutInterval: 15)
+        request.setValue(TimingRoutes.publicOrigin, forHTTPHeaderField: "Origin")
+        return LiveTimingEndpoint(request: request, subscription: TimingRoutes.subscription(for: track))
     }
 
     static func kartChrono(page: String) throws -> LiveTimingEndpoint {

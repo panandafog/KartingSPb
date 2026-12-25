@@ -1,3 +1,4 @@
+import KartingCore
 import Foundation
 
 extension ActivityBoxAccountClient {
@@ -47,7 +48,10 @@ extension ActivityBoxAccountClient {
     }
 
     func liveEndpoint(on track: RaceTrack) async throws -> ActivityBoxLiveEndpoint {
-        guard let response = try await readWithCurrentRoutes("livetiming.settings", on: track, retry: false) else {
+        let result = try await Self.$timingRead.withValue(true) {
+            try await readWithCurrentRoutes("livetiming.settings", on: track, retry: false)
+        }
+        guard let response = result else {
             throw ActivityBoxAccountError.signInRequired
         }
         return try ActivityBoxLiveEndpoint(settings: response.data, venue: response.venue)
@@ -85,7 +89,7 @@ extension ActivityBoxAccountClient {
         let data: Data
         do {
             data = try await downloadReceipt(bill, session: active)
-        } catch let error as HTTPResponseError where error.status == 401 {
+        } catch let error as HTTPResponseError where ReadPolicy.action(status: error.status, authenticated: true) == .renewSession {
             let renewed = try await renewAuthorization(session, on: track)
             data = try await downloadReceipt(bill, session: renewed)
         }
@@ -249,6 +253,12 @@ extension ActivityBoxAccountClient {
     }
 
     func racePortraits(on track: RaceTrack, startedAt: Date) async -> ActivityBoxRacePortraits? {
+        await Self.$timingRead.withValue(true) {
+            await livePortraits(on: track, startedAt: startedAt)
+        }
+    }
+
+    private func livePortraits(on track: RaceTrack, startedAt: Date) async -> ActivityBoxRacePortraits? {
         guard let query = try? await rankingQuery(on: track) else { return nil }
         let window = ActivityBoxRacePortraits.window(around: startedAt)
         let earlierWindow = ActivityBoxRankingTime.earlier(window)
@@ -333,12 +343,7 @@ extension ActivityBoxAccountClient {
     private func rankingQuery(on track: RaceTrack) async throws -> [URLQueryItem]? {
         guard let response = try await readWithCurrentRoutes("ranking.settingsV2", on: track) else { return nil }
         let settings = try JSONDecoder().decode(RankingSettings.self, from: response.data)
-        guard let resource = settings.resources.first, !resource.id.isEmpty else { throw ActivityBoxAccountError.unavailable }
-        var query = [URLQueryItem(name: "rscId", value: resource.id)]
-        if let group = resource.scoregroups?.first {
-            query.append(URLQueryItem(name: "scgId", value: group.id))
-        }
-        return query
+        return try settings.defaultQuery()
     }
 
     private func rankingRecords(

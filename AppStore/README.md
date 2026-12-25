@@ -8,6 +8,8 @@ Run `make store-check` with Python 3.12 or later. This checks both languages, th
 
 ## Capture
 
+Screenshot capture builds the iOS app. Set up the [sibling KartingCore checkout](../README.md#build-on-macos) first. The metadata-only checks above can run without Xcode or KartingCore.
+
 On a Mac with Xcode, install an iOS runtime supporting iPhone 17 Pro Max and iPad Pro 13-inch (M5). Put [FramePilot](https://github.com/panandafog/FramePilot) next to this checkout, or set `FRAMEPILOT_ROOT` to a checkout or `FRAMEPILOT_CLI` to the built executable.
 
 ```sh
@@ -21,7 +23,7 @@ FramePilot runs Debug on disposable simulators. Its `--screenshot-scene=` argume
 Review the PNGs visually, including the language, selected tab and loaded content. Then pass the two specific run directories containing `run.json` in light, dark order.
 
 ```sh
-python3 -m Scripts.release.import_screenshots Build/FramePilot/Runs/light/<light-run> Build/FramePilot/Runs/dark/<dark-run>
+python3 -m Scripts.release.import_screenshots "Build/FramePilot/Runs/light/<light-run>" "Build/FramePilot/Runs/dark/<dark-run>"
 make store-check
 ```
 

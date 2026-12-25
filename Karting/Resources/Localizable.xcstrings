@@ -1,6 +1,1227 @@
 {
   "sourceLanguage" : "ru",
   "strings" : {
+    "Вход по QR-коду" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in with QR code"
+          }
+        }
+      }
+    },
+    "QR-код входа" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign-in QR code"
+          }
+        }
+      }
+    },
+    "QR для входа на другом телефоне" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QR code for sign-in on another phone"
+          }
+        }
+      }
+    },
+    "Не показывайте этот код на ресепшене. Он даёт доступ к вашему аккаунту." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep this code private. It grants access to your account. Do not show it at reception."
+          }
+        }
+      }
+    },
+    "На другом телефоне выберите этот клуб и отсканируйте код на экране входа." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On your other phone, select this club and scan the code on the sign-in screen."
+          }
+        }
+      }
+    },
+    "Не удалось показать QR-код." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not display this QR code."
+          }
+        }
+      }
+    },
+    "На телефоне, где вы уже вошли, откройте «Профиль» → «…» → «QR для входа на другом телефоне»." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On the phone where you’re signed in, open Profile → … → QR code for sign-in on another phone."
+          }
+        }
+      }
+    },
+    "Отсканируйте QR-код входа из меню «…» в профиле." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan the sign-in QR code from the … menu in your profile."
+          }
+        }
+      }
+    },
+    "Сканировать ещё раз" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan again"
+          }
+        }
+      }
+    },
+    "Войти в Activity Box · %@?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in to Activity Box · %@?"
+          }
+        }
+      }
+    },
+    "Нужен QR-код входа или лицензии Activity Box." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan an Activity Box license or sign-in QR code."
+          }
+        }
+      }
+    },
+    "QR-код другого клуба. Выберите его в приложении." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This QR code belongs to a different club. Select that club in the app."
+          }
+        }
+      }
+    },
+    "Клуб отклонил код. Попробуйте QR-код входа или войдите по почте." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The club rejected this code. Try the sign-in QR code or sign in by email."
+          }
+        }
+      }
+    },
+    "Камера недоступна. Проверьте разрешение в настройках или войдите по почте." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Camera unavailable. Check camera access in Settings or sign in by email."
+          }
+        }
+      }
+    },
+    "Показать тестовый баннер" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show test banner"
+          }
+        }
+      }
+    },
+    "Экспериментальные функции" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Experimental Features"
+          }
+        }
+      }
+    },
+    "Баннер моего заезда" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "My race banner"
+          }
+        }
+      }
+    },
+    "Ваш заезд на табло" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your race is live"
+          }
+        }
+      }
+    },
+    "Открыть табло заезда" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open live timing for this race"
+          }
+        }
+      }
+    },
+    "24 круга без подключения к табло. Перед блокировкой экрана дождитесь включения фонового сопровождения." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "24 laps without a live feed. Wait for background race tracking to turn on before locking the screen."
+          }
+        }
+      }
+    },
+    "Автоматически" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatic"
+          }
+        }
+      }
+    },
+    "Воспроизведение" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playback"
+          }
+        }
+      }
+    },
+    "Из буфера" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buffered"
+          }
+        }
+      }
+    },
+    "Не удалось подготовить голос полностью" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voice preparation incomplete"
+          }
+        }
+      }
+    },
+    "Только фоновое аудио" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Background audio only"
+          }
+        }
+      }
+    },
+    "Без системной задачи. Дождитесь приветствия и готовности голоса, затем заблокируйте экран." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No system task. Wait for the greeting and Voice ready, then lock the screen."
+          }
+        }
+      }
+    },
+    "Я" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Me"
+          }
+        }
+      }
+    },
+    "Ожидание вашего заезда" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for your race"
+          }
+        }
+      }
+    },
+    "Отменить ожидание" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel waiting"
+          }
+        }
+      }
+    },
+    "Запуск на один заезд при появлении на табло. Перед блокировкой дождитесь включения фонового сопровождения." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The engineer will start for one race when you appear on the timing board. Wait for background audio to turn on before locking your phone."
+          }
+        }
+      }
+    },
+    "Чтобы выбрать «Я» до старта, войдите в аккаунт или выберите свой профиль в этом клубе." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To choose “Me” before the start, sign in or select your driver profile at this club."
+          }
+        }
+      }
+    },
+    "Пилоты на табло" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drivers on the timing board"
+          }
+        }
+      }
+    },
+    "Жду ваш заезд" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for your race"
+          }
+        }
+      }
+    },
+    "Инженер дождётся нового заезда в этом клубе и выберет одного пилота до финиша. Можно заблокировать экран." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The engineer will wait for the next race at this club and follow one random driver until the finish. You can lock your screen."
+          }
+        }
+      }
+    },
+    "Случайный пилот следующего заезда" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Random driver in the next race"
+          }
+        }
+      }
+    },
+    "Ожидание следующего заезда" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for the next race"
+          }
+        }
+      }
+    },
+    "Нет связи с табло" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Timing board disconnected"
+          }
+        }
+      }
+    },
+    "Жду появления на табло" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for you to appear on the timing board"
+          }
+        }
+      }
+    },
+    "Тест со стартом через минуту" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Test with a one-minute wait"
+          }
+        }
+      }
+    },
+    "Гоночный инженер на связи" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Race engineer online"
+          }
+        }
+      }
+    },
+    "Голос подготовлен" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voice ready"
+          }
+        }
+      }
+    },
+    "Подготовка голоса…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparing voice…"
+          }
+        }
+      }
+    },
+    "Тестовый заезд на 12 минут" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "12-minute test race"
+          }
+        }
+      }
+    },
+    "Проверка участия в заезде" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Test race detection"
+          }
+        }
+      }
+    },
+    "Остановить проверку" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop test"
+          }
+        }
+      }
+    },
+    "Сейчас на табло нет доступных пилотов." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No drivers available on the live board right now."
+          }
+        }
+      }
+    },
+    "Выберите пилота для проверки личного заезда. Профиль не изменится. Для голосовых объявлений включите гоночного инженера." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a driver to test personal race detection. Your profile stays unchanged. Enable Race Engineer for voice announcements."
+          }
+        }
+      }
+    },
+    "Пилот для проверки" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Test driver"
+          }
+        }
+      }
+    },
+    "Настройки голосовых объявлений" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voice announcement settings"
+          }
+        }
+      }
+    },
+    "точка" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "point"
+          }
+        }
+      }
+    },
+    "Позиция" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Position"
+          }
+        }
+      }
+    },
+    "Быстрее на" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Faster by"
+          }
+        }
+      }
+    },
+    "Медленнее на" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slower by"
+          }
+        }
+      }
+    },
+    "Осталось два круга" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Two laps remaining"
+          }
+        }
+      }
+    },
+    "Подключите наушники для голосовых объявлений." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect headphones for voice announcements."
+          }
+        }
+      }
+    },
+    "Выбранный голос недоступен." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The selected voice is unavailable."
+          }
+        }
+      }
+    },
+    "Не удалось воспроизвести объявление." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not play the announcement."
+          }
+        }
+      }
+    },
+    "Запустить инженера" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start race engineer"
+          }
+        }
+      }
+    },
+    "Остановить инженера" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop race engineer"
+          }
+        }
+      }
+    },
+    "Фоновое сопровождение включено" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Background race tracking is on"
+          }
+        }
+      }
+    },
+    "Для голосовых объявлений оставьте приложение открытым." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep the app open for voice announcements."
+          }
+        }
+      }
+    },
+    "Голосовые объявления" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voice announcements"
+          }
+        }
+      }
+    },
+    "Кругов с запуска инженера: %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laps since coaching started: %lld"
+          }
+        }
+      }
+    },
+    "Звук прерван. Перезапустите инженера, чтобы возобновить объявления." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio interrupted. Restart the engineer to resume announcements."
+          }
+        }
+      }
+    },
+    "Автоматический запуск" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatic start"
+          }
+        }
+      }
+    },
+    "В открытом приложении инженер запустится, когда вы появитесь на табло. Остановить его можно на вкладке «Сейчас»." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With the app open, the engineer starts when you appear on the timing board. You can stop it on the Live tab."
+          }
+        }
+      }
+    },
+    "Только в наушниках" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Headphones only"
+          }
+        }
+      }
+    },
+    "Кнопка инженера на вкладке «Сейчас» скрыта." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The race engineer button is hidden on the Live tab."
+          }
+        }
+      }
+    },
+    "На вкладке «Сейчас» нажмите на наушники и выберите «Я» до старта или пилота с табло во время заезда." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap the headphones on the Live tab and choose “Me” before the start or a driver from the timing board during the race."
+          }
+        }
+      }
+    },
+    "Нажмите на пилота, чтобы запустить объявления до конца заезда. Ваш профиль не изменится." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap a driver to start announcements for this race. Your profile won’t change."
+          }
+        }
+      }
+    },
+    "Частота объявлений" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Announcement frequency"
+          }
+        }
+      }
+    },
+    "Озвучивать" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Announce"
+          }
+        }
+      }
+    },
+    "Каждый круг" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Every lap"
+          }
+        }
+      }
+    },
+    "Каждые два круга" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Every two laps"
+          }
+        }
+      }
+    },
+    "Каждые три круга" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Every three laps"
+          }
+        }
+      }
+    },
+    "Вне очереди" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Always announce"
+          }
+        }
+      }
+    },
+    "Последние два круга" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Final two laps"
+          }
+        }
+      }
+    },
+    "Голос" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voice"
+          }
+        }
+      }
+    },
+    "Язык" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Language"
+          }
+        }
+      }
+    },
+    "Системный" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System default"
+          }
+        }
+      }
+    },
+    "Скорость речи" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speaking rate"
+          }
+        }
+      }
+    },
+    "Прослушать пример" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play sample"
+          }
+        }
+      }
+    },
+    "Гоночный инженер" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Race Engineer"
+          }
+        }
+      }
+    },
+    "Результаты на финише" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finish results"
+          }
+        }
+      }
+    },
+    "Лучший круг заезда" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fastest lap of the race"
+          }
+        }
+      }
+    },
+    "Отставание от лучшего круга заезда" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gap to fastest lap"
+          }
+        }
+      }
+    },
+    "Прошло" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elapsed"
+          }
+        }
+      }
+    },
+    "До финиша" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Time left"
+          }
+        }
+      }
+    },
+    "Осталось кругов" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laps left"
+          }
+        }
+      }
+    },
+    "Классический" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Classic"
+          }
+        }
+      }
+    },
+    "Один показатель" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Focus"
+          }
+        }
+      }
+    },
+    "Два показателя" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Split"
+          }
+        }
+      }
+    },
+    "Борьба за позицию" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Position battle"
+          }
+        }
+      }
+    },
+    "Динамика темпа" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pace trend"
+          }
+        }
+      }
+    },
+    "Сетка" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grid"
+          }
+        }
+      }
+    },
+    "Длинный заезд" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Endurance"
+          }
+        }
+      }
+    },
+    "Предыдущий круг" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous lap"
+          }
+        }
+      }
+    },
+    "К лучшему кругу" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delta to best"
+          }
+        }
+      }
+    },
+    "Ход заезда" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Race progress"
+          }
+        }
+      }
+    },
+    "До впереди идущего" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gap ahead"
+          }
+        }
+      }
+    },
+    "Ожидание показателей" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for data"
+          }
+        }
+      }
+    },
+    "Всегда горизонтально" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Always use landscape"
+          }
+        }
+      }
+    },
+    "Макет" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Layout"
+          }
+        }
+      }
+    },
+    "В центре — последний круг. Ниже — лучший круг, разница с предыдущим и место." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The last lap is in the center, with your best lap, change from the previous lap and position below."
+          }
+        }
+      }
+    },
+    "Пример" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preview"
+          }
+        }
+      }
+    },
+    "Поле %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Field %lld"
+          }
+        }
+      }
+    },
+    "Сбросить макет" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reset layout"
+          }
+        }
+      }
+    },
+    "Если показатель уже выбран, поля поменяются местами. Показатели без данных скрываются." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selecting a metric already in use swaps the two fields. Metrics without data are hidden."
+          }
+        }
+      }
+    },
+    "Хронометраж заезда" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Race timing"
+          }
+        }
+      }
+    },
+    "Открыть экран пилота" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Driver Display"
+          }
+        }
+      }
+    },
+    "Картинг СПб" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Karting SPb"
+          }
+        }
+      }
+    },
     "Вымышленные заезды и профиль. Вход без подключения к клубу." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -140,28 +1361,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Demo Mode"
-          }
-        }
-      }
-    },
-    "Показать код входа" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show Sign-In Code"
-          }
-        }
-      }
-    },
-    "Скрыть код входа" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hide Sign-In Code"
           }
         }
       }
@@ -677,9 +1876,7 @@
         }
       }
     },
-    "%@." : {
-
-    },
+    "%@." : {},
     "%lld д %lld ч назад" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -747,9 +1944,7 @@
         }
       }
     },
-    "+%@" : {
-
-    },
+    "+%@" : {},
     "+%@ поз." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1139,9 +2334,7 @@
         }
       }
     },
-    "ID %@" : {
-
-    },
+    "ID %@" : {},
     "ID Activity Box" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1241,9 +2434,7 @@
         }
       }
     },
-    "P%@" : {
-
-    },
+    "P%@" : {},
     "P%lld" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2854,9 +4045,7 @@
         }
       }
     },
-    "Заездов: %@" : {
-
-    },
+    "Заездов: %@" : {},
     "Заездов: %lld" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3715,9 +4904,7 @@
         }
       }
     },
-    "Кругов: %@" : {
-
-    },
+    "Кругов: %@" : {},
     "Кругов: %lld" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4235,9 +5422,7 @@
         }
       }
     },
-    "Найдено профилей: %@" : {
-
-    },
+    "Найдено профилей: %@" : {},
     "Найдено профилей: %lld" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5294,9 +6479,7 @@
         }
       }
     },
-    "Пилотов в каталоге: %@" : {
-
-    },
+    "Пилотов в каталоге: %@" : {},
     "Пилотов в каталоге: %lld" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6222,9 +7405,7 @@
         }
       }
     },
-    "Просмотрено протоколов: %@" : {
-
-    },
+    "Просмотрено протоколов: %@" : {},
     "Просмотрено протоколов: %lld" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6247,9 +7428,7 @@
         }
       }
     },
-    "Протоколов без списка участников: %@" : {
-
-    },
+    "Протоколов без списка участников: %@" : {},
     "Протоколов без списка участников: %lld" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8269,6 +9448,61 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Clear"
+          }
+        }
+      }
+    },
+    "Анимация загрузки" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading animation"
+          }
+        }
+      }
+    },
+    "Блик" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shimmer"
+          }
+        }
+      }
+    },
+    "Пульс" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pulse"
+          }
+        }
+      }
+    },
+    "Системная" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System"
+          }
+        }
+      }
+    },
+    "Пример загрузки" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading preview"
           }
         }
       }

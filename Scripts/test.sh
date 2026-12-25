@@ -15,6 +15,6 @@ result_bundle="$run_directory/KartingTests.xcresult"
 
 printf 'Test destination: %s\nTest results: %s\n' "$destination" "$result_bundle"
 exec xcodebuild -project Karting.xcodeproj -scheme Karting -configuration Debug \
-    -destination "$destination" -derivedDataPath "$build_directory" \
+    -onlyUsePackageVersionsFromResolvedFile -destination "$destination" -derivedDataPath "$build_directory" \
     -resultBundlePath "$result_bundle" -parallel-testing-enabled NO \
     -only-testing:KartingTests CODE_SIGNING_ALLOWED=NO test

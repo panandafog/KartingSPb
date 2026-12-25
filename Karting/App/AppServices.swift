@@ -1,3 +1,4 @@
+import KartingCore
 import SwiftUI
 
 struct AppServices: Sendable {
@@ -5,6 +6,7 @@ struct AppServices: Sendable {
     let primoResults: @Sendable () async throws -> PrimoPublicResults
     let pilots: any PilotCatalog
     let liveTiming: any LiveTimingSource
+    var archiveBoard: (any LiveTimingSource)?
     let primoLiveDetails: any PrimoLiveDetailsSource
     let activityBoxLiveTiming: any LiveTimingSource
     let activityBox: any ActivityBoxAccessChecking
@@ -28,6 +30,7 @@ struct AppServices: Sendable {
             primoResults: { try await PrimoRecords(http: http).results() },
             pilots: TimingProfiles(http: publicArchive),
             liveTiming: liveTiming,
+            archiveBoard: LiveTimingClient(http: http, webSocket: webSocket, useArchiveForDrive: true),
             primoLiveDetails: PrimoLiveDetailsClient(http: http),
             activityBoxLiveTiming: ActivityBoxLiveTimingSource(
                 accounts: activityBoxAccounts, webSocket: webSocket, fallback: liveTiming, kartLaps: kartLaps, raceArchive: raceArchive
@@ -117,4 +120,51 @@ extension AppServices {
         }
         return rankings != nil || !batch.archive.isEmpty || !batch.links.isEmpty ? batch : nil
     }
+}
+
+/// Bounded, process-local snapshots. Reading never extends the lifetime.
+struct TabCache<Key: Hashable, Value> {
+    private var entries: [Key: (value: Value, expires: ContinuousClock.Instant)] = [:]
+    private let lifetime: Duration
+    private let limit: Int
+
+    init(seconds: Int, limit: Int = 8) {
+        lifetime = .seconds(seconds)
+        self.limit = limit
+    }
+
+    func value(for key: Key, now: ContinuousClock.Instant = .now) -> Value? {
+        guard let item = entries[key], now < item.expires else { return nil }
+        return item.value
+    }
+
+    mutating func save(_ value: Value, for key: Key, now: ContinuousClock.Instant = .now) {
+        entries = entries.filter { now < $0.value.expires }
+        entries[key] = (value, now + lifetime)
+        if entries.count > limit, let oldest = entries.min(by: { $0.value.expires < $1.value.expires }) {
+            entries[oldest.key] = nil
+        }
+    }
+
+    mutating func remove(_ key: Key) { entries[key] = nil }
+}
+
+@MainActor @Observable
+final class TabSnapshots {
+    // One preview per club. These never suppress a network request.
+    @ObservationIgnored var profiles: [RaceTrack: (reference: TimingProfileReference, profile: TimingProfile)] = [:]
+    @ObservationIgnored var races: [RaceTrack: [HeatSummary]] = [:]
+    @ObservationIgnored var hours = TabCache<RaceTrack, ClubDashboardItem.Schedule>(seconds: 1800)
+    @ObservationIgnored var pilots = TabCache<TimingRankingScope, [PilotRanking]>(seconds: 300)
+    @ObservationIgnored var boxPilots = TabCache<TimingRankingScope, [ActivityBoxPilotRanking]>(seconds: 300)
+    @ObservationIgnored var karts = TabCache<TimingRankingScope, [KartRanking]>(seconds: 300)
+    @ObservationIgnored var boxProfiles: [RaceTrack: ActivityBoxProfile] = [:]
+    @ObservationIgnored var history: [RaceTrack: (id: String, races: [ActivityBoxRaceSummary])] = [:]
+
+    func savedRaces(on track: RaceTrack, personID: String?) -> [ActivityBoxRaceSummary]? {
+        guard let personID, let saved = history[track], saved.id == personID else { return nil }
+        return saved.races
+    }
+
+    @ObservationIgnored var primo = TabCache<RaceTrack, PrimoPublicResults>(seconds: 300)
 }

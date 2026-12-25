@@ -1,12 +1,19 @@
 # Contributing to Karting SPb
 
-Karting SPb is a SwiftUI app for iOS 17 and later. It brings together live timing, race results, driver profiles, and rankings from multiple sources for karting tracks in Saint Petersburg.
+This repository contains the SwiftUI app for iOS 17 and later. [KartingSPb-Android](https://github.com/panandafog/KartingSPb-Android) is the Kotlin client. Both consume [KartingCore](https://github.com/panandafog/KartingCore), a separate Swift package.
 
 ## Workflow
 
 - Base contributions on `dev` and open pull requests against `dev`. Changes reach `main` through a pull request.
 - Keep each pull request focused. Describe what changed for users and how you verified it.
 - Follow the existing Swift and SwiftUI conventions. Reuse shared components and models where they fit.
+
+## Working across repositories
+
+- Check `git status -sb` in each repository you intend to change. Read its own `AGENTS.md` before editing. Keep commits separate and link dependent pull requests.
+- Use the exact release in `project.yml` and the checked-in Xcode `Package.resolved`. A separate checkout is only required when working on the package itself.
+- Put shared account and race models, Activity Box request construction, response parsing, pilot matching, live feed state, and lap calculations in KartingCore. Keep SwiftUI, Keychain, network transport, and iOS lifecycle handling here. `Shared/` is for the iOS app and widget.
+- Run `swift test` in the KartingCore repository for shared changes. After publication, [update the package manually](README.md#updating-kartingcore) and run `make ci`. Keep the resolved commit, generated Xcode project and bundled venue configuration in sync. Android has an independent version pin.
 
 ## Issue tracking
 
@@ -20,6 +27,7 @@ Karting SPb is a SwiftUI app for iOS 17 and later. It brings together live timin
 
 - `Karting/App` contains the app entry point, tab navigation, and dependency configuration in `AppServices`.
 - `Karting/Features` contains screens. Reuse the race, driver, and kart presentation models in `Features/Shared` so they behave consistently across screens.
+- `RaceWidget` renders Live Activities using the types in `Shared`.
 - `Karting/Domain` contains data models, source interfaces such as `RaceArchive`, `PilotCatalog`, and `LiveTimingSource`, and logic shared across sources.
 - `Karting/Data` implements those interfaces and handles provider requests, parsing, and local storage. Keep HTTP and WebSocket transport in `Data/Transport`.
 

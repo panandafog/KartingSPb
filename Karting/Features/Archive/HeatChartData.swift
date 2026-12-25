@@ -1,3 +1,4 @@
+import KartingCore
 import Foundation
 
 enum HeatChartMetric: Hashable, Identifiable {
@@ -116,18 +117,11 @@ struct HeatChartData {
         }
     }
 
-    var hasComparableSectors: Bool {
-        metrics.contains { metric in
-            guard case .sector(let number) = metric else { return false }
-            return drivers.filter { !($0.sectors[number] ?? []).isEmpty }.count > 1
-        }
-    }
-
     static func publishedSectorComparison(_ drivers: [DriverResult]) -> [PublishedSector] {
-        (1...3).compactMap { number in
+        (1...5).compactMap { number in
             let readings = drivers.compactMap { driver -> PublishedSector.Reading? in
                 let fact = driver.facts.first { $0.label == "S\(number)" }
-                guard let time = ArchiveTime.milliseconds(fact?.value) else { return nil }
+                guard let time = ArchiveTime.milliseconds(fact?.value), time > 0 else { return nil }
                 return .init(id: driver.id, name: driver.name.localizedDriverName, kart: driver.kart, time: time)
             }.sorted { ($0.time, $0.id) < ($1.time, $1.id) }
             return readings.count > 1 ? .init(id: number, readings: readings) : nil

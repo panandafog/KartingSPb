@@ -1,3 +1,4 @@
+import KartingCore
 import Foundation
 import Observation
 
@@ -20,6 +21,7 @@ final class PilotLibrary {
     @ObservationIgnored private var activeIndex: (track: RaceTrack, index: PilotResultIndex)?
     private var automaticLinks: [RaceTrack: [PilotLink]] = [:]
     private var saved: SavedPilots
+    private(set) var accountCacheSession = UUID()
     var portraitVersions: [RaceTrack: UUID] = [:]
     private var signedInTracks: Set<RaceTrack> = []
 
@@ -76,8 +78,8 @@ final class PilotLibrary {
     }
 
     func myProfile(on track: RaceTrack) -> Pilot? {
-        if hasActivityBoxSession(on: track) { return account(on: track).flatMap(archivePilot(for:)) }
-        return legacyProfile(on: track)
+        PilotIdentity.ownArchive(on: track, signedIn: hasActivityBoxSession(on: track), personID: account(on: track)?.id,
+                                 selected: legacyProfile(on: track), links: (saved.links ?? []) + (automaticLinks[track] ?? []))
     }
 
     func legacyProfile(on track: RaceTrack) -> Pilot? { saved.myProfiles.first { $0.reference.track == track } }
@@ -85,7 +87,11 @@ final class PilotLibrary {
     func hasActivityBoxSession(on track: RaceTrack) -> Bool { signedInTracks.contains(track) }
 
     func setActivityBoxSession(_ signedIn: Bool, on track: RaceTrack) {
-        if signedIn { signedInTracks.insert(track) } else { signedInTracks.remove(track) }
+        if signedIn {
+            signedInTracks.insert(track)
+        } else if signedInTracks.remove(track) != nil {
+            accountCacheSession = UUID()
+        }
     }
 
     func account(on track: RaceTrack) -> ActivityBoxFavoritePilot? {
@@ -191,15 +197,8 @@ final class PilotLibrary {
     }
 
     func unifiedFavorites(on track: RaceTrack) -> [PilotIdentity] {
-        let archive = favorites.filter { $0.reference.track == track }
-        var result = archive.map { PilotIdentity(archive: $0, activityBox: activityBoxPilot(for: $0.reference)) }
-        let seen = Set(archive.map(\.reference))
-        for box in activityBoxFavorites(on: track) {
-            let linked = archivePilot(for: box)
-            if let linked, seen.contains(linked.reference) { continue }
-            result.append(PilotIdentity(archive: linked, activityBox: box))
-        }
-        return result
+        PilotIdentity.unified(on: track, archive: favorites, members: activityBoxFavorites(on: track),
+                              links: (saved.links ?? []) + (automaticLinks[track] ?? []))
     }
 
     func updateName(_ name: String, for reference: TimingProfileReference, nickname: String? = nil, onlyIfMissing: Bool = false) {
@@ -235,6 +234,7 @@ final class PilotLibrary {
         activeIndex = nil
         automaticLinks.removeAll()
         signedInTracks.removeAll()
+        accountCacheSession = UUID()
         portraitVersions.removeAll()
         saved = SavedPilots()
         defaults.removeObject(forKey: Self.storageKey)
@@ -279,25 +279,8 @@ extension PilotLibrary {
 
     func rememberConfirmed(_ pairs: [PilotLink], on track: RaceTrack) {
         guard hasActivityBoxSession(on: track), !pairs.isEmpty else { return }
-        let candidates = pairs.filter {
-            $0.archive.reference.track == track && $0.archive.reference.kind == .driver && $0.activityBox.track == track
-                && ActivityBoxPilotIdentity.id($0.activityBox.id) == $0.activityBox.id
-        }
-        let byDriver = Dictionary(grouping: candidates, by: \.archive.reference).mapValues { Set($0.map(\.activityBox.id)) }
-        let byPerson = Dictionary(grouping: candidates, by: \.activityBox.id).mapValues { Set($0.map(\.archive.reference)) }
         let existing = (saved.links ?? []) + (automaticLinks[track] ?? [])
-        var links: [PilotLink] = []
-        var drivers = Set(existing.map(\.archive.reference))
-        var people = Set(existing.filter { $0.activityBox.track == track }.map(\.activityBox.id))
-        for pair in candidates {
-            let driver = pair.archive.reference
-            let person = pair.activityBox.id
-            guard byDriver[driver]?.count == 1, byPerson[person]?.count == 1, allowsAutoLink(pair.activityBox),
-                  !drivers.contains(driver), !people.contains(person) else { continue }
-            drivers.insert(driver)
-            people.insert(person)
-            links.append(pair)
-        }
+        let links = PilotLink.confirmed(pairs, on: track, excluding: existing).filter { allowsAutoLink($0.activityBox) }
         guard !links.isEmpty else { return }
         let pinned = links.filter { isProtected($0) }
         if !pinned.isEmpty {

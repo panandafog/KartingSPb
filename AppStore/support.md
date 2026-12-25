@@ -1,8 +1,8 @@
-# Live Karting · Support
+# Karting SPb · Support
 
 [Русский](#поддержка) · [Privacy policy](../Karting/Resources/Privacy-en.md)
 
-Live Karting is a free, independent app for karting in Saint Petersburg. It does not represent the clubs or timing providers.
+Karting SPb is a free, independent app for karting in Saint Petersburg. It does not represent the clubs or timing providers.
 
 **Contact the developer** at [panandafog@gmail.com](mailto:panandafog@gmail.com). Include the club, screen, app version and iOS version. For missing race results, include the date and approximate start time. Never send a password, sign-in code, QR code or someone else's personal information.
 
@@ -16,7 +16,7 @@ Live Karting is a free, independent app for karting in Saint Petersburg. It does
 
 [Политика конфиденциальности](../Karting/Resources/Privacy-ru.md)
 
-Live Karting — бесплатное независимое приложение для картодромов Санкт-Петербурга. Мы не представляем клубы и поставщиков хронометража.
+Картинг СПб — бесплатное независимое приложение для картодромов Санкт-Петербурга. Мы не представляем клубы и поставщиков хронометража.
 
 **Напишите разработчику** на [panandafog@gmail.com](mailto:panandafog@gmail.com). Укажите клуб, экран, версии приложения и iOS. Если пропал заезд, добавьте дату и примерное время старта. Не присылайте пароль, код входа, QR-код или чужие персональные данные.
 

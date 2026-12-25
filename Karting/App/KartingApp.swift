@@ -1,3 +1,4 @@
+import KartingCore
 import SwiftUI
 
 #if DEBUG && targetEnvironment(simulator)
@@ -15,6 +16,7 @@ enum StoreScene: String {
 
 @main
 struct KartingApp: App {
+    @UIApplicationDelegateAdaptor(KartingOrientationDelegate.self) private var orientationDelegate
     @AppStorage("raceTrack") private var track = RaceTrack.drive
     @AppStorage("archiveAPI") private var archiveAPI = ArchiveAPI.activityBox
     @State private var services = AppServices.live
@@ -63,8 +65,13 @@ struct KartingApp: App {
             try primoSession.signOut()
             try await services.clearLocalData()
             try pilots.clearLocalData()
-            for key in ["raceTrack", "archiveAPI", "showsDataSources", PilotIndexSchedule.setting,
-                        "showsDebugOptions", "kartRankingSort", "rankingCategory", "kartRankingPeriod", "pilotRankingPeriod"] {
+            #if DEBUG
+            EngineerJournal.shared.clear()
+            #endif
+            for key in [EngineerSettings.key, PersonalRace.bannerSetting, LoadingStyle.key, "raceTrack", "archiveAPI",
+                        "showsDataSources", PilotIndexSchedule.setting,
+                        "showsDebugOptions", "kartRankingSort", "rankingCategory", "kartRankingPeriod", "pilotRankingPeriod"]
+                + DriverPreferences.keys {
                 UserDefaults.standard.removeObject(forKey: key)
             }
             services = .live
@@ -79,9 +86,6 @@ struct KartingApp: App {
         MainTabs(track: $track, archiveAPI: $archiveAPI)
             .environment(pilots)
             .environment(primoSession)
-            .task(id: track) {
-                if track == .primo { await primoSession.restore() }
-            }
             .environment(\.archiveAPI, archiveAPI.effective(on: track))
             .tint(Color.accentColor)
     }
@@ -110,8 +114,12 @@ private struct MainTabs: View {
         }
     }
 
-    @State private var pilotRankings: [TimingRankingScope: [PilotRanking]] = [:]
-    @State private var liveTiming = LiveTimingModel()
+    @State private var monitor = PersonalRaceMonitor()
+    @State private var liveRootVisible = false
+    @State private var liveNavigationRevision = 0
+    @State private var snapshots = TabSnapshots()
+    @Environment(PrimoSession.self) private var primo
+    @State private var portraits = PortraitCache()
     @State private var profileNavigationRevision = 0
     @State private var primoSignInDraft: PrimoSignInDraft?
 
@@ -125,6 +133,20 @@ private struct MainTabs: View {
 
     var body: some View {
         mainTabs
+            .overlay(alignment: .top) {
+                RaceBannerOverlay(monitor: monitor, selectedLiveTrack: tab == .live ? track : nil,
+                                  liveRootVisible: $liveRootVisible, openLive: openLive)
+            }
+            .environment(monitor.engineer)
+            #if DEBUG
+            .environment(monitor)
+            #endif
+            .environment(portraits)
+            .environment(snapshots)
+            .onChange(of: library.accountCacheSession) { _, _ in
+                portraits.clear()
+                snapshots = TabSnapshots()
+            }
             .environment(\.openPersonalProfile, { requestedTrack in
                 if track != requestedTrack { track = requestedTrack }
                 profileNavigationRevision += 1
@@ -138,24 +160,27 @@ private struct MainTabs: View {
                     PrimoSignInView(draft: draft)
                 }
             }
-            .task(id: scenePhase == .active ? liveScope : nil) { [scope = liveScope] in
-                guard scenePhase == .active else { return }
-                let source = scope.api == .activityBox ? services.activityBoxLiveTiming : services.liveTiming
-                await liveTiming.watch(scope: scope, source: source)
+            .background {
+                ClubLiveFeeds(selected: track, api: archiveAPI, monitor: monitor, liveTab: tab == .live)
             }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
                 library.releaseIndex()
+                portraits.clear()
+                primo.thumbnails.cache.clear()
+                snapshots = TabSnapshots()
+                primo.clearTabCache()
             }
             .task(id: indexTrack, priority: .background) { [indexTrack] in
                 guard let indexTrack else { return }
                 do { try await Task.sleep(for: .seconds(4)) } catch { return }
                 await services.refreshPilotIndex(on: indexTrack, library: library)
             }
-            .task(id: track) { [track] in
-                guard track.usesActivityBox else { return }
-                guard let signedIn = try? await services.activityBoxAccounts.hasSavedSession(on: track), !Task.isCancelled else { return }
-                library.setActivityBoxSession(signedIn, on: track)
-            }
+    }
+
+    private func openLive(_ club: RaceTrack) {
+        track = club
+        liveNavigationRevision += 1
+        tab = .live
     }
 
     @ViewBuilder private var mainTabs: some View {
@@ -188,14 +213,18 @@ private struct MainTabs: View {
                 .tabItem { Label("Клуб", systemImage: "building.2") }
                 .tag(MainTab.archive)
             NavigationStack {
-                LiveTimingView(scope: liveScope, isSelected: tab == .live, model: liveTiming)
+                LiveTimingView(scope: liveScope, isSelected: tab == .live, model: monitor.board(track), monitor: monitor)
                     .id(archiveAPI)
                     .id(track)
                     .clubPickerInset(track: $track)
+                    .onAppear { liveRootVisible = true }
+                    .onDisappear { liveRootVisible = false }
             }
+            .id(liveNavigationRevision)
             .tabItem { Label("Сейчас", systemImage: "dot.radiowaves.left.and.right") }
             .tag(MainTab.live)
-            RankingsView(track: $track, pilotRankings: $pilotRankings, isSelected: tab == .rankings)
+            RankingsView(track: $track, isSelected: tab == .rankings)
+                .id(library.accountCacheSession)
                 .tabItem { Label("Рейтинг", systemImage: "trophy") }
                 .tag(MainTab.rankings)
             UserProfileView(track: $track, archiveAPI: $archiveAPI,
@@ -227,5 +256,126 @@ extension EnvironmentValues {
     var openPersonalProfile: (@MainActor @Sendable (RaceTrack) -> Void)? {
         get { self[OpenPersonalProfileKey.self] }
         set { self[OpenPersonalProfileKey.self] = newValue }
+    }
+}
+
+// Animate only the banner. Animating its parent also animates TabView selection when leaving Live.
+private struct RaceBannerOverlay: View {
+    let monitor: PersonalRaceMonitor
+    let selectedLiveTrack: RaceTrack?
+    @Binding var liveRootVisible: Bool
+    let openLive: (RaceTrack) -> Void
+    @AppStorage(PersonalRace.bannerSetting) private var showsRaceBanner = true
+    @Environment(\.demo) private var demo
+    @State private var dismissedRace: PersonalRace.BannerID?
+
+    private var bannerRace: PersonalRace? {
+        #if DEBUG
+        guard monitor.bannerPreviewTrack == nil else { return nil }
+        #endif
+        guard showsRaceBanner, !demo.active, let entry = monitor.current,
+              entry.shouldShowBanner(visibleTrack: liveRootVisible ? selectedLiveTrack : nil,
+                                     dismissed: dismissedRace) else { return nil }
+        return entry
+    }
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            #if DEBUG
+            if let preview = monitor.bannerPreviewTrack {
+                PersonalRaceBanner(club: preview, kart: monitor.testPilot?.state.kart ?? "17") {
+                    monitor.bannerPreviewTrack = nil
+                    openLive(preview)
+                } close: {
+                    monitor.bannerPreviewTrack = nil
+                }
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
+            #endif
+            if let bannerRace {
+                PersonalRaceBanner(club: bannerRace.id, kart: bannerRace.state.kart) {
+                    dismissedRace = bannerRace.bannerID
+                    openLive(bannerRace.id)
+                } close: {
+                    dismissedRace = bannerRace.bannerID
+                }
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(.easeOut(duration: 0.22), value: bannerRace?.bannerID)
+        #if DEBUG
+        .animation(.easeOut(duration: 0.22), value: monitor.bannerPreviewTrack)
+        #endif
+    }
+}
+
+private struct PersonalRaceBanner: View {
+    let club: RaceTrack
+    let kart: String?
+    let open: () -> Void
+    let close: () -> Void
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Button(action: open) {
+                HStack(spacing: 12) {
+                    Image(systemName: "dot.radiowaves.left.and.right")
+                        .font(.title2.bold())
+                        .foregroundStyle(Color.accentColor)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Ваш заезд на табло").font(.headline)
+                        Text(club.clubName).font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                    if let kart {
+                        Text(verbatim: "#\(kart)").font(.title3.bold()).monospacedDigit()
+                    }
+                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
+                }
+                .padding(.leading, 16)
+                .padding(.vertical, 10)
+                .contentShape(Rectangle())
+            }
+            .accessibilityHint("Открыть табло заезда")
+            Button(action: close) {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.title3)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("Закрыть")
+        }
+        .buttonStyle(.plain)
+        .frame(maxWidth: 480)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22))
+        .shadow(color: .black.opacity(0.15), radius: 10, y: 4)
+        .padding(.horizontal, 12)
+        .padding(.top, 4)
+    }
+}
+
+extension View {
+    func refreshTab<ID: Equatable>(id: ID?, every seconds: Int,
+                                   load: @escaping @MainActor @Sendable () async -> Void) -> some View {
+        modifier(TabRefresh(id: id, seconds: seconds, load: load))
+    }
+}
+
+private struct TabRefresh<ID: Equatable>: ViewModifier {
+    @Environment(\.scenePhase) private var phase
+    let id: ID?
+    let seconds: Int
+    let load: @MainActor @Sendable () async -> Void
+
+    func body(content: Content) -> some View {
+        let active = phase == .active ? id : nil
+        content.task(id: active) {
+            guard active != nil else { return }
+            while !Task.isCancelled {
+                await load()
+                do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
+            }
+        }
     }
 }

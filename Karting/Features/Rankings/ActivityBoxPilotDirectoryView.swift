@@ -1,3 +1,4 @@
+import KartingCore
 import SwiftUI
 
 enum ActivityBoxDirectoryState {
@@ -38,7 +39,7 @@ struct ActivityBoxPilotDirectoryView: View {
         List {
             switch state {
             case .loading:
-                LoadingIndicator("Загрузка пилотов Activity Box…")
+                LoadingRows("Загрузка пилотов Activity Box…", .pilot, count: 6)
             case .results(let directory):
                 let unidentified = directory.unidentifiedMatching(search)
                 let matches = directory.matching(search, includesID: !opensFromTiming)

@@ -1,65 +1,5 @@
+import KartingCore
 import SwiftUI
-
-struct DriverDisplayTarget {
-    let raceID: String?
-    let raceName: String
-    let origin: LiveTimingOrigin?
-    let driverID: String
-    let kart: String?
-
-    init(driver: LiveDriver, race: LiveRace, origin: LiveTimingOrigin?) {
-        raceID = race.id
-        raceName = race.name
-        self.origin = origin
-        driverID = driver.id
-        kart = driver.kart
-    }
-
-    func resolve(_ race: LiveRace?, origin: LiveTimingOrigin?) -> LiveDriver? {
-        guard self.origin == origin, let race, race.id == raceID, raceID != nil || race.name == raceName else { return nil }
-        if driverID.hasPrefix("kart:") {
-            guard let kart, !kart.isEmpty else { return nil }
-            let matches = race.drivers.filter { $0.kart == kart }
-            return matches.count == 1 ? matches.first : nil
-        }
-        let matches = race.drivers.filter { $0.id == driverID }
-        return matches.count == 1 ? matches.first : nil
-    }
-}
-
-struct DriverDisplayLaps {
-    private(set) var laps: Int?
-    private(set) var last: Int?
-    private(set) var previous: Int?
-    private(set) var passing: Date?
-    private(set) var record = false
-    private var best: Int?
-
-    var delta: Int? {
-        guard let last, let previous else { return nil }
-        return last - previous
-    }
-
-    mutating func update(_ driver: LiveDriver?, at now: Date) {
-        guard let driver else { self = Self(); return }
-        let time = driver.lastLap.flatMap { $0 > 0 ? $0 : nil }
-        let supplied = driver.previousLap.flatMap { $0 > 0 ? $0 : nil }
-        if let count = driver.laps, let laps, count > laps, count - laps == 1 {
-            previous = supplied ?? last
-            passing = time == nil ? nil : now
-            record = time.map { current in best.map { current < $0 } ?? false } ?? false
-        } else if driver.laps != laps || time != last {
-            previous = supplied
-            passing = nil
-            record = false
-        } else if let supplied {
-            previous = supplied
-        }
-        last = time
-        laps = driver.laps
-        best = driver.bestLap
-    }
-}
 
 struct DriverDisplay: View {
     struct Request: Identifiable {
@@ -76,6 +16,8 @@ struct DriverDisplay: View {
     @State private var pendingKart = ""
     @State private var waitingKart: String?
     @State private var laps = DriverDisplayLaps()
+    @AppStorage(DriverPreferences.layoutKey) private var layout = DisplayLayout.classic
+    @AppStorage(DriverPreferences.landscapeKey) private var landscape = true
     @State private var controls = true
     @State private var previousIdleSetting: Bool?
 
@@ -96,12 +38,21 @@ struct DriverDisplay: View {
                     picker
                 } else {
                     TimelineView(.periodic(from: .now, by: 1)) { context in
-                        dashboard(at: context.date)
+                        GeometryReader { proxy in
+                            let size = proxy.size
+                            let sideways = landscape && size.width < size.height
+                            dashboard(at: context.date)
+                                .frame(width: sideways ? size.height : size.width, height: sideways ? size.width : size.height)
+                                .rotationEffect(.degrees(sideways ? 90 : 0))
+                                .position(x: size.width / 2, y: size.height / 2)
+                        }
                     }
                     .background(Color.black.ignoresSafeArea())
                     .contentShape(Rectangle())
                     .onTapGesture(count: 2) { dismiss() }
                     .onTapGesture { controls.toggle() }
+                    .ignoresSafeArea(.container, edges: .top)
+                    .toolbarBackground(.hidden, for: .navigationBar)
                     .preferredColorScheme(.dark)
                 }
             }
@@ -110,6 +61,19 @@ struct DriverDisplay: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Закрыть", systemImage: "xmark") { dismiss() }
+                }
+                if !choosing, race?.flag != .finished {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Menu {
+                            Picker("Макет", selection: $layout) {
+                                ForEach(DisplayLayout.driving, id: \.self) { item in
+                                    Text(item.title).tag(item)
+                                }
+                            }
+                        } label: {
+                            Label("Макет", systemImage: "rectangle.3.group")
+                        }
+                    }
                 }
                 if !choosing {
                     ToolbarItem(placement: .topBarTrailing) {
@@ -126,7 +90,8 @@ struct DriverDisplay: View {
             #endif
             .toolbar(controls || choosing ? .visible : .hidden, for: .navigationBar)
         }
-        .statusBarHidden(!controls && !choosing)
+        .background(DriverDisplayOrientation(landscape: landscape && !choosing))
+        .statusBarHidden(!choosing)
         .onChange(of: driver, initial: true) { _, value in laps.update(value, at: .now) }
         .onChange(of: race) { _, _ in matchKart() }
         .onChange(of: model.connection) { _, connection in
@@ -222,56 +187,75 @@ struct DriverDisplay: View {
 
     private func dashboard(at date: Date) -> some View {
         GeometryReader { proxy in
-            let width = proxy.size.width
-            let height = proxy.size.height
-            let unit = min(width / 18, height / 8.5)
             let message = status(at: date)
             let latest = laps.passing.map { date.timeIntervalSince($0) < 4 } == true && message == nil
             let tint: Color = laps.record ? .accentColor : (laps.delta ?? 0) < 0 ? .green : (laps.delta ?? 0) > 0 ? .red : .white
-            VStack(spacing: 0) {
-                HStack {
-                    if let kart = driver?.kart, !kart.isEmpty {
-                        Text("№ \(kart)").foregroundStyle(Color.accentColor)
-                    } else if let name = driver?.name { Text(name) }
-                    Spacer()
-                    if let count = driver?.laps { Text("Кругов: \(count)") }
-                    Spacer()
-                    if message == nil, let progress = race?.progress(at: date) { Text(progress.formatted) }
+            if model.connection == .connected, let race, race.phase(at: date) == .finished, let driver {
+                VStack(spacing: 0) {
+                    if let origin = model.origin { DataSourceNotice(DataSource.live(on: scope.track, origin: origin)) }
+                    DisplayPanel(layout: .finish, readings: .finish(driver: driver, race: race, previous: laps.previous))
                 }
-                .font(.system(size: unit * 0.62, weight: .semibold)).foregroundStyle(.secondary)
-                if let origin = model.origin { DataSourceNotice(DataSource.live(on: scope.track, origin: origin)) }
-                Spacer(minLength: 0)
-                if let message {
-                    Text(message).foregroundStyle(Color.accentColor).font(.system(size: unit, weight: .bold))
-                } else if let last = laps.last {
-                    Text(latest && laps.record ? "Личный рекорд заезда" : "Последний круг")
-                        .font(.system(size: unit * 0.55, weight: .semibold)).foregroundStyle(.secondary)
-                    Text(verbatim: liveLapTime(last))
-                        .font(.system(size: min(width * 0.29, height * 0.45), weight: .bold))
-                        .foregroundStyle(latest ? tint : .white)
-                } else if let name = driver?.name, !name.isEmpty {
-                    Text(name).font(.system(size: unit * 1.6, weight: .bold))
-                } else if let kart = driver?.kart, !kart.isEmpty {
-                    Text("№ \(kart)").font(.system(size: unit * 1.6, weight: .bold))
+            } else if layout != .classic, message == nil, let driver {
+                VStack(spacing: 0) {
+                    if let origin = model.origin { DataSourceNotice(DataSource.live(on: scope.track, origin: origin)) }
+                    DisplayPanel(layout: layout, readings: DisplayReadings(
+                        driver: driver, previous: laps.previous, progress: race?.progress(at: date), highlight: latest ? tint : nil
+                    ))
+                    .id(layout)
                 }
-                Spacer(minLength: 0)
-                HStack(spacing: unit * 0.6) {
-                    if let best = driver?.bestLap, best > 0 {
-                        metric("Лучший круг", liveLapTime(best), unit)
-                    }
-                    if let delta = laps.delta, message == nil {
-                        metric("К предыдущему", (delta < 0 ? "−" : delta > 0 ? "+" : "") + liveLapTime(abs(delta)), unit)
-                            .foregroundStyle(delta < 0 ? Color.green : delta > 0 ? .red : .white)
-                    }
-                    if let position = driver?.position, position > 0 {
-                        metric("Место", "P\(position)", unit)
-                    }
+            } else {
+                classic(at: date, size: proxy.size, message: message, latest: latest, tint: tint)
+            }
+        }
+    }
+
+    private func classic(at date: Date, size: CGSize, message: String?, latest: Bool, tint: Color) -> some View {
+        let width = size.width
+        let height = size.height
+        let unit = min(width / 18, height / 8.5)
+        return VStack(spacing: 0) {
+            HStack {
+                if let kart = driver?.kart, !kart.isEmpty {
+                    Text("№ \(kart)").foregroundStyle(Color.accentColor)
+                } else if let name = driver?.name { Text(name) }
+                Spacer()
+                if let count = driver?.laps { Text("Кругов: \(count)") }
+                Spacer()
+                if message == nil, let progress = race?.progress(at: date) { Text(progress.formatted) }
+            }
+            .font(.system(size: unit * 0.62, weight: .semibold)).foregroundStyle(.secondary)
+            if let origin = model.origin { DataSourceNotice(DataSource.live(on: scope.track, origin: origin)) }
+            Spacer(minLength: 0)
+            if let message {
+                Text(message).foregroundStyle(Color.accentColor).font(.system(size: unit, weight: .bold))
+            } else if let last = laps.last {
+                Text(latest && laps.record ? "Личный рекорд заезда" : "Последний круг")
+                    .font(.system(size: unit * 0.55, weight: .semibold)).foregroundStyle(.secondary)
+                Text(verbatim: liveLapTime(last))
+                    .font(.system(size: min(width * 0.29, height * 0.45), weight: .bold))
+                    .foregroundStyle(latest ? tint : .white)
+            } else if let name = driver?.name, !name.isEmpty {
+                Text(name).font(.system(size: unit * 1.6, weight: .bold))
+            } else if let kart = driver?.kart, !kart.isEmpty {
+                Text("№ \(kart)").font(.system(size: unit * 1.6, weight: .bold))
+            }
+            Spacer(minLength: 0)
+            HStack(spacing: unit * 0.6) {
+                if let best = driver?.bestLap, best > 0 {
+                    metric("Лучший круг", liveLapTime(best), unit)
+                }
+                if let delta = laps.delta, message == nil {
+                    metric("К предыдущему", (delta < 0 ? "−" : delta > 0 ? "+" : "") + liveLapTime(abs(delta)), unit)
+                        .foregroundStyle(delta < 0 ? Color.green : delta > 0 ? .red : .white)
+                }
+                if let position = driver?.position, position > 0 {
+                    metric("Место", "P\(position)", unit)
                 }
             }
-            .lineLimit(1).minimumScaleFactor(0.35).monospacedDigit()
-            .padding(.horizontal, unit * 0.6).padding(.vertical, unit * 0.35)
-            .frame(width: width, height: height)
         }
+        .lineLimit(1).minimumScaleFactor(0.35).monospacedDigit()
+        .padding(.horizontal, unit * 0.6).padding(.vertical, unit * 0.35)
+        .frame(width: width, height: height)
     }
 
     private func metric(_ title: LocalizedStringKey, _ value: String, _ unit: CGFloat) -> some View {

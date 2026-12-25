@@ -1,3 +1,4 @@
+import KartingCore
 import SwiftUI
 
 struct ActivityBoxKartView: View {
@@ -20,7 +21,7 @@ struct ActivityBoxKartView: View {
             if let history {
                 savedResults(history)
             } else {
-                LoadingIndicator("Загрузка сохранённых заездов…")
+                LoadingRows("Загрузка сохранённых заездов…", .race, count: 6)
             }
         }
         .navigationTitle("\(kart.title) · \(demo.name(for: kart.track))")

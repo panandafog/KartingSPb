@@ -1,3 +1,4 @@
+import KartingCore
 import SwiftUI
 
 struct PilotDetailsView: View {
@@ -11,6 +12,7 @@ struct PilotDetailsView: View {
     var onSelect: (() -> Void)?
     @Environment(\.appServices) private var services
     @Environment(PilotLibrary.self) private var library
+    @Environment(TabSnapshots.self) private var snapshots
     @State private var loader = PilotArchiveLoader()
     @State private var loaded: PilotCardDetails?
     @State private var message: String?
@@ -38,8 +40,10 @@ struct PilotDetailsView: View {
         let entries = loader.history.entries(victories: details?.victories ?? [], appearances: appearances)
         List {
             if let onSelect { Button(selectionTitle, action: onSelect) }
-            ProfileHeader(name: name, subtitle: subtitle) { size in
-                ActivityBoxPortrait(pilot: box, size: size, fallbackName: name, showsSource: true, allowsPreview: true)
+            Section {
+                ProfileHeader(name: name, subtitle: subtitle) { size in
+                    ActivityBoxPortrait(pilot: box, size: size, fallbackName: name, showsSource: true, allowsPreview: true)
+                }
             }
             if let archive {
                 archiveSections(archive, points: entries.compactMap(\.point))
@@ -52,7 +56,10 @@ struct PilotDetailsView: View {
         .navigationTitle(isPersonalProfile ? String(localized: "Профиль") : name)
         .navigationBarTitleDisplayMode(.inline)
         .task(id: archiveRetry) {
-            if let archive { await loader.load(archive, services: services, library: library, preview: onSelect == nil) }
+            if let archive {
+                await loader.load(archive, services: services, library: library, preview: onSelect == nil,
+                                  snapshots: isPersonalProfile ? snapshots : nil)
+            }
         }
         .task(id: retry) {
             guard let box, onSelect == nil else { return }
@@ -89,7 +96,7 @@ struct PilotDetailsView: View {
         } else if let error = loader.error {
             LoadErrorView(message: error) { archiveRetry += 1 }
         } else {
-            LoadingIndicator("Загрузка результатов…")
+            Section { LoadingRows("Загрузка результатов…", .fact, count: 3) }
         }
     }
 
@@ -123,7 +130,7 @@ struct PilotDetailsView: View {
                 Button("Обновить") { retry += 1 }
             }
         } else {
-            LoadingIndicator("Загрузка карточки…")
+            Section { LoadingRows("Загрузка карточки…", .fact, count: 3) }
         }
     }
 
@@ -243,21 +250,22 @@ struct PilotArchiveHistorySection: View {
     let pilot: Pilot
     @Environment(\.appServices) private var services
     @Environment(PilotLibrary.self) private var library
+    @Environment(TabSnapshots.self) private var snapshots
     @State private var loader = PilotArchiveLoader()
     @State private var retry = 0
 
     var body: some View {
         Group {
-            if let error = loader.error {
+            if let error = loader.error, loader.profile == nil {
                 LoadErrorView(message: error) { retry += 1 }
             } else if loader.profile == nil {
-                LoadingIndicator("Загрузка заездов пилота…")
+                Section { LoadingRows("Загрузка заездов пилота…", .race) }
             } else {
                 PilotHistorySection(archive: pilot, box: nil, loader: loader, entries: loader.history.entries(victories: [], appearances: []),
                                     isPersonal: true, hasDetails: false)
             }
         }
-        .task(id: retry) { await loader.load(pilot, services: services, library: library, preview: true) }
+        .task(id: retry) { await loader.load(pilot, services: services, library: library, preview: true, snapshots: snapshots) }
     }
 }
 
@@ -306,7 +314,7 @@ struct TimingProfileView: View {
             } else if let error {
                 LoadErrorView(message: error) { retry += 1 }
             } else {
-                LoadingIndicator("Загрузка результатов…")
+                LoadingRows("Загрузка результатов…", .race)
             }
             if let url = services.pilots.profileURL(reference, period: period) { Link("Открыть на сайте", destination: url) }
         }

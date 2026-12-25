@@ -1,3 +1,4 @@
+import KartingCore
 import SwiftUI
 
 struct ArchivedPilotSearchView: View {
@@ -69,7 +70,7 @@ struct ArchivedPilotSearchView: View {
 
             Section {
                 if loading || index == nil {
-                    LoadingIndicator("Чтение архивных протоколов…")
+                    LoadingRows("Чтение архивных протоколов…", .pilot, count: 6)
                 } else {
                     if let error {
                         Text(error).font(.footnote).foregroundStyle(.secondary)

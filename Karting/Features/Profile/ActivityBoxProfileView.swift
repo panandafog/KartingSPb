@@ -1,3 +1,4 @@
+import KartingCore
 import SwiftUI
 
 struct ActivityBoxProfileView: View {
@@ -6,10 +7,14 @@ struct ActivityBoxProfileView: View {
     @Environment(PilotLibrary.self) private var library
     @Environment(\.demo) private var demo
     @FocusState private var focus: Field?
+    @Environment(TabSnapshots.self) private var snapshots
     @State private var personalPilot: PersonalPilotPresentation?
     @State private var raceLicenseQR: String?
     @State private var raceLicenseSignInCode: String?
+    @State private var scanning = false
+    @State private var scan: String?
     @State private var showingRaceLicense = false
+    @State private var showingPhoneSignIn = false
     @State private var showingSavedProfile = false
     @State private var ready = false
     @State private var loading = false
@@ -37,16 +42,43 @@ struct ActivityBoxProfileView: View {
                         .disabled(loading)
                 }
             } else {
-                LoadingIndicator("Загрузка профиля…")
+                List { LoadingProfile() }
+                    .navigationBarTitleDisplayMode(.inline)
             }
         }
         .navigationTitle("Профиль")
         #if DEBUG
-        .modifier(DebugOptionsToolbar(report: { await services.activityBoxAccounts.raceLicenseDebugReport(on: track) }))
+        .modifier(DebugOptionsToolbar(report: { await services.activityBoxAccounts.raceLicenseDebugReport(on: track) },
+                                      primaryAction: phoneSignInButton))
+        #else
+        .toolbar {
+            if let phoneSignInButton {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        phoneSignInButton
+                    } label: {
+                        Label("Параметры экрана", systemImage: "ellipsis.circle")
+                    }
+                }
+            }
+        }
         #endif
-        .task { await loadAccount() }
+        .refreshTab(id: track, every: 120) {
+            if !ready || personalPilot != nil { await loadAccount(allowCache: true) }
+        }
         .sheet(item: $linking) { pilot in
             PilotLinkSheet(pilot: pilot, initialSearch: library.legacyProfile(on: track)?.name ?? pilot.name)
+        }
+        .sheet(isPresented: $scanning) {
+            LicenseScanner(club: track.name) { value in
+                scan = value
+                action = .scan
+            }
+        }
+        .sheet(isPresented: $showingPhoneSignIn) {
+            if let phoneSignInPayload {
+                PhoneSignInQRView(club: track.name, payload: phoneSignInPayload)
+            }
         }
         .sheet(isPresented: $showingRaceLicense) {
             if let raceLicenseQR, let personalPilot {
@@ -63,6 +95,18 @@ struct ActivityBoxProfileView: View {
             guard let action else { return }
             await perform(action)
             if !Task.isCancelled { self.action = nil }
+        }
+    }
+
+    private var phoneSignInPayload: String? {
+        guard !demo.active, personalPilot != nil, let raceLicenseQR, let raceLicenseSignInCode else { return nil }
+        return LicenseScan.transferPayload(license: raceLicenseQR, code: raceLicenseSignInCode)
+    }
+
+    private var phoneSignInButton: Button<Label<Text, Image>>? {
+        guard phoneSignInPayload != nil else { return nil }
+        return Button { showingPhoneSignIn = true } label: {
+            Label("QR для входа на другом телефоне", systemImage: "qrcode")
         }
     }
 
@@ -106,6 +150,11 @@ struct ActivityBoxProfileView: View {
                 }
             }
             if !DemoLogin.isReserved(email) {
+                Section {
+                    Button { focus = nil; scanning = true } label: {
+                        Label("Вход по QR-коду", systemImage: "qrcode.viewfinder")
+                    }.disabled(loading)
+                }
                 codeActions
                 SignInPrivacySection(isPrimo: false, remember: remember)
             }
@@ -176,22 +225,28 @@ struct ActivityBoxProfileView: View {
 extension ActivityBoxProfileView {
     private func profile(_ pilot: PersonalPilotPresentation) -> some View {
         List {
-            ProfileHeader(name: pilot.name, subtitle: pilot.alias, payload: raceLicenseQR,
-                          expanded: $showingRaceLicense) { size in
-                ActivityBoxPortrait(pilot: library.account(on: track), size: size, fallbackName: pilot.name, allowsPreview: true)
+            Section {
+                ProfileHeader(name: pilot.name, subtitle: pilot.alias, payload: raceLicenseQR, waitingForCode: raceLicenseQR == nil && loading,
+                              expanded: $showingRaceLicense) { size in
+                    ActivityBoxPortrait(pilot: library.account(on: track), size: size, fallbackName: pilot.name, allowsPreview: true)
+                }
             }
-            DataSourceNotice(showingSavedProfile ? .onDevice : .activityBoxProfile)
-            if raceLicenseQR == nil && !loading {
-                Text("Activity Box пока не вернул QR-код лицензии.").font(.footnote).foregroundStyle(.secondary)
-            }
-            if showingSavedProfile {
-                if loading {
-                    LoadingIndicator("Обновление профиля…")
-                } else {
+            Section {
+                DataSourceNotice(showingSavedProfile ? .onDevice : .activityBoxProfile)
+                if raceLicenseQR == nil && !loading {
+                    Text("Activity Box пока не вернул QR-код лицензии.").font(.footnote).foregroundStyle(.secondary)
+                }
+                if showingSavedProfile && !loading {
                     Text("Показан сохранённый профиль").font(.footnote).foregroundStyle(.secondary)
                 }
             }
+            if showingSavedProfile && loading && pilot.races.isEmpty {
+                Section("Мои лучшие круги") { LoadingChart("Обновление профиля…") }
+            }
             ActivityBoxProfileHistory(track: track, pilot: pilot, saved: showingSavedProfile)
+            if showingSavedProfile && loading && !pilot.races.isEmpty {
+                Section { LoadingIndicator("Обновление профиля…") }
+            }
             if pilot.historyUnavailable && !loading {
                 Button("Повторить загрузку заездов") { action = .reload }
             }
@@ -211,7 +266,7 @@ extension ActivityBoxProfileView {
         .toolbar {
             if let profile = pilot.editableProfile, !showingSavedProfile {
                 ToolbarItem(placement: .topBarLeading) {
-                    ActivityBoxEditButton(track: track, profile: profile, onSaved: loadAccount)
+                    ActivityBoxEditButton(track: track, profile: profile, onSaved: { await loadAccount() })
                         .labelStyle(.iconOnly)
                         .disabled(loading)
                 }
@@ -243,17 +298,25 @@ extension ActivityBoxProfileView {
 }
 
 extension ActivityBoxProfileView {
-    private func loadAccount() async {
+    private func loadAccount(allowCache: Bool = false) async {
         guard !loading, !Task.isCancelled else { return }
         loading = true
         error = nil
         defer { loading = false }
         do {
             let accounts = services.activityBoxAccounts
-            if personalPilot == nil, let cached = try await accounts.cachedAccount(on: track) {
-                try Task.checkCancellation()
-                applyAccount(cached)
-                showingSavedProfile = true
+            if allowCache, personalPilot == nil {
+                if let profile = snapshots.boxProfiles[track], profile.personId == library.account(on: track)?.id {
+                    let preview = ActivityBoxAccount(profile: profile, races: [], historyUnavailable: true,
+                                                     raceLicenseQR: nil, raceLicenseSignInCode: nil)
+                    personalPilot = PersonalPilotPresentation(account: withSavedHistory(preview))
+                    showingSavedProfile = true
+                }
+                if let cached = try? await accounts.cachedAccount(on: track) {
+                    try Task.checkCancellation()
+                    applyAccount(withSavedHistory(cached))
+                    showingSavedProfile = true
+                }
             }
             try await refreshAccount(using: accounts)
         } catch {
@@ -281,8 +344,12 @@ extension ActivityBoxProfileView {
                 savedCodeRejected = false
                 code = ""
                 focus = .code
-            case .confirm:
-                if usesSavedCode {
+            case .confirm, .scan:
+                if action == .scan {
+                    guard let payload = scan else { return }
+                    scan = nil
+                    try await accounts.signIn(scannedQR: payload, device: device, on: track, remember: remember)
+                } else if usesSavedCode {
                     try await accounts.signIn(withSavedCode: trimmedCode, email: email, device: device, on: track, remember: remember)
                 } else {
                     try await accounts.confirm(code: trimmedCode, on: track, remember: remember)
@@ -322,17 +389,32 @@ extension ActivityBoxProfileView {
         }
     }
 
+    private func withSavedHistory(_ account: ActivityBoxAccount) -> ActivityBoxAccount {
+        guard account.historyUnavailable,
+              let races = snapshots.savedRaces(on: track, personID: account.profile.personId) else { return account }
+        return ActivityBoxAccount(profile: account.profile, races: races, historyUnavailable: true,
+                                  raceLicenseQR: account.raceLicenseQR, raceLicenseSignInCode: account.raceLicenseSignInCode)
+    }
+
     private func refreshAccount(using accounts: any ActivityBoxAccounts) async throws {
         let loaded = try await accounts.account(on: track)
         try Task.checkCancellation()
-        applyAccount(loaded)
+        if let loaded, !loaded.historyUnavailable {
+            snapshots.history[track] = (loaded.profile.personId, loaded.races)
+        }
+        applyAccount(loaded.map(withSavedHistory))
         ready = true
         await linkExistingProfile(using: loaded)
     }
 
     private func applyAccount(_ account: ActivityBoxAccount?) {
+        snapshots.boxProfiles[track] = account?.profile
+        if account == nil { snapshots.history[track] = nil }
         personalPilot = account.map { PersonalPilotPresentation(account: $0) }
         if raceLicenseQR != account?.raceLicenseQR { showingRaceLicense = false }
+        if raceLicenseQR != account?.raceLicenseQR || raceLicenseSignInCode != account?.raceLicenseSignInCode {
+            showingPhoneSignIn = false
+        }
         raceLicenseQR = account?.raceLicenseQR
         raceLicenseSignInCode = account?.raceLicenseSignInCode
         showingSavedProfile = false
@@ -350,109 +432,5 @@ extension ActivityBoxProfileView {
     }
 
     private enum Field { case email, code }
-    private enum Action: Equatable { case requestCode, confirm, forgetCode, signOut, reload }
-}
-
-private struct ActivityBoxRaceLicenseView: View {
-    let name: String
-    let nickname: String?
-    let portrait: ActivityBoxFavoritePilot?
-    let payload: String
-    let signInCode: String?
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.scenePhase) private var scenePhase
-    @State private var showsCode = false
-    @Environment(\.demo) private var demo
-    private let portraitSize: CGFloat = 72
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                if demo.active {
-                    Text("Демо · Лицензия недействительна").font(.headline).foregroundStyle(.secondary)
-                }
-                if let image = qrImage {
-                    licenseCard(image)
-                        .padding(.top, portraitSize / 2)
-                } else {
-                    Text("QR-код лицензии недоступен.").foregroundStyle(.secondary)
-                }
-            }
-            .safeAreaPadding(16)
-            .background(Color(uiColor: .systemGroupedBackground))
-            .onChange(of: scenePhase) { _, phase in
-                if phase != .active { showsCode = false }
-            }
-            .task(id: showsCode) {
-                guard showsCode else { return }
-                do { try await Task.sleep(for: .seconds(15)) } catch { return }
-                showsCode = false
-            }
-            .navigationTitle("Гоночная лицензия")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Готово") { dismiss() }
-                }
-            }
-        }
-    }
-
-    private func licenseCard(_ image: CGImage) -> some View {
-        VStack(spacing: 24) {
-            VStack(spacing: 4) {
-                Text(name)
-                    .font(.title3.weight(.semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.65)
-                if let nickname {
-                    Text(verbatim: "\"\(nickname)\"")
-                        .font(.subheadline)
-                        .multilineTextAlignment(.center)
-                }
-            }
-            .foregroundStyle(.black)
-
-            VStack(spacing: 16) {
-                Image(image, scale: 1, label: Text("QR-код лицензии"))
-                    .interpolation(.none)
-                    .resizable()
-                    .scaledToFit()
-                if let signInCode {
-                    if showsCode && scenePhase == .active {
-                        Text(verbatim: signInCode)
-                            .font(.title3.monospaced())
-                            .foregroundStyle(.black)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.65)
-                    }
-                    Button {
-                        showsCode.toggle()
-                    } label: {
-                        if showsCode {
-                            Label("Скрыть код входа", systemImage: "eye.slash")
-                        } else {
-                            Label("Показать код входа", systemImage: "eye")
-                        }
-                    }
-                    .font(.subheadline)
-                    .foregroundStyle(.black)
-                }
-            }
-        }
-        .padding(.top, portraitSize / 2 + 16)
-        .padding([.horizontal, .bottom], 24)
-        .frame(maxWidth: 340)
-        .background(.white, in: RoundedRectangle(cornerRadius: 22))
-        .overlay(alignment: .top) {
-            ActivityBoxPortrait(pilot: portrait, size: portraitSize)
-                .background(Color(uiColor: .systemGray5), in: Circle())
-                .overlay { Circle().strokeBorder(.white, lineWidth: 2) }
-                .offset(y: -portraitSize / 2)
-        }
-        .privacySensitive()
-        .frame(maxWidth: .infinity)
-    }
-
-    private var qrImage: CGImage? { KartingQRCode.image(for: payload) }
+    private enum Action: Equatable { case requestCode, confirm, scan, forgetCode, signOut, reload }
 }

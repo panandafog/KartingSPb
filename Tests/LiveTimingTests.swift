@@ -1,3 +1,5 @@
+import AVFoundation
+import KartingCore
 import Foundation
 import Testing
 @testable import Karting
@@ -111,7 +113,7 @@ struct LiveTimingTests {
         D12.P1#1|2|0|0|9530|0|0|0|0
         D12.INF#<info id="12" center="51" member="9801"><driver member="700"></driver></info>
         """
-        let details = PrimoLiveDetailsClient.parse(laps: laps, info: info, driverID: reference.driverID)
+        let details = PrimoLiveDriverDetails.parse(laps: laps, info: info, reference: reference)
         #expect(details.laps.map(\.id) == [2, 3])
         #expect(details.laps.last?.time == 28_066)
         #expect(details.laps.last?.sectors == [9_072, nil, 9_581])
@@ -119,8 +121,8 @@ struct LiveTimingTests {
         #expect(details.pits.first?.duration == 9_530)
         #expect(details.memberID == "9801")
         let differentCenter = info.replacingOccurrences(of: #"center="51""#, with: #"center="52""#)
-        #expect(PrimoLiveDetailsClient.parse(laps: laps, info: differentCenter, driverID: reference.driverID).memberID == nil)
-        let missingInfo = PrimoLiveDetailsClient.parse(laps: laps, info: nil, driverID: reference.driverID)
+        #expect(PrimoLiveDriverDetails.parse(laps: laps, info: differentCenter, reference: reference).memberID == nil)
+        let missingInfo = PrimoLiveDriverDetails.parse(laps: laps, info: nil, reference: reference)
         #expect(missingInfo.laps.count == 2)
         #expect(!missingInfo.infoAvailable)
     }
@@ -772,6 +774,41 @@ struct ActivityBoxLiveArchiveTests {
 }
 
 struct DriverDisplayTests {
+    @Test func displayPresetsAndCustomFields() {
+        for layout in DisplayLayout.allCases {
+            #expect(Set(layout.defaults).count == layout.defaults.count)
+            #expect(layout.fields("") == layout.defaults)
+            for field in layout.defaults {
+                #expect(DisplayReadings.sample.value(field)?.0.isEmpty == false)
+            }
+        }
+        #expect(DisplayLayout.split.fields("kart,position") == [.kart, .position])
+        #expect(DisplayLayout.split.fields("last,last") == DisplayLayout.split.defaults)
+    }
+
+    @Test func finishUsesFastestValidLapAcrossTheBoard() {
+        let driver = LiveDriver(id: "1", bestLap: 32_500)
+        let race = LiveRace(name: "Heat", drivers: [
+            driver, LiveDriver(id: "2", bestLap: 0), LiveDriver(id: "3", bestLap: 32_100)
+        ], flag: .finished)
+        let results = DisplayReadings.finish(driver: driver, race: race, previous: nil)
+        #expect(results.value(.raceBest)?.0 == "32.100")
+        #expect(results.value(.raceDelta)?.0 == "+0.400")
+        #expect(results.value(.average)?.0 == nil)
+        #expect(!DisplayLayout.driving.contains(.finish))
+        #expect(DisplayLayout.finish.fields("kart,position,laps,last") == [.kart, .position, .laps, .last])
+        #expect(DisplayLayout.finish.fields("progress,position,laps,last") == DisplayLayout.finish.defaults)
+    }
+
+    @Test func displayUsesOnlyAvailableMeasurements() {
+        let readings = DisplayReadings(driver: LiveDriver(id: "1", lastLap: 32000, bestLap: 0),
+                                       previous: 32500, progress: nil, highlight: nil)
+        #expect(readings.value(.delta)?.0 == "−0.500")
+        for field in [DisplayField.toBest, .best, .position, .leader, .progress, .average] {
+            #expect(readings.value(field)?.0 == nil)
+        }
+    }
+
     @Test func consecutiveLapsAndMissingPackets() {
         let now = Date.now
         var state = DriverDisplayLaps()
@@ -872,3 +909,828 @@ struct LiveBoardLinkTests {
         #expect(await store.observe(start, on: .revo, at: signal) == nil)
     }
 }
+
+private extension EngineerAudioSession {
+    static func stub(_ ports: @escaping () -> [AVAudioSession.Port]) -> Self {
+        .init(outputPorts: ports, activate: {}, deactivate: {}, makeUtterance: { _, _ in nil })
+    }
+}
+
+struct PersonalRaceTests {
+    private let driver = LiveDriver(id: "71", position: 2, name: "Alex", kart: "9", laps: 6,
+                                    bestLap: 32005, activityBoxPersonID: "123")
+
+    private func sample(_ row: LiveDriver, heat: String = "12", flag: LiveRace.Phase = .running) -> PersonalRace {
+        let board = LiveRace(id: heat, name: "Heat", drivers: [row], flag: flag)
+        return PersonalRace(scope: .init(track: .premium, api: .activityBox, signedIntoActivityBox: true),
+                            driver: row, race: board, origin: .activityBox, received: .now)
+    }
+
+    #if DEBUG
+    @Test func preparedVoiceCoversRaceMessagesWithOnlyEssentialClips() throws {
+        for language in ["ru", "en"] {
+            var settings = EngineerSettings()
+            settings.language = language
+            settings.delta = true
+            let phrases = EngineerPhrases(settings: settings)
+            let clips = Dictionary(uniqueKeysWithValues: phrases.essentialVocabulary.map {
+                ($0, EngineerClip(rate: 1_000, samples: [1]))
+            })
+            #expect(phrases.waiting == (language == "ru" ? "Жду ваш заезд" : "Waiting for your race"))
+            #expect(phrases.introduction == (language == "ru" ? "Гоночный инженер на связи" : "Race engineer online"))
+            #expect(EngineerClip.assemble(phrases.introduction, from: clips) != nil)
+            var row = driver
+            row.position = 12
+            row.lastLap = 32_040
+            for previous in [30_000, 32_500] {
+                for remaining in [1, 2] {
+                    let text = try #require(phrases.lap(row, previous: previous, record: true, remaining: remaining))
+                    #expect(EngineerClip.assemble(text, from: clips) != nil)
+                }
+            }
+            #expect(EngineerClip.assemble(phrases.finish(row), from: clips) != nil)
+            #expect(EngineerClip.assemble("Unknown 1.", from: clips) == nil)
+        }
+    }
+
+    @Test func preparedVoiceKeepsDigitOrderAndRejectsEmptyOrMismatchedAudio() throws {
+        let digits = (0...9).map { (String($0), EngineerClip(rate: 1_000, samples: [Float($0 + 1)])) }
+        var clips = Dictionary(uniqueKeysWithValues: digits)
+        let assembled = try #require(EngineerClip.assemble("32 0 4.", from: clips))
+        #expect(assembled.samples.filter { $0 != 0 } == [4, 3, 1, 5])
+        clips["4"] = EngineerClip(rate: 8_000, samples: [1])
+        #expect(EngineerClip.assemble("0 4.", from: clips) == nil)
+        #expect(EngineerClip(rate: 1_000, samples: [0, 0, 0]).trimmed() == nil)
+    }
+
+    @MainActor @Test func widgetUsesLiveLapEstimateAndClearsItAfterTheFinish() throws {
+        let board = LiveTimingModel()
+        let start = Date.now
+        let test = EngineerTestRace(scope: sample(driver).scope, start: start)
+        var first = test.sample(at: start)
+        board.simulate(first)
+        first.lapInterval = board.lapInterval(for: first.driver)
+        #expect(first.state.lapInterval == start...start.addingTimeInterval(30))
+
+        var next = test.sample(at: start.addingTimeInterval(31))
+        board.simulate(next)
+        next.lapInterval = board.lapInterval(for: next.driver)
+        let range = try #require(next.state.lapInterval)
+        #expect(range.lowerBound == start.addingTimeInterval(29))
+        #expect(range.upperBound == start.addingTimeInterval(58))
+        let data = try JSONEncoder().encode(next.state)
+        #expect(try JSONDecoder().decode(RaceActivityAttributes.ContentState.self, from: data).lapInterval == range)
+        var finished = test.sample(at: start.addingTimeInterval(720))
+        finished.lapInterval = range
+        #expect(finished.state.lapInterval == nil)
+    }
+
+    @Test func simulatedRaceDefaultsToAudioAndAllowsTaskComparison() {
+        let scope = sample(driver).scope
+        let now = Date.now
+        #expect(EngineerTestRace(scope: scope, start: now).audioOnly)
+        #expect(!EngineerTestRace(scope: scope, start: now, audioOnly: false).audioOnly)
+    }
+
+    @Test func simulatedRaceRunsThroughTheNormalEngineerAndFinishesOnce() {
+        let start = Date.now
+        let test = EngineerTestRace(scope: sample(driver).scope, start: start)
+        let initial = test.sample(at: start)
+        var radio = RaceAnnouncements()
+        let settings = EngineerSettings()
+        let work = RaceWorkProgress(initial)
+        radio.start(initial, settings: settings)
+        #expect(initial.driver.laps == 0)
+        #expect(work.total == 721)
+        var cues = 0
+        for seconds in stride(from: 3, through: 720, by: 3) {
+            let entry = test.sample(at: start.addingTimeInterval(Double(seconds)))
+            #expect(entry.continuesEngineer(for: initial))
+            #expect(work.completed(entry) == (seconds == 720 ? work.total : Int64(seconds)))
+            if radio.next(entry, settings: settings) != nil { cues += 1 }
+            #expect(cues == seconds / 30)
+        }
+        let after = test.sample(at: start.addingTimeInterval(750))
+        #expect(after.driver.laps == 24)
+        #expect(after.state.finished)
+        #expect(radio.entry == nil)
+        #expect(radio.next(after, settings: settings) == nil)
+    }
+
+    @MainActor @Test func randomNextHeatSkipsCurrentRaceAndKeepsOneDriverAndAudio() throws {
+        var settings = EngineerSettings()
+        settings.automaticStart = false
+        var opened = 0
+        var closed = 0
+        let audio = EngineerAudioSession(outputPorts: { [.headphones] }, activate: { opened += 1 }, deactivate: { closed += 1 },
+                                         makeUtterance: { _, _ in nil })
+        let engineer = RaceEngineer(settings: settings, audio: audio)
+        let monitor = PersonalRaceMonitor(engineer: engineer)
+        let board = monitor.board(.premium)
+        let original = sample(driver)
+        board.simulate(original)
+        monitor.waitForNextHeat(in: original.scope)
+        #expect(engineer.waitingFor?.waitsForNextHeat == true)
+        #expect(engineer.requestedRace(in: [original], profile: nil) == nil)
+        for flag in [LiveRace.Phase.running, .paused, .running, .finished, .waiting] {
+            board.simulate(sample(driver, flag: flag))
+            #expect(!monitor.startWaitingRace(original, profile: nil))
+        }
+        let next = sample(driver, heat: "next")
+        let rival = LiveDriver(id: "81", name: "Rival", kart: "4", laps: 0)
+        func packet(_ rows: [LiveDriver], age: Double = 0) -> PersonalRace {
+            PersonalRace(scope: next.scope, driver: driver, race: LiveRace(id: "next", name: "Heat", drivers: rows, flag: .running),
+                         origin: .activityBox, received: Date.now.addingTimeInterval(-age))
+        }
+        board.simulate(packet([]))
+        #expect(!monitor.startNextHeatIfReady())
+        board.simulate(packet([driver], age: 100))
+        #expect(!monitor.startNextHeatIfReady())
+        board.simulate(packet([rival, driver]))
+        #expect(monitor.startWaitingRace(nil, profile: nil))
+        let picked = try #require(engineer.selectedEntry)
+        #expect([driver.id, rival.id].contains(picked.driver.id))
+        #expect(engineer.waitingFor == nil && monitor.current == nil)
+        #expect(opened == 1 && closed == 0)
+        board.simulate(packet([driver, rival]))
+        #expect(!monitor.startNextHeatIfReady())
+        #expect(board.follow(picked)?.driver.id == picked.driver.id)
+        monitor.stopEngineer()
+        #expect(closed == 1)
+    }
+
+    @MainActor @Test func randomNextHeatRecognizesNewSlotAndCanBeCancelled() {
+        let engineer = RaceEngineer(settings: .init(), audio: .stub { [.headphones] })
+        let monitor = PersonalRaceMonitor(engineer: engineer)
+        let board = monitor.board(.premium)
+        let start = Date.now.addingTimeInterval(-300)
+        func packet(_ heat: String, slot: Date) -> PersonalRace {
+            let item = sample(driver, heat: heat)
+            var race = item.race
+            race.startedAt = slot
+            return PersonalRace(scope: item.scope, driver: item.driver, race: race, origin: item.origin, received: .now)
+        }
+        board.simulate(packet("first", slot: start))
+        monitor.waitForNextHeat(in: sample(driver).scope)
+        board.simulate(packet("renamed", slot: start))
+        #expect(!monitor.startNextHeatIfReady())
+        let fallback = packet("public-board", slot: start)
+        board.simulate(PersonalRace(scope: fallback.scope, driver: driver, race: fallback.race, origin: .standard, received: .now))
+        #expect(!monitor.startNextHeatIfReady())
+        board.simulate(packet("first", slot: .now))
+        #expect(monitor.startNextHeatIfReady())
+        monitor.stopEngineer()
+        monitor.waitForNextHeat(in: sample(driver).scope)
+        engineer.cancelWait()
+        board.simulate(packet("another", slot: .now))
+        #expect(!monitor.startNextHeatIfReady())
+    }
+
+    @MainActor @Test func delayedGridKeepsTheAudioSessionAndReportsConnectivity() {
+        let start = Date.now.addingTimeInterval(60)
+        let race = EngineerTestRace(scope: sample(driver).scope, start: start)
+        #expect(race.sample(at: .now).race.drivers.isEmpty)
+        #expect(!race.sample(at: start.addingTimeInterval(-1)).canStartEngineer)
+        let first = race.sample(at: start)
+        #expect(first.canStartEngineer)
+        var settings = EngineerSettings()
+        settings.language = "ru"
+        var cues: [String] = []
+        var activations = 0
+        var releases = 0
+        let audio = EngineerAudioSession(outputPorts: { [.headphones] }, activate: { activations += 1 }, deactivate: { releases += 1 },
+                                         makeUtterance: { _, text in cues.append(text); return nil })
+        let engineer = RaceEngineer(settings: settings, audio: audio)
+        let request = EngineerRequest(scope: race.scope, profile: .simulation)
+        engineer.waitForMe(request)
+        engineer.reportWaiting(connected: false, now: .now)
+        engineer.reportWaiting(connected: true, now: start.addingTimeInterval(-10))
+        #expect(cues == ["Жду ваш заезд", "Жду появления на табло"])
+        engineer.start(first)
+        #expect(activations == 1 && releases == 0)
+        engineer.reportWaiting(connected: false, now: start.addingTimeInterval(50))
+        #expect(cues.count == 2)
+        engineer.stop()
+        #expect(releases == 1)
+    }
+
+    @MainActor @Test func waitingCueUsesTheEngineerRouteAndPlaysOncePerRequest() {
+        var settings = EngineerSettings()
+        settings.language = "ru"
+        var ports: [AVAudioSession.Port] = [.builtInSpeaker]
+        var cues: [String] = []
+        var audio = EngineerAudioSession.stub { ports }
+        audio.makeUtterance = { _, text in
+            cues.append(text)
+            return nil
+        }
+        let engineer = RaceEngineer(settings: settings, audio: audio)
+        let request = EngineerRequest(scope: sample(driver).scope, profile: .activityBox("123"))
+        engineer.waitForMe(request)
+        #expect(cues.isEmpty && engineer.waitingFor == request)
+        engineer.cancelWait()
+        ports = [.bluetoothA2DP]
+        engineer.waitForMe(request)
+        engineer.waitForMe(request)
+        #expect(cues == ["Жду ваш заезд"])
+        #expect(engineer.entry == nil)
+        engineer.cancelWait()
+        engineer.waitForMe(request)
+        #expect(cues.count == 2)
+        engineer.cancelWait()
+
+        ports = [.builtInSpeaker]
+        settings.headphonesOnly = false
+        settings.language = "en"
+        let speaker = RaceEngineer(settings: settings, audio: audio)
+        speaker.waitForMe(request)
+        #expect(cues.count == 3 && cues.last == "Waiting for your race")
+    }
+
+    @MainActor @Test func pendingEngineerStartsOnceForMyFreshRaceEvenWithAutoStartOff() {
+        var settings = EngineerSettings()
+        settings.automaticStart = false
+        settings.finish = false // Keep the state transition test independent of system voices.
+        let engineer = RaceEngineer(settings: settings, audio: .stub { [.headphones] })
+        let race = sample(driver)
+        let request = EngineerRequest(scope: race.scope, profile: .activityBox("123"))
+        engineer.waitForMe(request)
+        #expect(engineer.entry == nil)
+        #expect(engineer.requestedRace(in: [], profile: request) == nil)
+        for flag in [LiveRace.Phase.waiting, .finished, .paused, .stopped, .snapshot] {
+            #expect(engineer.requestedRace(in: [sample(driver, flag: flag)], profile: request) == nil)
+        }
+        #expect(engineer.requestedRace(in: [race], profile: request, now: race.received.addingTimeInterval(95)) == nil)
+        #expect(engineer.waitingFor == request)
+        let monitor = PersonalRaceMonitor(engineer: engineer)
+        #expect(engineer.monitoredTrack == .premium)
+        #expect(!monitor.startWaitingRace(nil, profile: request))
+        monitor.board(.premium).simulate(race)
+        #expect(monitor.startWaitingRace(race, profile: request))
+        #expect(monitor.current?.sameEntry(as: race) == true)
+        #expect(engineer.monitoredTrack == .premium)
+        #expect(engineer.waitingFor == nil)
+        #expect(!engineer.startedAutomatically && engineer.selectedEntry == nil)
+        #expect(engineer.entry?.sameEntry(as: race) == true)
+        engineer.observe(sample(driver, flag: .finished))
+        #expect(engineer.entry == nil)
+        let next = sample(driver, heat: "next")
+        #expect(engineer.requestedRace(in: [next], profile: request) == nil)
+        #expect(!engineer.shouldAutoStart(next))
+    }
+
+    @MainActor @Test func waitingForMyClubBlocksOtherStartsAndDoesNotFollowAChangedAccount() throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let library = PilotLibrary(defaults: defaults)
+        let primo = PrimoSession()
+        let engineer = RaceEngineer(settings: .init(), audio: .stub { [.headphones] })
+        let race = sample(driver)
+        func profile() -> EngineerRequest? { .own(in: race.scope, library: library, primo: primo) }
+        #expect(profile() == nil)
+        let account = try JSONDecoder().decode(ActivityBoxProfile.self, from: Data(#"{"personId":"123","name":"Alex"}"#.utf8))
+        library.setActivityBoxAccount(account, on: .premium)
+        let request = try #require(profile())
+        engineer.waitForMe(request)
+        let other = PersonalRace(scope: .init(track: .revo, api: .activityBox, signedIntoActivityBox: true),
+                                 driver: driver, race: race.race, origin: .activityBox, received: .now)
+        #expect(engineer.requestedRace(in: [other], profile: request) == nil)
+        #expect(!engineer.shouldAutoStart(other))
+        #expect(engineer.requestedRace(in: [other, race], profile: request)?.id == .premium)
+        let changed = EngineerRequest(scope: race.scope, profile: .activityBox("456"))
+        #expect(engineer.requestedRace(in: [race], profile: changed) == nil)
+        #expect(engineer.waitingFor == nil)
+        engineer.waitForMe(request)
+        library.setActivityBoxSession(false, on: .premium)
+        #expect(engineer.requestedRace(in: [race], profile: profile()) == nil)
+        #expect(engineer.waitingFor == nil)
+        engineer.waitForMe(request)
+        engineer.cancelWait()
+        #expect(engineer.shouldAutoStart(other))
+    }
+
+    @MainActor @Test func manualEngineerFollowsOnlyTheChosenDriverWithoutClaimingTheirProfile() throws {
+        var settings = EngineerSettings()
+        settings.automaticStart = false
+        let engineer = RaceEngineer(settings: settings, audio: .stub { [.headphones] })
+        let monitor = PersonalRaceMonitor(engineer: engineer)
+        let board = monitor.board(.premium)
+        board.simulate(sample(driver))
+        let selection = try #require(board.engineerEntries().first)
+        engineer.waitForMe(.init(scope: selection.scope, profile: .activityBox("456")))
+        #expect(monitor.startSelectedEngineer(selection))
+        #expect(engineer.waitingFor == nil)
+        #expect(!engineer.startedAutomatically)
+        #expect(engineer.selectedEntry?.driver.id == driver.id)
+        #expect(monitor.current == nil)
+        #expect(!monitor.startSelectedEngineer(selection))
+        monitor.stopEngineer()
+        #expect(engineer.entry == nil)
+        #expect(engineer.selectedEntry == nil)
+        board.simulate(sample(driver, heat: "next"))
+        #expect(!monitor.startSelectedEngineer(selection))
+        board.simulate(sample(driver, flag: .finished))
+        #expect(board.engineerEntries().isEmpty)
+        #expect(!monitor.startSelectedEngineer(selection))
+        board.simulate(PersonalRace(scope: selection.scope, driver: driver, race: selection.race,
+                                    origin: selection.origin, received: Date.now.addingTimeInterval(-100)))
+        #expect(board.engineerEntries().isEmpty)
+        #expect(!monitor.startSelectedEngineer(selection))
+    }
+
+    @MainActor @Test func disabledEngineerBlocksManualAndAutomaticStarts() throws {
+        var settings = EngineerSettings()
+        settings.enabled = false
+        let saved = try JSONEncoder().encode(settings)
+        let restored = try JSONDecoder().decode(EngineerSettings.self, from: saved)
+        #expect(!restored.enabled)
+        let engineer = RaceEngineer(settings: restored, audio: .stub { [.headphones] })
+        let race = sample(driver)
+        #expect(!engineer.shouldAutoStart(race))
+        engineer.start(race)
+        #expect(engineer.entry == nil)
+        let monitor = PersonalRaceMonitor(engineer: engineer)
+        monitor.board(.premium).simulate(race)
+        #expect(!monitor.startSelectedEngineer(race))
+    }
+
+    @Test func selectedPilotFollowsOnlyTheSelectedRaceAndRow() {
+        let start = sample(driver)
+        func update(_ entry: PersonalRace) -> PersonalRace? {
+            start.selectedUpdate(scope: entry.scope, race: entry.race, origin: entry.origin, received: entry.received)
+        }
+        var row = driver
+        row.laps = 7
+        #expect(update(sample(row))?.driver.laps == 7)
+        #expect(update(sample(row, flag: .finished))?.state.finished == true)
+        #expect(update(sample(row, heat: "next")) == nil)
+        #expect(update(sample(LiveDriver(id: "other", kart: "9"))) == nil)
+        row.laps = 0
+        #expect(update(sample(row)) == nil)
+        row.laps = 7
+        row.kart = "8"
+        #expect(update(sample(row)) == nil)
+    }
+    #endif
+
+    @Test func raceBannerFollowsTheClubAndHeatRatherThanLapUpdates() {
+        let entry = sample(driver)
+        #expect(entry.shouldShowBanner(visibleTrack: nil, dismissed: nil))
+        #expect(entry.shouldShowBanner(visibleTrack: .revo, dismissed: nil))
+        #expect(!entry.shouldShowBanner(visibleTrack: .premium, dismissed: nil))
+        var next = driver
+        next.laps = 7
+        #expect(!sample(next).shouldShowBanner(visibleTrack: nil, dismissed: entry.bannerID))
+        #expect(sample(next, heat: "next").shouldShowBanner(visibleTrack: nil, dismissed: entry.bannerID))
+        #expect(!sample(next, flag: .finished).shouldShowBanner(visibleTrack: nil, dismissed: nil))
+    }
+
+    @Test func automaticStartDefaultsAndLegacySettings() throws {
+        var defaults = EngineerSettings()
+        #expect(defaults.enabled && defaults.automaticStart && defaults.headphonesOnly)
+        defaults.automaticStart = false
+        let saved = try JSONEncoder().encode(defaults)
+        let restored = try JSONDecoder().decode(EngineerSettings.self, from: saved)
+        #expect(!restored.automaticStart && restored.headphonesOnly)
+        #expect(!restored.requiresHeadphones)
+        var old = try #require(JSONSerialization.jsonObject(with: saved) as? [String: Any])
+        old.removeValue(forKey: "automaticStartPreference")
+        old["frequency"] = 3
+        let migrated = try JSONDecoder().decode(EngineerSettings.self, from: JSONSerialization.data(withJSONObject: old))
+        #expect(migrated.enabled && migrated.automaticStart && migrated.requiresHeadphones && migrated.frequency == 3)
+    }
+
+    @Test func announcementsNeedNewBaselineForEachRace() throws {
+        var old = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(EngineerSettings())) as? [String: Any])
+        old["enabled"] = true
+        old["frequency"] = 2
+        let settings = try JSONDecoder().decode(EngineerSettings.self, from: JSONSerialization.data(withJSONObject: old))
+        #expect(settings.frequency == 2)
+        var events = RaceAnnouncements()
+        #expect(events.next(sample(driver), settings: settings) == nil)
+        #expect(events.entry == nil)
+        events.start(sample(driver), settings: settings)
+        #expect(events.entry != nil)
+        #expect(events.next(sample(driver, heat: "next"), settings: settings) == nil)
+        #expect(events.entry == nil)
+        var next = driver
+        next.laps = 7
+        #expect(events.next(sample(next, heat: "next"), settings: settings) == nil)
+        next.laps = 8
+        #expect(events.next(sample(next, heat: "next"), settings: settings) == nil)
+        events.start(sample(next, flag: .finished), settings: settings)
+        #expect(events.entry == nil)
+    }
+
+    @MainActor @Test func engineerWaitsForHeadphonesAndResumesWithoutRestarting() {
+        var ports: [AVAudioSession.Port] = [.builtInSpeaker]
+        let engineer = RaceEngineer(settings: .init(), audio: .stub { ports })
+        let race = sample(driver)
+        #expect(!engineer.shouldAutoStart(race))
+        ports = []
+        #expect(!engineer.shouldAutoStart(race))
+        ports = [.headphones, .builtInSpeaker]
+        #expect(!engineer.shouldAutoStart(race))
+        ports = [.bluetoothA2DP]
+        #expect(engineer.shouldAutoStart(race))
+        #expect(!engineer.shouldAutoStart(sample(driver, flag: .finished)))
+        #expect(!engineer.shouldAutoStart(sample(driver, flag: .waiting)))
+        #expect(!engineer.shouldAutoStart(sample(driver, flag: .stopped)))
+        engineer.start(race, automatically: true)
+        #expect(!engineer.shouldAutoStart(race))
+        ports = [.builtInSpeaker]
+        engineer.observe(race)
+        #expect(engineer.issue != nil && engineer.entry != nil)
+        ports = [.headphones]
+        engineer.observe(race)
+        #expect(engineer.issue == nil && engineer.entry != nil)
+    }
+
+    @MainActor @Test func voiceSampleIsIndependentOfTheRaceHeadphoneRequirement() throws {
+        var settings = EngineerSettings()
+        settings.language = "en"
+        settings.rate = 0.425
+        let engineer = RaceEngineer(settings: settings, audio: .stub { [.builtInSpeaker] })
+        #expect(engineer.settings.requiresHeadphones)
+        let utterance = try #require(engineer.settings.sampleUtterance())
+        #expect(!utterance.speechString.isEmpty)
+        #expect(utterance.voice?.language.hasPrefix("en") == true)
+        #expect(utterance.rate == Float(settings.rate))
+        #expect(!engineer.shouldAutoStart(sample(driver)))
+        engineer.start(sample(driver))
+        #expect(engineer.issue != nil)
+        #expect(engineer.settings.sampleUtterance() != nil)
+        #expect(engineer.issue != nil && engineer.settings.requiresHeadphones)
+    }
+
+    @MainActor @Test func speakerAndManualModesRespectSettings() {
+        var settings = EngineerSettings()
+        settings.headphonesOnly = false
+        let speaker = RaceEngineer(settings: settings, audio: .stub { [.builtInSpeaker] })
+        #expect(speaker.shouldAutoStart(sample(driver)))
+        settings.automaticStart = false
+        settings.headphonesOnly = true
+        let manual = RaceEngineer(settings: settings, audio: .stub { [.builtInSpeaker] })
+        #expect(!manual.shouldAutoStart(sample(driver)))
+        manual.start(sample(driver))
+        #expect(manual.entry != nil && manual.issue == nil)
+    }
+
+    @MainActor @Test func detectionAndUpdatesCannotRestartAStoppedEngineer() {
+        let engineer = RaceEngineer(settings: .init(), audio: .stub { [.headphones] })
+        let entry = sample(driver)
+        #expect(engineer.shouldAutoStart(entry))
+        engineer.start(entry, automatically: true)
+        #expect(engineer.entry?.sameEntry(as: entry) == true)
+        engineer.stop()
+        engineer.observe(entry)
+        #expect(engineer.entry == nil)
+        var next = driver
+        next.laps = 7
+        #expect(!engineer.shouldAutoStart(sample(next)))
+        #expect(engineer.shouldAutoStart(sample(next, heat: "next")))
+        engineer.start(sample(next))
+        #expect(engineer.entry != nil && !engineer.startedAutomatically)
+    }
+
+    @MainActor @Test func engineerKeepsAudioActiveBetweenLapsAndHandlesInterruptions() {
+        var activations = 0
+        var releases = 0
+        var ports: [AVAudioSession.Port] = [.headphones]
+        let audio = EngineerAudioSession(outputPorts: { ports }, activate: { activations += 1 }, deactivate: { releases += 1 })
+        let engineer = RaceEngineer(settings: .init(), audio: audio)
+        let race = sample(driver)
+        engineer.start(race)
+        engineer.observe(race)
+        engineer.observe(nil)
+        #expect(activations == 1 && releases == 0)
+        engineer.handleInterruption(began: true, resume: false)
+        engineer.observe(race)
+        #expect(activations == 1 && engineer.issue != nil)
+        engineer.handleInterruption(began: false, resume: true)
+        #expect(activations == 2 && engineer.issue == nil)
+        ports = [.builtInSpeaker]
+        engineer.observe(race)
+        #expect(releases == 1 && engineer.issue != nil)
+        ports = [.bluetoothA2DP]
+        engineer.observe(race)
+        #expect(activations == 3 && engineer.issue == nil)
+        engineer.stop()
+        #expect(releases == 2)
+    }
+
+    private actor InterruptedFeed: LiveTimingSource {
+        private(set) var attempts = 0
+        private(set) var rejectedFallback = false
+
+        func listen(to track: RaceTrack, onEvent: @escaping @Sendable (LiveTimingEvent) async throws -> Void) async throws {
+            attempts += 1
+            if attempts == 2 {
+                do {
+                    try await onEvent(.connected(.standard))
+                } catch URLError.networkConnectionLost {
+                    rejectedFallback = true
+                }
+            }
+            try await onEvent(.connected(.activityBox))
+            let row = LiveDriver(id: "71", kart: "9", laps: attempts + 5, activityBoxPersonID: "123")
+            let race = LiveRace(id: "12", name: "Heat", drivers: [row], flag: .running)
+            try await onEvent(.update(receivedAt: .now, race: race))
+            try await Task.sleep(for: .seconds(30))
+        }
+    }
+
+    @MainActor @Test func silentFeedReconnectsAndPreservesTheOriginalSource() async throws {
+        let feed = InterruptedFeed()
+        let model = LiveTimingModel()
+        let engineer = RaceEngineer(settings: .init(), audio: .stub { [.headphones] })
+        let race = sample(driver)
+        engineer.start(race)
+        let watch = Task { await model.watch(scope: race.scope, source: feed, engineer: engineer) }
+        defer { watch.cancel() }
+        for _ in 0..<100 where model.lastPacketAt == nil { try await Task.sleep(for: .milliseconds(10)) }
+        let packet = try #require(model.lastPacketAt)
+        model.recoverSilentFeed(now: packet.addingTimeInterval(40))
+        #expect(model.connection == .connected)
+        model.recoverSilentFeed(now: packet.addingTimeInterval(46))
+        #expect(model.connection == .reconnecting)
+        for _ in 0..<250 where model.race?.drivers.first?.laps != 7 { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(await feed.attempts == 2)
+        #expect(await feed.rejectedFallback)
+        #expect(model.connection == .connected && model.origin == .activityBox)
+        #expect(model.race?.drivers.first?.laps == 7)
+        watch.cancel()
+        await watch.value
+    }
+
+    @Test func extendedDisconnectResumesOnSameHeatWithFreshBaseline() {
+        let settings = EngineerSettings()
+        var events = RaceAnnouncements()
+        let race = sample(driver)
+        events.start(race, settings: settings)
+        _ = events.next(nil, settings: settings, now: race.received.addingTimeInterval(95))
+        #expect(events.entry != nil)
+        var row = driver
+        func later(_ seconds: TimeInterval) -> PersonalRace {
+            let sample = self.sample(row)
+            return PersonalRace(scope: race.scope, driver: row, race: sample.race, origin: race.origin,
+                                received: race.received.addingTimeInterval(seconds))
+        }
+        row.laps = 9
+        row.lastLap = 33_200
+        #expect(events.next(later(100), settings: settings) == nil)
+        row.laps = 10
+        #expect(events.next(later(134), settings: settings) != nil)
+    }
+
+    @Test func engineerKeepsShortDisconnectsAndRejectsReusedSlots() {
+        let settings = EngineerSettings()
+        let race = sample(driver)
+        var events = RaceAnnouncements()
+        events.start(race, settings: settings)
+        #expect(events.next(nil, settings: settings, now: race.received.addingTimeInterval(10)) == nil)
+        #expect(events.entry != nil)
+        #expect(events.next(nil, settings: settings, now: race.received.addingTimeInterval(31)) == nil)
+        #expect(events.entry != nil)
+        #expect(events.next(nil, settings: settings, now: race.received.addingTimeInterval(120)) == nil)
+        #expect(events.entry == nil)
+        var replacement = driver
+        replacement.activityBoxPersonID = "456"
+        events.start(race, settings: settings)
+        #expect(events.next(sample(replacement), settings: settings) == nil)
+        #expect(events.entry == nil)
+        var restart = driver
+        restart.laps = 0
+        events.start(race, settings: settings)
+        #expect(events.next(sample(restart), settings: settings) == nil)
+        #expect(events.entry == nil)
+    }
+
+    @Test func engineerOmitsComparisonsAndRecordsByDefault() {
+        var settings = EngineerSettings()
+        settings.language = "ru"
+        var events = RaceAnnouncements()
+        var row = driver
+        row.lastLap = 32_500
+        events.start(sample(row), settings: settings)
+        #expect(events.next(sample(row), settings: settings) == nil)
+        row.laps = 7
+        row.lastLap = 31_990
+        row.bestLap = 31_990
+        #expect(events.next(sample(row), settings: settings) == "Позиция 2. 31 точка 9 9.")
+    }
+
+    @Test func engineerSpeaksOnlyNewLapsAndOneFinish() {
+        var settings = EngineerSettings()
+        settings.delta = true
+        settings.language = "ru"
+        var events = RaceAnnouncements()
+        var row = driver
+        row.lastLap = 32_500
+        events.start(sample(row), settings: settings)
+        #expect(events.next(sample(row), settings: settings) == nil)
+        row.laps = 7
+        row.lastLap = 32_040
+        let text = events.next(sample(row), settings: settings)
+        #expect(text?.contains("32 точка 0 4") == true)
+        #expect(text?.contains("Быстрее на") == true)
+        #expect(events.next(sample(row), settings: settings) == nil)
+        let finish = sample(row, flag: .finished)
+        #expect(events.next(finish, settings: settings)?.contains("Финиш") == true)
+        #expect(events.entry == nil)
+        #expect(events.next(finish, settings: settings) == nil)
+        #expect(events.next(sample(row, heat: "other", flag: .finished), settings: settings) == nil)
+    }
+
+    @Test func engineerRespectsFrequencyAndPersonalBests() {
+        var events = RaceAnnouncements()
+        var settings = EngineerSettings()
+        settings.records = true
+        settings.frequency = 3
+        settings.language = "en"
+        var row = driver
+        events.start(sample(row), settings: settings)
+        #expect(events.next(sample(row), settings: settings) == nil)
+        row.laps = 7
+        row.lastLap = 32_030
+        #expect(events.next(sample(row), settings: settings) == nil)
+        row.laps = 8
+        row.lastLap = 31_990
+        row.bestLap = 31_990
+        #expect(events.next(sample(row), settings: settings)?.contains("Personal best") == true)
+        row.laps = 9
+        #expect(events.next(sample(row), settings: settings)?.contains("Position") == true)
+        row.laps = 10
+        #expect(events.next(sample(row, heat: "13"), settings: settings) == nil)
+        #expect(events.next(sample(row, heat: "13", flag: .finished), settings: settings) == nil)
+    }
+
+    @Test func backgroundOnlyFinishesTheCurrentLap() {
+        let initial = sample(driver)
+        #expect(initial.canFinishLap)
+        var row = driver
+        row.position = 1
+        #expect(sample(row).sameEntry(as: initial))
+        #expect(!sample(row).completedLap(since: initial))
+        row.laps = 7
+        #expect(sample(row).completedLap(since: initial))
+        #expect(!sample(row, heat: "13").sameEntry(as: initial))
+        row.kart = "4"
+        #expect(!sample(row).sameEntry(as: initial))
+        #expect(!sample(driver, flag: .finished).canFinishLap)
+        #expect(!sample(driver, flag: .waiting).canFinishLap)
+        #expect(sample(driver, flag: .finished).completedLap(since: initial))
+    }
+
+    @Test func backgroundCanUsePassingTimeWithoutALapCounter() {
+        var row = driver
+        row.laps = nil
+        #expect(!sample(row).canFinishLap)
+        row.lapStartedAt = .now
+        let first = sample(row)
+        row.lapStartedAt = row.lapStartedAt?.addingTimeInterval(32)
+        #expect(sample(row).completedLap(since: first))
+    }
+
+    @Test func personalDisplayIncludesFinishedBoardAndActualKart() {
+        let board = LiveRace(id: "1234", name: "Final", drivers: [driver], flag: .finished)
+        let race = PersonalRace(scope: .init(track: .revo, api: .activityBox, signedIntoActivityBox: true),
+                                driver: driver, race: board, origin: .activityBox, received: .now)
+        #expect(race.target.resolve(board, origin: .activityBox)?.kart == "9")
+        #expect(race.state.best == "32.005")
+        #expect(race.state.finished)
+        #expect(race.state.remaining == nil)
+        #expect(race.state.position == 2)
+        #expect(race.state.laps == 6)
+    }
+
+    @Test func requiresAnUnambiguousAccountInsteadOfRowIDOrName() {
+        var other = LiveDriver(id: "123", name: "Alex", kart: "5", activityBoxPersonID: "71")
+        func find(_ rows: [LiveDriver]) -> LiveDriver? {
+            PersonalRace.match(in: LiveRace(name: "Final", drivers: rows), track: .premium, origin: .activityBox,
+                               links: .init(), identity: .init(person: "123"))
+        }
+        #expect(find([other]) == nil)
+        #expect(find([other, driver]) == driver)
+        other.activityBoxPersonID = "123"
+        #expect(find([other, driver]) == nil)
+    }
+
+    @Test func ambiguousKartCannotLaunchThePersonalDisplay() {
+        let board = LiveRace(name: "Race", drivers: [
+            LiveDriver(id: "kart:9:0", kart: "9", activityBoxPersonID: "123"),
+            LiveDriver(id: "kart:9:1", kart: "9", activityBoxPersonID: "456")
+        ])
+        #expect(PersonalRace.match(in: board, track: .premium, origin: .activityBox,
+                                   links: .init(), identity: .init(person: "123")) == nil)
+    }
+
+    @Test func archiveIDIsScopedToTrackAndFeed() {
+        let race = LiveRace(id: "4", name: "Race", drivers: [driver], progress: .remainingLaps(2, total: 8))
+        func find(_ track: RaceTrack, _ owner: RaceTrack) -> LiveDriver? {
+            PersonalRace.match(in: race, track: track, origin: .standard, links: .init(),
+                               identity: .init(archive: .init(track: owner, kind: .driver, id: 71)))
+        }
+        #expect(find(.revo, .revo) == driver)
+        #expect(find(.revo, .premium) == nil)
+        #expect(find(.drive, .drive) == nil)
+        let personal = PersonalRace(scope: .init(track: .revo, api: .standard, signedIntoActivityBox: false),
+                                    driver: driver, race: race, origin: .standard, received: .now)
+        #expect(personal.state.remaining == 2)
+    }
+
+    @Test func driveNeedsMatchingArchiveResult() {
+        let race = LiveRace(id: "kc1", name: "Race", drivers: [driver])
+        let archive = LiveRace(id: "4", name: "Race", drivers: [LiveDriver(id: "17", name: "Alex", kart: "9", bestLap: 32005)])
+        var links = LiveBoardLinks()
+        links.update(primary: race, secondary: archive, track: .drive)
+        let identity = PersonalRace.Identity(archive: .init(track: .drive, kind: .driver, id: 17))
+        #expect(PersonalRace.match(in: race, track: .drive, origin: .standard, links: links, identity: identity) == driver)
+    }
+
+    @Test func primoVerificationDoesNotCarryOverToAnotherHeat() {
+        let identity = PersonalRace.Identity(verifiedPrimo: .init(raceID: "first", driverID: "r71"))
+        func find(_ id: String) -> LiveDriver? {
+            PersonalRace.match(in: LiveRace(id: id, name: "Race", drivers: [driver]), track: .primo,
+                               origin: .standard, links: .init(), identity: identity)
+        }
+        #expect(find("first") == driver)
+        #expect(find("second") == nil)
+    }
+}
+
+#if DEBUG
+struct RaceWorkProgressTests {
+    private func sample(_ progress: LiveRace.Progress?, after seconds: Int = 0, finished: Bool = false,
+                        laps: Int? = nil, crossing: Date? = nil) -> PersonalRace {
+        let row = LiveDriver(id: "1", kart: "4", laps: laps, lapStartedAt: crossing)
+        let board = LiveRace(id: "123", name: "Heat", drivers: [row], flag: finished ? .finished : .running,
+                             progress: progress)
+        return PersonalRace(scope: .init(track: .premium, api: .activityBox, signedIntoActivityBox: true),
+                            driver: row, race: board, origin: .activityBox, received: Date(timeIntervalSince1970: Double(seconds)))
+    }
+
+    @Test func measureOnlyTheRemainingLapsWhenJoiningMidRace() {
+        let work = RaceWorkProgress(sample(.remainingLaps(6, total: 15)))
+        #expect(work.total == 7)
+        #expect(work.completed(sample(.remainingLaps(4, total: 15))) == 2)
+        #expect(work.completed(sample(.remainingLaps(8, total: 15))) == 0)
+        #expect(work.completed(sample(.remainingLaps(0, total: 15))) == 6)
+        #expect(work.completed(sample(nil, finished: true)) == work.total)
+    }
+
+    @Test func countdownComesFromTheFeed() {
+        let work = RaceWorkProgress(sample(.remainingTime(seconds: 430)))
+        #expect(work.completed(sample(.remainingTime(seconds: 430), after: 12)) == 0)
+        #expect(work.completed(sample(.remainingTime(seconds: 400), after: 35)) == 30)
+        #expect(work.completed(sample(.elapsed(seconds: 45))) == nil)
+        #expect(work.completed(sample(.remainingTime(seconds: 0))) == work.total - 1)
+        #expect(work.completed(sample(nil, finished: true)) == work.total)
+    }
+
+    @Test func untimedRaceWaitsForFinishEvenIfCountdownAppearsLater() {
+        for initial in [nil, LiveRace.Progress.elapsed(seconds: 45)] {
+            var work = RaceWorkProgress(sample(initial, laps: 6))
+            let progress = Progress(totalUnitCount: work.total)
+            #expect(work.unit == .untimed)
+            work.update(sample(nil, after: 1201, laps: 7), progress: progress)
+            #expect(progress.completedUnitCount == 1)
+            work.update(sample(.remainingTime(seconds: 0), after: 3600, laps: 7), progress: progress)
+            #expect(progress.completedUnitCount == 1)
+            work.update(sample(.remainingLaps(1, total: 200), after: 8000, laps: 10), progress: progress)
+            #expect(progress.completedUnitCount == 4)
+            #expect(progress.isIndeterminate && !progress.isFinished)
+            work.update(sample(nil, after: 8100, finished: true, laps: 11), progress: progress)
+            #expect(work.crossings == 5 && progress.isFinished)
+        }
+    }
+
+    @Test func untimedRaceCountsNewCrossingsWithoutLapNumbers() {
+        let date = Date.now
+        var work = RaceWorkProgress(sample(nil, crossing: date))
+        let progress = Progress(totalUnitCount: work.total)
+        let next = sample(nil, crossing: date.addingTimeInterval(35))
+        work.update(next, progress: progress)
+        work.update(next, progress: progress)
+        #expect(progress.completedUnitCount == 1 && !progress.isFinished)
+    }
+
+    @MainActor @Test func journalSurvivesReopeningAndIsBounded() throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let journal = EngineerJournal(defaults: defaults)
+        journal.record("old entry")
+        for index in 1...200 { journal.record("event \(index)") }
+        let date = Date.now
+        journal.packet(date)
+        let reopened = EngineerJournal(defaults: defaults)
+        #expect(!reopened.report.contains("old entry"))
+        #expect(reopened.report.contains("event 200"))
+        #expect(reopened.report.contains(date.formatted(.iso8601)))
+        reopened.clear()
+        #expect(!EngineerJournal(defaults: defaults).report.contains("event 200"))
+    }
+}
+#endif

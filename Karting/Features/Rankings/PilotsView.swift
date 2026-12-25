@@ -1,10 +1,12 @@
+import KartingCore
 import SwiftUI
 
 struct PilotsView: View {
     @Environment(\.appServices) private var services
     @Environment(PilotLibrary.self) private var library
     let track: RaceTrack
-    @Binding var rankings: [TimingRankingScope: [PilotRanking]]
+    @Environment(TabSnapshots.self) private var snapshots
+    @State private var rankings: [TimingRankingScope: [PilotRanking]] = [:]
     let isSelected: Bool
     let usesActivityBox: Bool
     @AppStorage("pilotRankingPeriod") private var period = TimingPeriod.fortnight
@@ -79,8 +81,8 @@ struct PilotsView: View {
         }
         .searchable(text: $searchText, prompt: "Имя пилота")
         .refreshable { await load(scope) }
-        .task(id: isSelected ? scope : nil) { [scope] in
-            if isSelected && (usesActivityBox || rankings[scope] == nil) { await load(scope) }
+        .refreshTab(id: isSelected ? scope : nil, every: 300) { [scope] in
+            await load(scope, refresh: false)
         }
         .task(id: searchingArchive ? searchRetry : nil) {
             if searchingArchive, recentPilots == nil { await loadRecentPilots() }
@@ -107,7 +109,7 @@ struct PilotsView: View {
                 }
                 activityBoxRows(entries, range: period.title)
             } else if activityBoxIssues[scope] == nil {
-                LoadingIndicator("Загрузка рейтинга Activity Box…")
+                LoadingRows("Загрузка рейтинга Activity Box…", .pilot, count: 6)
             }
         }
     }
@@ -119,7 +121,7 @@ private extension PilotsView {
         Section("Пилоты Activity Box") {
             switch activityBoxSearchState {
             case .loading:
-                LoadingIndicator("Загрузка каталога…")
+                LoadingRows("Загрузка каталога…", .pilot, count: 6)
             case .results(let directory):
                 DataSourceNotice(sources: directory.dataSources)
                 if matches.isEmpty && unidentified.isEmpty {
@@ -189,7 +191,7 @@ private extension PilotsView {
                 pilotRow(entry.pilot, bestLap: entry.bestLap, scale: scale)
             }
         } else {
-            LoadingIndicator("Загрузка пилотов…")
+            LoadingRows("Загрузка пилотов…", .pilot, count: 6)
         }
     }
 
@@ -269,12 +271,18 @@ private extension PilotsView {
         }
     }
 
-    private func load(_ scope: TimingRankingScope) async {
+    private func load(_ scope: TimingRankingScope, refresh: Bool = true) async {
         guard !Task.isCancelled else { return }
         if usesActivityBox {
+            if !refresh, let cached = snapshots.boxPilots.value(for: scope) {
+                activityBoxRankings[scope] = cached
+                activityBoxIssues[scope] = nil
+                return
+            }
             do {
                 if let entries = try await services.activityBoxAccounts.pilotRankings(on: scope.track, period: scope.period) {
                     try Task.checkCancellation()
+                    snapshots.boxPilots.save(entries, for: scope)
                     library.indexResults(on: scope.track, rankings: entries)
                     activityBoxRankings[scope] = entries
                     activityBoxIssues[scope] = nil
@@ -289,10 +297,15 @@ private extension PilotsView {
             activityBoxRankings[scope] = nil
         }
         errors[scope] = nil
+        if !refresh, let cached = snapshots.pilots.value(for: scope) {
+            rankings[scope] = cached
+            return
+        }
         do {
             let entries = try await services.pilots.pilotRankings(for: scope)
             try Task.checkCancellation()
             rankings[scope] = entries
+            snapshots.pilots.save(entries, for: scope)
             for entry in entries {
                 if let name = entry.pilot.name { library.updateName(name, for: entry.id, onlyIfMissing: true) }
             }

@@ -1,3 +1,4 @@
+import KartingCore
 import Foundation
 
 actor ActivityBoxAccountClient: ActivityBoxAccounts {
@@ -6,6 +7,8 @@ actor ActivityBoxAccountClient: ActivityBoxAccounts {
         let profile: ActivityBoxProfile
     }
     let http: any HTTPTransport
+    @TaskLocal static var timingRead = false
+    var timingSession: (track: RaceTrack, session: ActivityBoxSession)?
     private let keychain: any ActivityBoxTrackStorage
     private let profileCache: any ActivityBoxTrackStorage
     private let signInCodeStore: any ActivityBoxTrackStorage
@@ -19,10 +22,16 @@ actor ActivityBoxAccountClient: ActivityBoxAccounts {
     private var signingIn: Set<RaceTrack> = []
     private var renewals: [RaceTrack: Renewal] = [:]
     private var raceLicenseDebug: [RaceTrack: [String: String]] = [:]
-    private let portraits: NSCache<NSString, NSData> = {
-        let cache = NSCache<NSString, NSData>()
+    private final class PortraitBytes {
+        let data: Data
+        let expires = ContinuousClock.now.advanced(by: .seconds(60))
+        init(_ data: Data) { self.data = data }
+    }
+
+    private let portraits: NSCache<NSString, PortraitBytes> = {
+        let cache = NSCache<NSString, PortraitBytes>()
         cache.countLimit = 128
-        cache.totalCostLimit = 16 * 1024 * 1024
+        cache.totalCostLimit = 4 * 1024 * 1024
         return cache
     }()
 
@@ -33,10 +42,6 @@ actor ActivityBoxAccountClient: ActivityBoxAccounts {
         self.keychain = keychain
         self.profileCache = profileCache
         self.signInCodeStore = signInCodeStore
-    }
-
-    func hasSavedSession(on track: RaceTrack) throws -> Bool {
-        try savedSession(on: track)?.deviceToken != nil
     }
 
     func raceLicenseDebugReport(on track: RaceTrack) -> String {
@@ -69,7 +74,7 @@ actor ActivityBoxAccountClient: ActivityBoxAccounts {
         guard let session = try savedSession(on: track), session.deviceToken != nil else { return nil }
         async let historyData = get("activity-history.list", session: session, on: track)
         let profile: ActivityBoxProfile
-        let action = profileAction(for: session)
+        let action = session.profileAction
         do {
             let data = try await get(action, session: session, on: track)
             raceLicenseDebug[track, default: [:]]["personal profile"] = "\(action) · \(Self.raceLicenseResponseShape(data))"
@@ -112,49 +117,13 @@ actor ActivityBoxAccountClient: ActivityBoxAccounts {
         guard let personID = ActivityBoxPilotIdentity.id(personID),
               let session = try? savedSession(on: track), session.deviceToken != nil else { return nil }
         let key = "\(track.rawValue):\(personID)" as NSString
-        if let cached = portraits.object(forKey: key) { return cached as Data }
-        let query = [URLQueryItem(name: "personId", value: personID),
-                     URLQueryItem(name: "width", value: "256"), URLQueryItem(name: "height", value: "256")]
+        if let cached = portraits.object(forKey: key), cached.expires > .now { return cached.data }
+        guard let query = try? ActivityBoxPilotIdentity.portraitQuery(for: personID) else { return nil }
         guard let data = try? await readWithCurrentRoutes("person.picture", on: track, query: query, accept: "image/*", retry: false)?.data,
               !Task.isCancelled, !data.isEmpty, data.count <= 5_000_000,
               (try? savedSession(on: track)?.matchesAuthorization(session)) == true else { return nil }
-        portraits.setObject(data as NSData, forKey: key, cost: data.count)
+        portraits.setObject(PortraitBytes(data), forKey: key, cost: data.count)
         return data
-    }
-
-    func readWithCurrentRoutes(
-        _ action: String, on track: RaceTrack, query: [URLQueryItem] = [], accept: String = "application/json", retry: Bool = true
-    ) async throws -> (data: Data, venue: String)? {
-        guard let saved = try savedSession(on: track) else { return nil }
-        let session: ActivityBoxSession
-        do {
-            session = if saved.routes[action] == nil {
-                try await ActivityBoxBootstrap(http: http).refreshRoutes(for: saved)
-            } else {
-                saved
-            }
-        } catch let error as HTTPResponseError where error.status == 401 {
-            let renewed = try await renewAuthorization(saved, on: track)
-            let data = try await performRead(action, session: renewed, query: query, accept: accept, retry: retry)
-            try Task.checkCancellation()
-            guard try savedSession(on: track)?.matchesAuthorization(renewed) == true else { return nil }
-            return (data, renewed.venue)
-        }
-        let data = try await get(action, session: session, on: track, query: query, accept: accept, retry: retry)
-        try Task.checkCancellation()
-        guard let current = try savedSession(on: track), current.matchesAuthorization(saved) else { return nil }
-        if !current.matchesTokens(saved) { return (data, current.venue) }
-        var savedWithCurrentMetadata = saved
-        var refreshedWithCurrentMetadata = session
-        savedWithCurrentMetadata.signInAddress = current.signInAddress
-        refreshedWithCurrentMetadata.signInAddress = current.signInAddress
-        savedWithCurrentMetadata.raceLicenseTag = current.raceLicenseTag
-        refreshedWithCurrentMetadata.raceLicenseTag = current.raceLicenseTag
-        guard current == savedWithCurrentMetadata || current == refreshedWithCurrentMetadata else { return nil }
-        if current == savedWithCurrentMetadata, refreshedWithCurrentMetadata != current {
-            try storeSession(refreshedWithCurrentMetadata, on: track)
-        }
-        return (data, session.venue)
     }
 }
 
@@ -164,6 +133,7 @@ extension ActivityBoxAccountClient {
         for renewal in renewals.values { renewal.task.cancel() }
         renewals.removeAll()
         pending.removeAll()
+        timingSession = nil
         temporary.removeAll()
         raceLicenseDebug.removeAll()
         historicalRankings = HistoricalRankingCache()
@@ -184,6 +154,7 @@ extension ActivityBoxAccountClient {
     }
 
     private func clearAuthorization(on track: RaceTrack) throws {
+        if timingSession?.track == track { timingSession = nil }
         temporary[track] = nil
         try keychain.remove(for: track)
         historicalRankings = HistoricalRankingCache()
@@ -191,86 +162,33 @@ extension ActivityBoxAccountClient {
         portraits.removeAllObjects()
     }
 
-    private func storeSession(_ session: ActivityBoxSession, on track: RaceTrack) throws {
+    func storeSession(_ session: ActivityBoxSession, on track: RaceTrack) throws {
         if temporary[track] != nil {
             temporary[track]?.session = session
         } else {
             try keychain.save(JSONEncoder().encode(session), for: track)
+            if timingSession?.track == track { cacheTimingSession(session, on: track) }
         }
     }
 
     func savedSession(on track: RaceTrack) throws -> ActivityBoxSession? {
         if let login = temporary[track] { return login.session }
-        guard let data = try keychain.load(for: track) else { return nil }
-        return try JSONDecoder().decode(ActivityBoxSession.self, from: data)
-    }
-
-    private func profileAction(for session: ActivityBoxSession) -> String {
-        session.routes["person.profileV2"] != nil ? "person.profileV2" : "person.profile"
-    }
-
-    func get(_ action: String, session: ActivityBoxSession, on track: RaceTrack, query: [URLQueryItem] = [],
-             accept: String = "application/json", retry: Bool = true) async throws -> Data {
-        guard let current = try savedSession(on: track) else { throw ActivityBoxAccountError.signInRequired }
-        guard current.matchesAuthorization(session) else { throw CancellationError() }
-        let active = current.matchesTokens(session) ? session : current
+        let stored: Data?
         do {
-            return try await performRead(action, session: active, query: query, accept: accept, retry: retry)
-        } catch let error as HTTPResponseError where error.status == 401 {
-            let renewed = try await renewAuthorization(active, on: track)
-            try Task.checkCancellation()
-            return try await performRead(action, session: renewed, query: query, accept: accept, retry: retry)
+            stored = try keychain.load(for: track)
+        } catch ActivityBoxAccountError.storage {
+            guard Self.timingRead, let timingSession, timingSession.track == track else { throw ActivityBoxAccountError.storage }
+            return timingSession.session
         }
-    }
-
-    private func performRead(_ action: String, session: ActivityBoxSession, query: [URLQueryItem], accept: String,
-                             retry: Bool) async throws -> Data {
-        let request = try session.request(action, method: "GET", query: query, accept: accept, timeout: retry ? 15 : 6)
-        return try await http.data(for: request, retry: retry)
+        guard let data = stored else { return nil }
+        return try JSONDecoder().decode(ActivityBoxSession.self, from: data)
     }
 }
 
 extension ActivityBoxAccountClient {
-    private struct Login: Encodable { let userInput: String }
-    private struct Confirmation: Decodable {
-        let loggedIn: Bool
-        let tag: String?
-
-        private enum CodingKeys: String, CodingKey { case loggedIn, tag }
-
-        init(from decoder: any Decoder) throws {
-            let values = try decoder.container(keyedBy: CodingKeys.self)
-            loggedIn = try values.decode(Bool.self, forKey: .loggedIn)
-            tag = try? values.decode(String.self, forKey: .tag)
-        }
-    }
-
-    private struct RaceLicenseStatus: Decodable {
-        let hasPerson: Bool
-        let tag: String?
-    }
-    private struct ProfileEmail: Decodable {
-        let personId: String?
-        let addresses: [String]
-
-        private enum CodingKeys: String, CodingKey {
-            case personId, legacyPersonId = "PersonId"
-            case email, emailAddress, legacyEmail = "Email", legacyEmailAddress = "EmailAddress"
-        }
-
-        init(from decoder: any Decoder) throws {
-            let values = try decoder.container(keyedBy: CodingKeys.self)
-            let personKeys: [CodingKeys] = [.personId, .legacyPersonId]
-            personId = personKeys.lazy.compactMap { key in
-                (try? values.decode(ActivityBoxPilotIdentity.PersonID.self, forKey: key))?.value
-            }.first
-            let emailKeys: [CodingKeys] = [.email, .emailAddress, .legacyEmail, .legacyEmailAddress]
-            addresses = emailKeys.compactMap { try? values.decode(String.self, forKey: $0) }
-        }
-    }
     private struct PendingLogin {
         let session: ActivityBoxSession
-        let email: String
+        let email: String?
     }
 
     private struct SavedSignInCode: Codable {
@@ -301,17 +219,23 @@ extension ActivityBoxAccountClient {
     }
 
     func savedSignInCode(for email: String, on track: RaceTrack) -> String? {
-        guard let address = Self.normalizedEmail(email) else { return nil }
+        guard let address = ActivityBoxSession.normalizedEmail(email) else { return nil }
         return (try? savedSignInCodes(on: track))?[address]?.code
     }
 
     private func raceLicenseSignInCode(for session: ActivityBoxSession, on track: RaceTrack) -> String? {
-        guard session.raceLicenseQR != nil, let address = session.signInAddress, address.verifiedAt != nil else { return nil }
+        guard session.raceLicenseQR != nil else { return nil }
+        return credential(for: session, on: track)
+    }
+
+    private func credential(for session: ActivityBoxSession, on track: RaceTrack) -> String? {
+        if let scanned = session.scannedCode { return scanned }
+        guard let address = session.signInAddress, address.verifiedAt != nil else { return nil }
         return temporary[track]?.code ?? savedSignInCode(for: address.email, on: track)
     }
 
     func forgetSignInCode(for email: String, on track: RaceTrack) throws {
-        guard let address = Self.normalizedEmail(email) else { throw ActivityBoxAccountError.invalidEmail }
+        guard let address = ActivityBoxSession.normalizedEmail(email) else { throw ActivityBoxAccountError.invalidEmail }
         guard renewals[track] == nil, !signingIn.contains(track) else { throw ActivityBoxAccountError.busy }
         try removeCode(for: address, on: track)
     }
@@ -343,7 +267,7 @@ extension ActivityBoxAccountClient {
     }
 
     func rememberSignInEmail(_ email: String, on track: RaceTrack) throws {
-        guard let address = Self.normalizedEmail(email) else { throw ActivityBoxAccountError.invalidEmail }
+        guard let address = ActivityBoxSession.normalizedEmail(email) else { throw ActivityBoxAccountError.invalidEmail }
         guard var session = try savedSession(on: track), session.deviceToken != nil else { throw ActivityBoxAccountError.signInRequired }
         guard session.signInAddress == nil else { return }
         session.signInAddress = .init(email: address, verifiedAt: nil)
@@ -351,19 +275,18 @@ extension ActivityBoxAccountClient {
     }
 
     func requestCode(email: String, device: ActivityBoxDeviceKind, on track: RaceTrack) async throws {
-        guard let address = Self.normalizedEmail(email) else { throw ActivityBoxAccountError.invalidEmail }
+        guard let address = ActivityBoxSession.normalizedEmail(email) else { throw ActivityBoxAccountError.invalidEmail }
         guard renewals[track] == nil, signingIn.insert(track).inserted else { throw ActivityBoxAccountError.busy }
         defer { signingIn.remove(track) }
         let session = try await ActivityBoxBootstrap(http: http).start(on: track, device: device)
-        let request = try session.request("login.basicLogin", method: "POST", query: [.init(name: "locale", value: "ru")],
-                                          body: JSONEncoder().encode(Login(userInput: address)))
+        let request = try session.loginCall(.email(address)).urlRequest()
         let data = try await http.data(for: request, retry: false)
-        guard try !JSONDecoder().decode(Confirmation.self, from: data).loggedIn else { throw ActivityBoxAccountError.unavailable }
+        try ActivityBoxSession.verifyCodeRequest(data)
         pending[track] = PendingLogin(session: session, email: address)
     }
 
     func confirm(code: String, on track: RaceTrack, remember: Bool = true) async throws {
-        let input = try Self.normalizedCode(code)
+        let input = try ActivityBoxSession.normalizedCode(code)
         guard renewals[track] == nil, signingIn.insert(track).inserted else { throw ActivityBoxAccountError.busy }
         defer { signingIn.remove(track) }
         guard let login = pending[track] else { throw ActivityBoxAccountError.codeRequired }
@@ -371,13 +294,26 @@ extension ActivityBoxAccountClient {
     }
 
     func signIn(withSavedCode code: String, email: String, device: ActivityBoxDeviceKind, on track: RaceTrack, remember: Bool = true) async throws {
-        guard let address = Self.normalizedEmail(email) else { throw ActivityBoxAccountError.invalidEmail }
-        let input = try Self.normalizedCode(code)
+        guard let address = ActivityBoxSession.normalizedEmail(email) else { throw ActivityBoxAccountError.invalidEmail }
+        let input = try ActivityBoxSession.normalizedCode(code)
         guard savedSignInCode(for: address, on: track) == input else { throw ActivityBoxAccountError.codeRequired }
         guard renewals[track] == nil, signingIn.insert(track).inserted else { throw ActivityBoxAccountError.busy }
         defer { signingIn.remove(track) }
         let session = try await ActivityBoxBootstrap(http: http).start(on: track, device: device)
         try await finishSignIn(code: input, login: PendingLogin(session: session, email: address), on: track, remember: remember)
+    }
+
+    func signIn(scannedQR: String, device: ActivityBoxDeviceKind, on track: RaceTrack, remember: Bool) async throws {
+        guard track.usesActivityBox, let qr = LicenseScan(scannedQR) else { throw LicenseScan.Failure.invalid }
+        guard qr.venue == (try ActivityBoxBootstrap.venueID(for: track)) else { throw LicenseScan.Failure.club }
+        guard renewals[track] == nil, signingIn.insert(track).inserted else { throw ActivityBoxAccountError.busy }
+        defer { signingIn.remove(track) }
+        let session = try await ActivityBoxBootstrap(http: http).start(on: track, device: device)
+        do {
+            try await finishSignIn(code: qr.code, login: PendingLogin(session: session, email: nil), on: track, remember: remember)
+        } catch ActivityBoxAccountError.invalidCode {
+            throw LicenseScan.Failure.rejected
+        }
     }
 
     private struct Renewal {
@@ -392,9 +328,14 @@ extension ActivityBoxAccountClient {
         if !current.matchesTokens(rejected) { return current }
         if let renewal = renewals[track] { return try await renewal.task.value }
         // Only interactive reads should start a shared login outside the refresh budget.
+        guard !Self.timingRead || temporary[track] != nil || (try? keychain.load(for: track)) != nil else {
+            throw ActivityBoxAccountError.signInRequired
+        }
         guard HTTPRequestBudget.current == nil else { throw ActivityBoxAccountError.signInRequired }
         guard !signingIn.contains(track) else { throw ActivityBoxAccountError.busy }
-        guard let email = current.signInAddress?.email, let code = try temporary[track]?.code ?? savedSignInCodes(on: track)[email]?.code else {
+        let email = current.scannedCode == nil ? current.signInAddress?.email : nil
+        let available = current.scannedCode ?? temporary[track]?.code
+        guard let code = try available ?? email.flatMap({ try savedSignInCodes(on: track)[$0]?.code }) else {
             try clearAuthorization(on: track)
             throw ActivityBoxAccountError.signInRequired
         }
@@ -409,7 +350,7 @@ extension ActivityBoxAccountClient {
                 return try await finishSignIn(code: code, login: login, on: track, remember: temporary[track] == nil, renewing: current)
             } catch ActivityBoxAccountError.invalidCode {
                 try Task.checkCancellation()
-                if temporary[track] == nil {
+                if let email, temporary[track] == nil {
                     var codes = try savedSignInCodes(on: track)
                     codes[email] = SavedSignInCode(code: nil, confirmedAt: .now)
                     try signInCodeStore.save(JSONEncoder().encode(codes), for: track)
@@ -425,30 +366,27 @@ extension ActivityBoxAccountClient {
     @discardableResult
     private func finishSignIn(code: String, login: PendingLogin, on track: RaceTrack, remember: Bool, renewing: ActivityBoxSession? = nil)
         async throws -> ActivityBoxSession {
-        var session = login.session
-        let request = try session.request("login.basicLogin", method: "POST", query: [.init(name: "defaultTemplate", value: "true")],
-                                          body: JSONEncoder().encode(Login(userInput: code)))
+        let request = try login.session.loginCall(.code(code)).urlRequest()
         let step = "login.basicLogin (confirmation)"
         do {
             let data = try await http.data(for: request, retry: false)
             raceLicenseDebug[track] = [step: Self.raceLicenseResponseShape(data)]
-            let confirmation = try JSONDecoder().decode(Confirmation.self, from: data)
-            guard confirmation.loggedIn else { throw ActivityBoxAccountError.invalidCode }
+            let session = try login.session.authorized(response: data, code: code, email: login.email, renewing: renewing)
             try Task.checkCancellation()
-            session.authorizationID = renewing?.authorizationID ?? UUID()
-            session.tokenGeneration = UUID()
-            session.signInAddress = .init(email: login.email, verifiedAt: .now)
-            if let tag = confirmation.tag, ActivityBoxSession.validRaceLicenseTag(tag) { session.raceLicenseTag = tag }
             if remember {
                 try keychain.save(JSONEncoder().encode(session), for: track)
+                if timingSession?.track == track {
+                    if renewing == nil { timingSession = nil } else { cacheTimingSession(session, on: track) }
+                }
                 temporary[track] = nil
-                try? saveSignInCode(code, for: login.email, on: track)
+                if let email = login.email { try? saveSignInCode(code, for: email, on: track) }
             } else {
                 if renewing == nil {
                     try profileCache.remove(for: track)
                     try keychain.remove(for: track)
-                    try removeCode(for: login.email, on: track)
+                    if let email = login.email { try removeCode(for: email, on: track) }
                 }
+                if timingSession?.track == track { timingSession = nil }
                 temporary[track] = TemporaryLogin(session: session, code: code)
             }
             if renewing == nil {
@@ -457,8 +395,7 @@ extension ActivityBoxAccountClient {
             }
             pending[track] = nil
             return session
-        } catch let error as HTTPResponseError where error.status == 401 ||
-            (renewing == nil && [400, 403, 404].contains(error.status ?? 0)) {
+        } catch let error as HTTPResponseError where ReadPolicy.rejectsCode(status: error.status, renewing: renewing != nil) {
             raceLicenseDebug[track, default: [:]][step] = Self.raceLicenseError(error)
             throw ActivityBoxAccountError.invalidCode
         } catch {
@@ -469,27 +406,13 @@ extension ActivityBoxAccountClient {
         }
     }
 
-    private func recoverSignInEmail(session: ActivityBoxSession, on track: RaceTrack) async -> String? {
-        for action in ["person.profileV2", "person.profile"] {
-            guard !Task.isCancelled else { return nil }
-            let data: Data?
-            if session.routes[action] == nil {
-                data = try? await readWithCurrentRoutes(action, on: track, retry: false)?.data
-            } else {
-                data = try? await get(action, session: session, on: track, retry: false)
-            }
-            if let data, let email = rememberProfileEmail(from: data, session: session, on: track) { return email }
-        }
-        return nil
-    }
-
     private func recoverRaceLicense(on track: RaceTrack, sessionKey: Data) async {
         guard !Task.isCancelled, let saved = try? savedSession(on: track), saved.profileCacheKey == sessionKey,
               saved.raceLicenseQR == nil else { return }
         let step = "person.hasPerson"
         let response: Data
         do {
-            guard let result = try await readWithCurrentRoutes(step, on: track, retry: false) else {
+            guard let result = try await readWithCurrentRoutes(step, on: track, query: saved.raceLicenseQuery, retry: false) else {
                 raceLicenseDebug[track, default: [:]][step] = "no response for the current session"
                 return
             }
@@ -500,14 +423,12 @@ extension ActivityBoxAccountClient {
         }
         let shape = Self.raceLicenseResponseShape(response)
         raceLicenseDebug[track, default: [:]][step] = shape
-        guard let status = try? JSONDecoder().decode(RaceLicenseStatus.self, from: response) else {
+        guard let status = try? JSONDecoder().decode(ActivityBoxSession.RaceLicenseStatus.self, from: response) else {
             raceLicenseDebug[track, default: [:]][step] = shape + " · expected response did not decode"
             return
         }
-        guard status.hasPerson, let tag = status.tag, ActivityBoxSession.validRaceLicenseTag(tag),
-              !Task.isCancelled, var current = try? savedSession(on: track), current.profileCacheKey == sessionKey,
-              current.raceLicenseQR == nil else { return }
-        current.raceLicenseTag = tag
+        guard !Task.isCancelled, var current = try? savedSession(on: track), current.profileCacheKey == sessionKey,
+              current.recoverRaceLicense(from: status, code: credential(for: current, on: track)) else { return }
         do {
             try storeSession(current, on: track)
             raceLicenseDebug[track, default: [:]][step] = shape + " · QR tag saved"
@@ -515,39 +436,14 @@ extension ActivityBoxAccountClient {
             raceLicenseDebug[track, default: [:]][step] = shape + " · QR tag could not be saved"
         }
     }
-
-    private func rememberProfileEmail(from data: Data, session: ActivityBoxSession, on track: RaceTrack) -> String? {
-        guard !Task.isCancelled, let key = session.profileCacheKey, var current = try? savedSession(on: track),
-              current.profileCacheKey == key else { return nil }
-        if let saved = current.signInAddress { return saved.email }
-        guard let profile = try? JSONDecoder().decode(ProfileEmail.self, from: data),
-              profile.personId != nil, let email = profile.addresses.lazy.compactMap(Self.normalizedEmail).first else { return nil }
-        current.signInAddress = .init(email: email, verifiedAt: nil)
-        try? storeSession(current, on: track)
-        return email
-    }
-
-    private static func normalizedEmail(_ email: String) -> String? {
-        let address = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard address.count <= 254, address.range(of: #"\A[^\s@]+@[^\s@]+\.[^\s@]+\z"#, options: .regularExpression) != nil else { return nil }
-        return address
-    }
-
-    private static func normalizedCode(_ code: String) throws -> String {
-        let input = code.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard input.range(of: #"\A[a-z0-9]{4,32}\z"#, options: .regularExpression) != nil else {
-            throw ActivityBoxAccountError.invalidCode
-        }
-        return input
-    }
 }
 
 extension ActivityBoxAccountClient {
     func updateProfile(_ change: ActivityBoxProfileChange, owner: String, on track: RaceTrack) async throws {
         guard let session = try savedSession(on: track) else { throw ActivityBoxAccountError.signInRequired }
-        let profileData = try await get(profileAction(for: session), session: session, on: track)
+        let profileData = try await get(session.profileAction, session: session, on: track)
         let profile = try JSONDecoder().decode(ActivityBoxProfile.self, from: profileData)
-        guard profile.personId == owner, profile.allowEdit == true,
+        guard profile.permitsEditing(owner: owner),
               let current = try savedSession(on: track), current.matchesAuthorization(session) else {
             throw ActivityBoxAccountError.unavailable
         }
@@ -562,12 +458,12 @@ extension ActivityBoxAccountClient {
         guard try savedSession(on: track)?.matchesTokens(active) == true else { throw CancellationError() }
         let response = try await http.data(for: request, retry: false)
         guard try savedSession(on: track)?.matchesAuthorization(active) == true else { throw CancellationError() }
-        if (try? JSONDecoder().decode(Bool.self, from: response)) == false { throw ActivityBoxAccountError.unavailable }
+        try ActivityBoxSession.validateProfileUpdate(response)
         switch change {
         case .fields:
             try? profileCache.remove(for: track)
         case .photo(let photo):
-            portraits.setObject(photo as NSData, forKey: "\(track.rawValue):\(owner)" as NSString, cost: photo.count)
+            portraits.setObject(PortraitBytes(photo), forKey: "\(track.rawValue):\(owner)" as NSString, cost: photo.count)
         }
     }
 }

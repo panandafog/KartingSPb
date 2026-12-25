@@ -1,3 +1,4 @@
+import KartingCore
 import Charts
 import SwiftUI
 
@@ -18,19 +19,25 @@ struct PrimoPersonalResults: View {
     private var portraitURL: URL? { card?.portrait ?? profile?.portrait }
 
     var body: some View {
-        ProfileHeader(name: name, payload: card?.qrPayload, label: "Карта участника", expanded: $showingCard) { size in
-            avatar(size: size)
-        }
-        .sheet(isPresented: $showingCard) {
-            if let payload = card?.qrPayload {
-                PrimoMemberCardSheet(name: name, portrait: portrait, payload: payload)
+        Section {
+            ProfileHeader(name: name, payload: card?.qrPayload,
+                          waitingForCode: linkedMemberID == nil && card == nil && !cardFailed,
+                          label: "Карта участника", expanded: $showingCard) { size in
+                avatar(size: size)
             }
+            .sheet(isPresented: $showingCard) {
+                if let payload = card?.qrPayload {
+                    PrimoMemberCardSheet(name: name, portrait: portrait, payload: payload)
+                }
+            }
+            .refreshTab(id: attempt, every: 120) {
+                if linkedMemberID == nil || profile == nil { await load() }
+            }
+            .task(id: cardAttempt) {
+                if linkedMemberID == nil, card == nil { await loadCard() }
+            }
+            .task(id: portraitURL) { await loadPortrait() }
         }
-        .task(id: attempt) { if profile == nil { await load() } }
-        .task(id: cardAttempt) {
-            if linkedMemberID == nil, card == nil { await loadCard() }
-        }
-        .task(id: portraitURL) { await loadPortrait() }
         DataSourceNotice(sources: card == nil ? [.apexMemberProfile] : [.apexMemberProfile, .apexMemberCard])
         if cardFailed {
             Button("Повторить загрузку карты") { cardAttempt += 1 }
@@ -48,7 +55,7 @@ struct PrimoPersonalResults: View {
             } else if let failure {
                 LoadErrorView(message: failure) { attempt += 1 }
             } else {
-                LoadingIndicator("Загрузка профиля…")
+                LoadingRows("Загрузка профиля…", .fact)
             }
         }
         if let profile {
@@ -84,9 +91,11 @@ struct PrimoPersonalResults: View {
     }
 
     private func loadPortrait() async {
-        if let url = portraitURL, let bytes = try? await session.portrait(at: url), !Task.isCancelled {
-            portrait = UIImage(data: bytes)
-        }
+        guard let url = portraitURL else { portrait = nil; return }
+        let thumbnails = session.thumbnails
+        let image = await thumbnails.original(session: session, url: url)
+        guard !Task.isCancelled, session.thumbnails === thumbnails else { return }
+        portrait = image
     }
 
     @ViewBuilder
@@ -97,6 +106,7 @@ struct PrimoPersonalResults: View {
     private func load() async {
         failure = nil
         do {
+            if linkedMemberID == nil, profile == nil { profile = session.lastProfile }
             let loaded = try await session.memberProfile(linkedMemberID: linkedMemberID)
             try Task.checkCancellation()
             profile = loaded
@@ -187,7 +197,6 @@ private struct PrimoRaceLink: View {
 private struct PrimoLatestRace: View {
     let profile: PrimoMemberProfile
     var race: PrimoPersonalRace?
-    var onAppear: (() async -> Void)?
 
     var body: some View {
         if profile.lastBestLap != nil || profile.lastRank != nil || !profile.lastLaps.isEmpty {
@@ -212,7 +221,7 @@ private struct PrimoLatestRace: View {
                     }
                 }
             } header: {
-                Text("Последний заезд").task { await onAppear?() }
+                Text("Последний заезд")
             }
         }
     }
@@ -222,16 +231,25 @@ struct PrimoPersonalRaceHistory: View {
     @Environment(PrimoSession.self) private var session
     @State private var races: [PrimoPersonalRace] = []
     @State private var nextStart: Int? = 1
+    @State private var refreshingFirstPage = false
     @State private var loading = false
     @State private var failure: String?
     let pageSize: Int
     var latestProfile: PrimoMemberProfile?
 
     var body: some View {
-        if let latestProfile {
-            PrimoLatestRace(profile: latestProfile, race: latestProfile.latestRace(in: races)) {
-                if nextStart == 1, failure == nil { await loadPage() }
+        content.refreshTab(id: pageSize, every: 120) {
+            if nextStart == 1, let saved = session.lastHistory(count: pageSize) {
+                races = saved.races
+                nextStart = saved.nextStart
             }
+            await loadPage(reload: true)
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+        if let latestProfile {
+            PrimoLatestRace(profile: latestProfile, race: latestProfile.latestRace(in: races))
         }
         Section("Мои заезды") {
             DataSourceNotice(.apexMemberHistory)
@@ -244,24 +262,37 @@ struct PrimoPersonalRaceHistory: View {
             } else if let nextStart {
                 LoadingIndicator("Загрузка заездов…")
                     .id(nextStart)
-                    .task { await loadPage() }
+                    .task(id: refreshingFirstPage) {
+                        if nextStart > 1 && !refreshingFirstPage { await loadPage() }
+                    }
+                if races.isEmpty { LoadingRows("Загрузка заездов…", .race, count: 4) }
             } else if races.isEmpty {
                 Text("Заездов пока нет").foregroundStyle(.secondary)
             }
         }
     }
 
-    private func loadPage() async {
-        guard let start = nextStart, !loading else { return }
+    private func loadPage(reload: Bool = false) async {
+        guard let start = reload ? 1 : nextStart, !loading else { return }
         loading = true
+        refreshingFirstPage = reload
         failure = nil
-        defer { loading = false }
+        defer {
+            loading = false
+            refreshingFirstPage = false
+        }
         do {
             let page = try await session.memberHistory(start: start, count: pageSize)
+            try Task.checkCancellation()
+            if reload {
+                if !races.isEmpty, races.prefix(page.races.count).elementsEqual(page.races), !page.races.isEmpty { return }
+                races.removeAll()
+            }
             var seen = Set(races.map(\.id))
             races.append(contentsOf: page.races.filter { seen.insert($0.id).inserted })
             nextStart = page.nextStart.flatMap { $0 > start ? $0 : nil }
         } catch {
+            if reload && !races.isEmpty { return }
             if !Task.isCancelled { failure = error.localizedDescription }
         }
     }
@@ -309,7 +340,7 @@ private struct PrimoPersonalRaceDetails: View {
                 } else if let failure {
                     LoadErrorView(message: failure) { attempt += 1 }
                 } else {
-                    LoadingIndicator("Загрузка протокола…")
+                    LoadingRows("Загрузка протокола…", .pilot)
                 }
             }
         }
@@ -380,16 +411,19 @@ private struct PrimoProgressView: View {
             } else if let failure {
                 LoadErrorView(message: failure) { attempt += 1 }
             } else {
-                LoadingIndicator("Загрузка прогресса…")
+                LoadingChart("Загрузка прогресса…")
             }
         }
-        .task(id: attempt) {
-            guard series == nil else { return }
+        .refreshTab(id: attempt, every: 120) {
             failure = nil
             do {
+                if series == nil, let saved = session.lastProgress {
+                    selectedID = saved.first?.id ?? ""
+                    series = saved
+                }
                 let loaded = try await session.mobileProgress()
                 try Task.checkCancellation()
-                selectedID = loaded.first?.id ?? ""
+                if !loaded.contains(where: { $0.id == selectedID }) { selectedID = loaded.first?.id ?? "" }
                 series = loaded
             } catch {
                 if !Task.isCancelled { failure = error.localizedDescription }

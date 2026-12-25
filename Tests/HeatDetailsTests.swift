@@ -1,3 +1,4 @@
+import KartingCore
 import UIKit
 import Foundation
 import Testing
@@ -41,9 +42,9 @@ struct PresentationTests {
         #expect(!filter.includes(monday, in: filter.interval(in: weeks)))
         #expect(filter.includes(sunday, in: filter.interval(in: weeks)))
         #expect(ProgressFilter().includes(nil, in: nil))
-        #expect(PrimoBestTimesClient.progressDate("05/01/2026") == monday)
-        #expect(PrimoBestTimesClient.progressDate("2026-01-05 00:00:00") == monday)
-        #expect(PrimoBestTimesClient.progressDate("2026-01-04T21:00:00Z") == monday)
+        #expect(PrimoCabinet.progressDate("05/01/2026") == monday)
+        #expect(PrimoCabinet.progressDate("2026-01-05 00:00:00") == monday)
+        #expect(PrimoCabinet.progressDate("2026-01-04T21:00:00Z") == monday)
     }
 
     @Test
@@ -132,7 +133,7 @@ struct HeatDetailsTests {
          "bestLap":{"lap":4,"driver":1,"time":"32.386"}}
         </script>
         """
-        let result = try TimingArchive.parsePage(html, url: url)
+        let result = try TimingArchiveParser.parsePage(html, url: url)
         #expect(result.title == "Финал")
         #expect(result.metadata.contains(where: { $0.label == "Серия" && $0.value == "Кубок" }))
         #expect(result.metadata.contains(where: { $0.label == "Направление" && $0.value == "Обратное" }))
@@ -167,7 +168,7 @@ struct HeatDetailsTests {
          "drivers":[{"id":9,"name":"Пилот","position":2,"kart_id":6,"gap":"+0.644",
             "laps":[null,{"number":2,"position":1,"time":37103}],"best_lap":{"number":2,"time":37103}}]}
         """
-        let result = try TimingArchive.parseResults(Data(json.utf8), url: url)
+        let result = try TimingArchiveParser.parseResults(Data(json.utf8), url: url)
         #expect(result.startedAt?.timeIntervalSince1970 != nil)
         let driver = try #require(result.drivers.first)
         #expect(driver.laps == 1)
@@ -199,7 +200,7 @@ struct HeatDetailsTests {
         <div id="dataRow" competitorId=-10><div id="pos">1</div><div id="best_lap_time">29.912</div></div>
         """
         let heat = HeatSummary(id: 8, name: "Финал", date: "02.12.2026", time: "21:36", driverCount: 1)
-        let result = try KartChronoArchive.parseResults(html, heat: heat, url: url)
+        let result = try KartChronoParser.parseResults(html, heat: heat, url: url)
         let driver = try #require(result.drivers.first)
         #expect(result.metadata.contains(where: { $0.label == "Серия" && $0.value == "Кубок" }))
         #expect(driver.lapResults.count == 4)
@@ -213,7 +214,7 @@ struct HeatDetailsTests {
         #expect(driver.bestLapNumber == 1)
         #expect(driver.facts.contains(where: { $0.label == "Общее время" && $0.value == "1:24.444" }))
         #expect(driver.facts.contains(where: { $0.label == "Средний круг" && $0.value == "29.912" }))
-        #expect(KartChronoArchive.decodeLaps("AQID").isEmpty)
+        #expect(KartChronoParser.decodeLaps("AQID").isEmpty)
     }
 
     @Test
@@ -273,11 +274,32 @@ struct HeatDetailsTests {
         first.facts = [.init(label: "S1", value: "14.218"), .init(label: "S2", value: "13.900")]
         var second = DriverResult(id: 2, position: "2", name: "Two", kart: "10", laps: 19, bestLap: "28.052")
         second.facts = [.init(label: "S1", value: "14.086"), .init(label: "S2", value: "—")]
+        first.facts += [.init(label: "S3", value: "0.000"), .init(label: "S4", value: "7.700"),
+                        .init(label: "S5", value: "6.201"), .init(label: "S6", value: "6.100")]
+        second.facts += [.init(label: "S3", value: "8.000"), .init(label: "S4", value: "7.710"),
+                         .init(label: "S5", value: "6.105"), .init(label: "S6", value: "6.200")]
         let comparison = HeatChartData.publishedSectorComparison([first, second])
-        #expect(comparison.map(\.id) == [1])
+        #expect(comparison.map(\.id) == [1, 4, 5])
+        #expect(comparison.last?.readings.map(\.time) == [6_105, 6_201])
         #expect(comparison.first?.readings.map(\.id) == [2, 1])
         #expect(comparison.first?.readings.map(\.time) == [14_086, 14_218])
         #expect(HeatChartData(drivers: [first, second]).metrics.isEmpty)
+    }
+
+    @Test
+    func primoArchiveFeedsFourthAndFifthSectorsIntoComparison() throws {
+        let html = """
+        <h1>Race</h1><p class="session-sub">Track — <time datetime="2026-01-03T08:30:00.000Z"></time></p>
+        <h2>Final classification</h2><div><table>
+        <tr><th>Driver</th><th>Kart</th><th>S4</th><th>S5</th></tr>
+        <tr><td>A</td><td>12</td><td>6.200</td><td>5.710</td></tr>
+        <tr><td>B</td><td>13</td><td>6.100</td><td>5.800</td></tr></table></div>
+        """
+        let results = try PrimoArchiveParser.results(html, id: 18, replay: nil)
+        let comparison = HeatChartData.publishedSectorComparison(results.drivers)
+        #expect(comparison.map(\.id) == [4, 5])
+        #expect(comparison.map { $0.readings.first?.time } == [6100, 5710])
+        #expect(HeatChartData(drivers: results.drivers).metrics.isEmpty)
     }
 
     @Test
@@ -290,7 +312,7 @@ struct HeatDetailsTests {
         <div class="row" data-member="0" data-result="202"><div class="rank">2</div><div class="name">А &amp; Б</div></div>
         <div class="row" data-member="103" data-result="0"><div class="rank">3</div><div class="name">В</div></div>
         """
-        let roster = PrimoBestTimesClient.parsePersonalLapDrivers(html)
+        let roster = PrimoCabinet.parsePersonalLapDrivers(html)
         #expect(roster.map(\.name) == ["А & Б", "А & Б", "В"])
         #expect(roster.map(\.resultID) == ["201", "202", nil])
         #expect(roster.map(\.memberID) == ["101", nil, "103"])
@@ -300,7 +322,7 @@ struct HeatDetailsTests {
 
     @Test
     func primoMobileHistoryPreservesMissingLapsAndUpToFiveSectors() throws {
-        let laps = try PrimoBestTimesClient.parsePersonalLaps("""
+        let laps = try PrimoCabinet.parsePersonalLaps("""
         [
             {"lap":4,"time_millisecond":29150,"sector_1_millisecond":0,"sector_4_millisecond":8000,"sector_5_millisecond":7000},
             {"lap":2,"time_millisecond":28066,"sector_1_millisecond":14000,"sector_2_millisecond":14066},
@@ -312,7 +334,7 @@ struct HeatDetailsTests {
         #expect(laps.first?.time == 28_066)
         #expect(laps.first?.sectors == [14_000, 14_066, nil, nil, nil])
         #expect(laps.last?.sectors == [nil, nil, nil, 8_000, 7_000])
-        #expect(try PrimoBestTimesClient.parsePersonalLaps("[]").isEmpty)
+        #expect(try PrimoCabinet.parsePersonalLaps("[]").isEmpty)
     }
 
     @Test
@@ -359,7 +381,7 @@ struct HeatDetailsTests {
         <tr><td><a href="/tracks/narvskaya/heats/99">Другая трасса</a></td><td>5</td><td>30.001</td><td>Dec 29, 21:00</td></tr>
         </tbody></table>
         """
-        let profile = try TimingProfiles.parse(html, reference: reference, now: now)
+        let profile = try TimingProfileParser.parse(html, reference: reference, now: now)
         #expect(profile.name == "Пилот & Ко")
         #expect(profile.lapCount == 789)
         #expect(profile.heatCount == 46)
@@ -372,26 +394,26 @@ struct HeatDetailsTests {
     @Test
     func kartProfileUsesSelectedPeriodAndReadsTimes() throws {
         let reference = try #require(TimingProfileReference(track: .narvskaya, kind: .kart, id: 8))
-        let url = TimingProfiles.url(for: reference, period: .fortnight)
+        let url = TimingProfileParser.url(for: reference, period: .fortnight)
         #expect(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.contains(URLQueryItem(name: "p", value: "14d")) == true)
         let html = """
         <h4>Kart <span>8</span></h4>
         <table><tbody><tr><td>1:13.413</td><td><a href="/tracks/narvskaya/drivers/12">Пилот</a></td>
         <td><a href="/tracks/narvskaya/heats/42">Финал</a></td><td>Dec 03, 20:10</td></tr></tbody></table>
         """
-        let profile = try TimingProfiles.parse(html, reference: reference)
+        let profile = try TimingProfileParser.parse(html, reference: reference)
         #expect(profile.name == "Карт №8")
         #expect(profile.bestLap == 73413)
         #expect(profile.results.first?.counterpartName == "Пилот")
         #expect(profile.results.first?.counterpart?.kind == .driver)
         #expect(profile.results.first?.heat.id == 42)
-        #expect(try TimingProfiles.parse("<h4>Kart <span>8</span></h4>", reference: reference).results.isEmpty)
+        #expect(try TimingProfileParser.parse("<h4>Kart <span>8</span></h4>", reference: reference).results.isEmpty)
     }
 
     @Test
     func pilotRankingKeepsBestTimesAndTrackScopedProfiles() throws {
         let scope = TimingRankingScope(track: .narvskaya, period: .week)
-        let url = TimingProfiles.rankingURL(for: scope, kind: .driver)
+        let url = TimingProfileParser.rankingURL(for: scope, kind: .driver)
         #expect(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.contains(URLQueryItem(name: "p", value: "7d")) == true)
         let html = """
         <table><tbody>
@@ -400,7 +422,7 @@ struct HeatDetailsTests {
         <tr><td>3</td><td><a href="/tracks/premium/drivers/12">Другой профиль</a></td><td>8</td><td>1:15.035</td><td>Финал</td><td>Dec 03</td></tr>
         </tbody></table>
         """
-        let ranking = try TimingProfiles.parsePilotRankings(html, url: url)
+        let ranking = try TimingProfileParser.parsePilotRankings(html, url: url)
         let first = try #require(ranking.first)
         #expect(ranking.count == 1)
         #expect(first.id.track == .narvskaya)
@@ -410,7 +432,7 @@ struct HeatDetailsTests {
 
     @Test
     func recentPilotSearchKeepsSeparateIDsForTheSameName() {
-        let url = TimingArchive.archiveURL(for: .premium)
+        let url = TimingArchiveParser.archiveURL(for: .premium)
         let html = """
         <a href="/tracks/premium/drivers/12">Андрей</a>
         <a href="/tracks/premium/drivers/24"><b>Андрей</b></a>
@@ -418,23 +440,23 @@ struct HeatDetailsTests {
         <a href="/tracks/premium/drivers/12">Андрей</a>
         <a href="/tracks/narvskaya/drivers/12">Андрей</a>
         """
-        let pilots = TimingProfiles.parseRecentPilots(html, url: url)
+        let pilots = TimingProfileParser.parseRecentPilots(html, url: url)
         #expect(pilots.map(\.reference.id) == [12, 24, 31])
         #expect(pilots.map(\.displayName) == ["Андрей", "Андрей", "Андрей Петров"])
     }
 
     @Test
     func archiveIndexFindsNamesakesAndHistoricNamesByProtocolID() throws {
-        let archive = TimingArchive.archiveURL(for: .premium)
+        let archive = TimingArchiveParser.archiveURL(for: .premium)
         let latest = Data("""
         {"id":42,"drivers":[{"id":12,"name":"Андрей Петров","display_name":"Петрович","laps":{"unavailable":true}},
           {"id":24,"name":"Андрей Петров"},{"id":0,"name":"Без имени"},{"name":"Пилот без ID"}]}
         """.utf8)
         let older = Data(#"{"id":41,"drivers":[{"id":12,"name":"Другой ник"}]}"#.utf8)
         var index = ArchivePilotIndex()
-        index.record(try TimingArchive.parseProtocolPilots(latest, url: archive.appending(path: "42")),
+        index.record(try TimingArchiveParser.parseProtocolPilots(latest, url: archive.appending(path: "42")),
                      in: HeatSummary(id: 42, name: "Финал", date: "03.12.2026", time: "21:45", driverCount: nil))
-        index.record(try TimingArchive.parseProtocolPilots(older, url: archive.appending(path: "41")),
+        index.record(try TimingArchiveParser.parseProtocolPilots(older, url: archive.appending(path: "41")),
                      in: HeatSummary(id: 41, name: "Практика", date: "29.11.2026", time: "20:30", driverCount: nil))
         index.nextCursor = 101
         index.hasScannedLatest = true
@@ -449,13 +471,13 @@ struct HeatDetailsTests {
         #expect(restored.nextCursor == 101)
         #expect(restored.hasScannedLatest)
         #expect(throws: ArchiveError.self) {
-            try TimingArchive.parseProtocolPilots(latest, url: archive.appending(path: "41"))
+            try TimingArchiveParser.parseProtocolPilots(latest, url: archive.appending(path: "41"))
         }
     }
 
     @Test
     func listedPilotIsSearchableWhileProtocolDetailsAreUnavailable() throws {
-        let url = TimingArchive.archiveURL(for: .premium).appending(path: "42")
+        let url = TimingArchiveParser.archiveURL(for: .premium).appending(path: "42")
         let reference = try #require(TimingProfileReference(track: .premium, kind: .driver, id: 158))
         var index = ArchivePilotIndex()
         index.seed([Pilot(reference: reference, name: "Андрей")])
@@ -467,7 +489,7 @@ struct HeatDetailsTests {
         {"id":42,"drivers":[{"id":158,"name":"Андрей","displayName":"Ник"}]}
         </script>
         """
-        let roster = try TimingArchive.parseProtocolPilots(TimingArchive.racePageData(html), url: url)
+        let roster = try TimingArchiveParser.parseProtocolPilots(TimingArchiveParser.racePageData(html), url: url)
         let heat = HeatSummary(id: 42, name: "Заезд", date: "03.12.2026", time: "21:45", driverCount: nil)
         index.record(roster, in: heat)
         #expect(index.matches("Ник").first?.id == reference)
@@ -500,12 +522,12 @@ struct HeatDetailsTests {
     @Test
     func kartRankingUsesOfficialBestAndAveragesOneBestLapPerHeat() throws {
         let scope = TimingRankingScope(track: .premium, period: .day)
-        let rankingURL = TimingProfiles.rankingURL(for: scope, kind: .kart)
+        let rankingURL = TimingProfileParser.rankingURL(for: scope, kind: .kart)
         let index = """
         <table><tbody><tr><td><a href="/tracks/premium/karts/7?p=1d">7</a></td><td>31.079</td>
         <td>Пилот</td><td>Финал</td><td>Dec 03, 20:10</td></tr></tbody></table>
         """
-        let ranked = try TimingProfiles.parseKartRankings(index, url: rankingURL)
+        let ranked = try TimingProfileParser.parseKartRankings(index, url: rankingURL)
         let kart = try #require(ranked.first)
         #expect(kart.id.id == 7)
         #expect(kart.id.track == .premium)
@@ -520,7 +542,7 @@ struct HeatDetailsTests {
         <tr><td>32.500</td><td>Пилот В</td><td><a href="/tracks/premium/heats/41">Квалификация</a></td><td>Dec 03, 19:45</td></tr>
         </tbody></table>
         """
-        let profile = try TimingProfiles.parse(details, reference: kart.id)
+        let profile = try TimingProfileParser.parse(details, reference: kart.id)
         let sample = KartLapSample(results: profile.results)
         #expect(sample.heatCount == 2)
         #expect(sample.averageLap == 31790)
@@ -655,7 +677,7 @@ struct HeatDetailsTests {
         {"minDate":"2026-10-01","values":{"2026-11-24":46,"2026-11-22":0,"2026-10-27":60}}
         </script>
         """
-        let profile = try TimingProfiles.parse(card, reference: pilot)
+        let profile = try TimingProfileParser.parse(card, reference: pilot)
         #expect(profile.activityDays.map { $0.formatted(ArchiveTime.archiveDate) } == ["24.11.2026", "27.10.2026"])
         let archive = """
         <a href="/tracks/premium/heats/12"><strong>Финал</strong></a>
@@ -665,7 +687,7 @@ struct HeatDetailsTests {
         <a href="/tracks/premium/heats/10"><strong>Тренировка</strong></a>
         <a href="/tracks/narvskaya/drivers/21">Пилот</a>
         """
-        let rosters = TimingArchive.listedDrivers(on: .premium, in: archive, url: TimingArchive.archiveURL(for: .premium))
+        let rosters = TimingArchiveParser.listedDrivers(on: .premium, in: archive, url: TimingArchiveParser.archiveURL(for: .premium))
         #expect(rosters[11] == [pilot])
         #expect(rosters[12]?.map(\.id) == [121])
         #expect(rosters[10]?.isEmpty == true)
@@ -674,6 +696,40 @@ struct HeatDetailsTests {
 }
 
 struct ActivityBoxVenueRoutingTests {
+    private final class LockingStorage: ActivityBoxTrackStorage, @unchecked Sendable {
+        private let lock = NSLock()
+        private var locked = false
+        let data: Data
+        init(_ value: ActivityBoxSession) throws { data = try JSONEncoder().encode(value) }
+        func lockPhone() { lock.withLock { locked = true } }
+        func load(for track: RaceTrack) throws -> Data? {
+            guard !lock.withLock({ locked }) else { throw ActivityBoxAccountError.storage }
+            return track == .premium ? data : nil
+        }
+        func save(_ data: Data, for track: RaceTrack) throws { throw ActivityBoxAccountError.storage }
+        func remove(for track: RaceTrack) {}
+    }
+
+    @Test func lockedTimingReconnectUsesOnlyTheActiveClubUntilEngineerStops() async throws {
+        let routes = ["livetiming.settings": "live", "ranking.settingsV2": "rank-settings", "ranking.recordsV2": "records"]
+            .mapValues { ActivityBoxSession.Route(method: "GET", url: "api/\($0)/{clientKey}") }
+        var session = ActivityBoxSession(host: "mobile-api8.sms-timing.com", venue: "premium", accessToken: "fixture",
+                                         version: "fixture", routes: routes, deviceToken: "device-premium")
+        session.scannedCode = "fixture"
+        let storage = try LockingStorage(session)
+        let client = ActivityBoxAccountClient(http: VenueTransport(venue: "premium", includesRankings: true), keychain: storage)
+        let service: any ActivityBoxAccounts = client
+        await service.setEngineerTrack(.premium)
+        #expect(await client.timingSession?.session.scannedCode == nil)
+        storage.lockPhone()
+        #expect(try await client.liveEndpoint(on: .premium).subscription == "START RACE 1@premium")
+        #expect(await client.racePortraits(on: .premium, startedAt: .now) != nil)
+        await #expect(throws: ActivityBoxAccountError.storage) { try await client.liveEndpoint(on: .revo) }
+        await #expect(throws: ActivityBoxAccountError.storage) { try await client.recentRaces(on: .premium) }
+        await service.setEngineerTrack(nil)
+        await #expect(throws: ActivityBoxAccountError.storage) { try await client.liveEndpoint(on: .premium) }
+    }
+
     @Test(arguments: [RaceTrack.narvskaya, .drive, .pulkovo, .revo])
     func readsTheSelectedVenuesHistoryAndLiveSettings(track: RaceTrack) async throws {
         let venue = track.rawValue
@@ -881,6 +937,11 @@ struct ActivityBoxCachedAccountTests {
     func recoversRaceLicenseForAnExistingSessionAndKeepsItScopedToTheTrack() async throws {
         let sessions = try makeSessions(includesRaceLicenseStatus: true)
         let cache = MemoryTrackStorage()
+        let saved = try #require(sessions.load(for: .premium))
+        var legacy = try JSONDecoder().decode(ActivityBoxSession.self, from: saved)
+        legacy.raceLicenseTag = "oldcode1"
+        sessions.save(try JSONEncoder().encode(legacy), for: .premium)
+        #expect(legacy.raceLicenseQR == nil)
         let tag = "00000000-0000-4000-8000-000000000001"
         let transport = ProfileTransport(raceLicenseTags: [.premium: tag, .narvskaya: "short-tag"])
         let client = ActivityBoxAccountClient(http: transport, keychain: sessions, profileCache: cache)
@@ -924,6 +985,36 @@ struct ActivityBoxCachedAccountTests {
         #expect(report.contains("QR available: yes"))
         #expect(!report.contains(tag))
         #expect(!report.contains("code1234"))
+    }
+
+    @Test
+    func licenseSignInIsScopedAndVerified() async throws {
+        let sessions = MemoryTrackStorage()
+        let transport = SignInTransport()
+        let client = ActivityBoxAccountClient(http: transport, keychain: sessions, profileCache: MemoryTrackStorage(),
+                                              signInCodeStore: MemoryTrackStorage())
+        let qr = #"https://smstim.in?["pitstoppremium","code1234"]"#
+        #expect(LicenseScan("https://example.com?code1234") == nil)
+        #expect(LicenseScan("https://smstim.in?%5B%22pitstoppremium%22,%22code1234%22%5D")?.code == "code1234")
+        #expect(LicenseScan.transferPayload(license: qr, code: "code1234") == nil)
+        #expect(LicenseScan.transferPayload(license: qr, code: "other123") == "KartingSPb:login:1:pitstoppremium:other123")
+        await #expect(throws: LicenseScan.Failure.club) {
+            try await client.signIn(scannedQR: qr, device: .phone, on: .revo, remember: true)
+        }
+        #expect(await transport.loginInputs.isEmpty)
+        await #expect(throws: LicenseScan.Failure.rejected) {
+            try await client.signIn(scannedQR: "KartingSPb:login:1:pitstoppremium:other123", device: .phone, on: .premium, remember: true)
+        }
+        #expect(sessions.load(for: .premium) == nil)
+        try await client.signIn(scannedQR: qr, device: .phone, on: .premium, remember: false)
+        #expect(sessions.load(for: .premium) == nil)
+        #expect(try await client.account(on: .premium)?.raceLicenseSignInCode == "code1234")
+        try await client.signOut(on: .premium)
+        try await client.signIn(scannedQR: qr, device: .phone, on: .premium, remember: true)
+        await transport.expireDevice()
+        #expect(try await client.account(on: .premium)?.raceLicenseSignInCode == "code1234")
+        try await client.signOut(on: .premium)
+        #expect(sessions.load(for: .premium) == nil)
     }
 
     @Test
@@ -1241,7 +1332,10 @@ struct ActivityBoxCachedAccountTests {
             case "history":
                 return Data("[]".utf8)
             case "has-person":
-                guard request.httpMethod == "GET", request.url?.query == nil else { throw URLError(.unsupportedURL) }
+                guard request.httpMethod == "GET", let url = request.url,
+                      let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+                      query.count == 1, query.first?.name == "fallbackTag",
+                      UUID(uuidString: query.first?.value ?? "") != nil else { throw URLError(.unsupportedURL) }
                 var response: [String: Any] = ["hasPerson": true]
                 response["tag"] = raceLicenseTags[track]
                 return try JSONSerialization.data(withJSONObject: response)
@@ -1990,6 +2084,37 @@ struct PilotCalendarTests {
         """.utf8))
     }
 
+    private actor ProtocolTransport: HTTPTransport {
+        let status: Int?
+        var calls = 0
+
+        init(status: Int?) { self.status = status }
+
+        func data(for request: URLRequest, retry: Bool) async throws -> Data {
+            calls += 1
+            if let status { throw HTTPResponseError(status: status) }
+            guard request.value(forHTTPHeaderField: "Accept") == "application/json" else {
+                return Data("<html></html>".utf8)
+            }
+            return Data(#"{"id":42,"drivers":[{"id":9,"name":"A","position":1,"laps":[]}]}"#.utf8)
+        }
+    }
+
+    @Test func archiveChangesFormatOnlyForMissingRepresentations() async throws {
+        for status in [401, 403, 429, 503] {
+            let transport = ProtocolTransport(status: status)
+            let archive = TimingArchive(http: transport)
+            await #expect(throws: HTTPResponseError.self) {
+                try await archive.results(track: .premium, heatID: 42)
+            }
+            #expect(await transport.calls == 1)
+        }
+        let transport = ProtocolTransport(status: nil)
+        let details = try await TimingArchive(http: transport).results(track: .premium, heatID: 42)
+        #expect(details.drivers.first?.profile?.id == 9)
+        #expect(await transport.calls == 2)
+    }
+
     private actor LimitedArchive: HTTPTransport {
         var count = 0
 
@@ -2003,8 +2128,8 @@ struct PilotCalendarTests {
     @Test func calendarAndProfileShareRateLimitAndCachedPages() async throws {
         let upstream = LimitedArchive()
         let transport = PublicArchiveTransport(upstream: upstream)
-        let profile = TimingArchive.baseURL.appending(path: "premium/drivers/1")
-        let page = TimingArchive.historyURL(for: .premium, before: 123)
+        let profile = TimingArchiveParser.baseURL.appending(path: "premium/drivers/1")
+        let page = TimingArchiveParser.historyURL(for: .premium, before: 123)
         let initial = try await transport.html(at: profile)
         #expect(initial == "profile")
         for _ in 0..<2 {
@@ -2572,6 +2697,12 @@ struct DemoCircuitTests {
         #expect(pilot.displayName == "Nova")
         #expect(demo.pilots.unifiedFavorites(on: track).count == 1)
         #expect(services.pilots.profileURL(pilot.reference, period: .day) == nil)
+        let snapshots = TabSnapshots()
+        snapshots.profiles[track] = (pilot.reference, TimingProfile(name: "Old", lapCount: nil, heatCount: nil, results: []))
+        let loader = PilotArchiveLoader()
+        await loader.load(pilot, services: services, library: demo.pilots, preview: false, snapshots: snapshots)
+        #expect(loader.profile?.results.isEmpty == false)
+        #expect(snapshots.profiles[track]?.profile.results.isEmpty == false)
         var fields = ActivityBoxProfileFields(account.profile)
         fields.firstName = "Sample"
         try await services.activityBoxAccounts.updateProfile(.fields(fields), owner: account.profile.personId, on: track)
@@ -2581,5 +2712,96 @@ struct DemoCircuitTests {
         #expect(demo.defaults.data(forKey: "pilotLibrary") == nil)
         let next = await DemoAccount(circuit: circuit).account(on: track)
         #expect(next?.profile.firstName == account.profile.firstName)
+    }
+}
+
+@MainActor
+struct PortraitCacheTests {
+    private let key = PortraitCache.Key.activityBox(.premium, "42", nil)
+
+    @Test func sharesConcurrentRequestsAndKeepsClubsAndVersionsSeparate() async {
+        let cache = PortraitCache()
+        let photo = UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4)).image { _ in }
+        var calls = 0
+        let first = Task {
+            await cache.image(key) {
+                calls += 1
+                await Task.yield()
+                return photo
+            }
+        }
+        let second = await cache.image(key) {
+            calls += 1
+            await Task.yield()
+            return photo
+        }
+        #expect(await first.value === photo)
+        #expect(second === photo)
+        #expect(calls == 1)
+        #expect(cache.cached(key) === photo)
+        #expect(cache.cached(.activityBox(.revo, "42", nil)) == nil)
+        #expect(cache.cached(.activityBox(.premium, "42", UUID())) == nil)
+        cache.clear()
+        #expect(cache.cached(key) == nil)
+    }
+
+    @Test func expiredMissingAndOversizeImagesAreNotReused() async {
+        let photo = UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4)).image { _ in }
+        for cache in [PortraitCache(lifetime: .zero), PortraitCache(budget: 1)] {
+            let loaded = await cache.image(key) { photo }
+            #expect(loaded === photo)
+            #expect(cache.cached(key) == nil)
+        }
+        let cache = PortraitCache()
+        _ = await cache.image(key) { nil }
+        let retry = await cache.image(key) { photo }
+        #expect(retry === photo)
+    }
+
+    @Test func clearingCancelsPendingLoads() async {
+        let cache = PortraitCache()
+        let photo = UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4)).image { _ in }
+        let loaded = await cache.image(key) {
+            cache.clear()
+            return photo
+        }
+        #expect(loaded == nil)
+        #expect(cache.cached(key) == nil)
+    }
+}
+
+struct TabCacheTests {
+    @Test func readsDoNotExtendLifetimeAndRefreshReplacesSnapshot() {
+        var cache = TabCache<String, Int>(seconds: 60)
+        let start = ContinuousClock.now
+        cache.save(1, for: "club", now: start)
+        #expect(cache.value(for: "club", now: start + .seconds(59)) == 1)
+        #expect(cache.value(for: "club", now: start + .seconds(60)) == nil)
+        cache.save(2, for: "club", now: start + .seconds(61))
+        #expect(cache.value(for: "club", now: start + .seconds(62)) == 2)
+        cache.remove("club")
+        #expect(cache.value(for: "club", now: start + .seconds(62)) == nil)
+    }
+
+    @Test func cacheSeparatesClubsAndEvictsOldestSnapshot() {
+        var cache = TabCache<String, Int>(seconds: 120, limit: 2)
+        let start = ContinuousClock.now
+        cache.save(1, for: "first", now: start)
+        cache.save(2, for: "second", now: start + .seconds(1))
+        cache.save(3, for: "third", now: start + .seconds(2))
+        #expect(cache.value(for: "first", now: start + .seconds(3)) == nil)
+        #expect(cache.value(for: "second", now: start + .seconds(3)) == 2)
+        #expect(cache.value(for: "third", now: start + .seconds(3)) == 3)
+    }
+}
+
+extension TabCacheTests {
+    @MainActor @Test func historyPreviewRequiresMatchingClubAndAccount() {
+        let snapshots = TabSnapshots()
+        snapshots.history[.premium] = ("pilot", [])
+        #expect(snapshots.savedRaces(on: .premium, personID: "pilot")?.isEmpty == true)
+        #expect(snapshots.savedRaces(on: .premium, personID: "other") == nil)
+        #expect(snapshots.savedRaces(on: .premium, personID: nil) == nil)
+        #expect(snapshots.savedRaces(on: .drive, personID: "pilot") == nil)
     }
 }
