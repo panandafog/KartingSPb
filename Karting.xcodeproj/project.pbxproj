@@ -63,6 +63,7 @@
 		7BBD28593C3EEF3B5CA5710F /* DebugOptionsToolbar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2AC7784B8FAFBD6BB3C1B491 /* DebugOptionsToolbar.swift */; };
 		7DB0A40D6E2FDA77C558C5D2 /* TimingProfiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9EE0AB7A61246828153B09F2 /* TimingProfiles.swift */; };
 		8177A40512D1F7E22E496A61 /* DriverResultRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = A36E6756CAE8946C4B779104 /* DriverResultRow.swift */; };
+		82D2FC2B65B8A4AFB5DECADE /* PrimoSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50FDDE345932E697BB0D5CBE /* PrimoSession.swift */; };
 		8666CB7CA28AEFCD3700865F /* DemoAccount.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6656A0A96C4305DFBC946814 /* DemoAccount.swift */; };
 		880CE3205F3C586F988AC3A9 /* ActivityBoxRaceParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 645B627195F777A9C5B8896D /* ActivityBoxRaceParser.swift */; };
 		88A44FCE1AB9A228A01C2335 /* APISettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF10D5E13B6717C0409881CC /* APISettingsView.swift */; };
@@ -193,6 +194,7 @@
 		4CEF4215B1D6825A28ED2069 /* LiveTimingClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveTimingClient.swift; sourceTree = "<group>"; };
 		4E7E85FB74C21255A5B87F20 /* KartRankingMerge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KartRankingMerge.swift; sourceTree = "<group>"; };
 		4FC24390BF01D88A75FA83C0 /* LicenseScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LicenseScanner.swift; sourceTree = "<group>"; };
+		50FDDE345932E697BB0D5CBE /* PrimoSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrimoSession.swift; sourceTree = "<group>"; };
 		5200D1DB7C00A38857E21127 /* RaceContinuation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RaceContinuation.swift; sourceTree = "<group>"; };
 		54995D776ECACFC1D64451C8 /* ActivityBoxExtras.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityBoxExtras.swift; sourceTree = "<group>"; };
 		5754D31579E69178A6F5DF21 /* ArchiveAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArchiveAPI.swift; sourceTree = "<group>"; };
@@ -541,6 +543,7 @@
 				AE698FDC4090FF662AD4548D /* PrimoDebugCabinet.swift */,
 				37FC055A2DE8F05E9BF30ABC /* PrimoPersonalRaceLapsView.swift */,
 				6A99DF83BFA33258DD6625D6 /* PrimoPersonalResults.swift */,
+				50FDDE345932E697BB0D5CBE /* PrimoSession.swift */,
 				C15571306EE9956D70742E61 /* TimingProfileView.swift */,
 				EE7077C9BA8B5FCEA25DCDBD /* UserProfileView.swift */,
 			);
@@ -810,6 +813,7 @@
 				F244C78FCA7866DD65C1F3A6 /* PrimoPersonalRaceLapsView.swift in Sources */,
 				A3D0FC9BCCC341DAE4F4534F /* PrimoPersonalResults.swift in Sources */,
 				974E2E2457FD26E10BB566C9 /* PrimoRecords.swift in Sources */,
+				82D2FC2B65B8A4AFB5DECADE /* PrimoSession.swift in Sources */,
 				474913E9FC1ECE0C8436A5B4 /* ProfileHeader.swift in Sources */,
 				1A38663C16F2C24AF083704C /* RaceActivityAttributes.swift in Sources */,
 				E77694FEF7A10416C62D36C1 /* RaceAnnouncements.swift in Sources */,
