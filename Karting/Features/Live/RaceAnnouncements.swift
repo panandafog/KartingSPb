@@ -71,6 +71,14 @@ struct RaceAnnouncements {
 }
 
 extension PersonalRace {
+    func selectedUpdate(scope: LiveTimingModel.Scope, race: LiveRace, origin: LiveTimingOrigin, received: Date) -> Self? {
+        guard scope == self.scope, let row = target.resolve(race, origin: origin),
+              row.id == driver.id, row.kart == driver.kart else { return nil }
+        let next = Self(scope: scope, driver: row, race: race, origin: origin, received: received)
+        guard next.continuesEngineer(for: self), self.race.flag != .finished || race.flag == .finished else { return nil }
+        return next
+    }
+
     var canStartEngineer: Bool {
         switch race.phase(at: received) {
         case .running, .warmup, .snapshot: true
@@ -90,6 +98,9 @@ extension PersonalRace {
 struct EngineerPhrases {
     let settings: EngineerSettings
 
+    var waiting: String { phrase("Жду ваш заезд") }
+    var listening: String { phrase("Жду появления на табло") }
+    var disconnected: String { phrase("Нет связи с табло") }
     var introduction: String { phrase("Гоночный инженер на связи") }
 
     // Keep multi-word cues together. Whole seconds beyond the cache can be read digit by digit.

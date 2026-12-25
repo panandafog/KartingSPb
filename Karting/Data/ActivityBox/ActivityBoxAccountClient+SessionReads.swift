@@ -2,6 +2,29 @@ import Foundation
 import KartingCore
 
 extension ActivityBoxAccountClient {
+    func hasSavedSession(on track: RaceTrack) throws -> Bool {
+        try savedSession(on: track)?.deviceToken != nil
+    }
+
+    // WhenUnlocked Keychain entries cannot be read after locking. Keep only the
+    // selected club's live read credentials in RAM for the duration of the engineer.
+    func setEngineerTrack(_ track: RaceTrack?) async {
+        guard !Task.isCancelled else { return }
+        guard let track, track.usesActivityBox else { timingSession = nil; return }
+        if timingSession?.track != track { timingSession = nil }
+        if let session = try? savedSession(on: track), session.deviceToken != nil {
+            cacheTimingSession(session, on: track)
+        }
+    }
+
+    func cacheTimingSession(_ session: ActivityBoxSession, on track: RaceTrack) {
+        var copy = session
+        copy.signInAddress = nil
+        copy.scannedCode = nil
+        copy.raceLicenseTag = nil
+        timingSession = (track, copy)
+    }
+
     func readWithCurrentRoutes(
         _ action: String, on track: RaceTrack, query: [URLQueryItem] = [], accept: String = "application/json", retry: Bool = true
     ) async throws -> (data: Data, venue: String)? {

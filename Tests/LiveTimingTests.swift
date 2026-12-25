@@ -912,7 +912,7 @@ struct LiveBoardLinkTests {
 
 private extension EngineerAudioSession {
     static func stub(_ ports: @escaping () -> [AVAudioSession.Port]) -> Self {
-        .init(outputPorts: ports, activate: {}, deactivate: {})
+        .init(outputPorts: ports, activate: {}, deactivate: {}, makeUtterance: { _, _ in nil })
     }
 }
 
@@ -936,6 +936,7 @@ struct PersonalRaceTests {
             let clips = Dictionary(uniqueKeysWithValues: phrases.essentialVocabulary.map {
                 ($0, EngineerClip(rate: 1_000, samples: [1]))
             })
+            #expect(phrases.waiting == (language == "ru" ? "Жду ваш заезд" : "Waiting for your race"))
             #expect(phrases.introduction == (language == "ru" ? "Гоночный инженер на связи" : "Race engineer online"))
             #expect(EngineerClip.assemble(phrases.introduction, from: clips) != nil)
             var row = driver
@@ -1016,6 +1017,199 @@ struct PersonalRaceTests {
         #expect(radio.next(after, settings: settings) == nil)
     }
 
+    @MainActor @Test func randomNextHeatSkipsCurrentRaceAndKeepsOneDriverAndAudio() throws {
+        var settings = EngineerSettings()
+        settings.automaticStart = false
+        var opened = 0
+        var closed = 0
+        let audio = EngineerAudioSession(outputPorts: { [.headphones] }, activate: { opened += 1 }, deactivate: { closed += 1 },
+                                         makeUtterance: { _, _ in nil })
+        let engineer = RaceEngineer(settings: settings, audio: audio)
+        let monitor = PersonalRaceMonitor(engineer: engineer)
+        let board = monitor.board(.premium)
+        let original = sample(driver)
+        board.simulate(original)
+        monitor.waitForNextHeat(in: original.scope)
+        #expect(engineer.waitingFor?.waitsForNextHeat == true)
+        #expect(engineer.requestedRace(in: [original], profile: nil) == nil)
+        for flag in [LiveRace.Phase.running, .paused, .running, .finished, .waiting] {
+            board.simulate(sample(driver, flag: flag))
+            #expect(!monitor.startWaitingRace(original, profile: nil))
+        }
+        let next = sample(driver, heat: "next")
+        let rival = LiveDriver(id: "81", name: "Rival", kart: "4", laps: 0)
+        func packet(_ rows: [LiveDriver], age: Double = 0) -> PersonalRace {
+            PersonalRace(scope: next.scope, driver: driver, race: LiveRace(id: "next", name: "Heat", drivers: rows, flag: .running),
+                         origin: .activityBox, received: Date.now.addingTimeInterval(-age))
+        }
+        board.simulate(packet([]))
+        #expect(!monitor.startNextHeatIfReady())
+        board.simulate(packet([driver], age: 100))
+        #expect(!monitor.startNextHeatIfReady())
+        board.simulate(packet([rival, driver]))
+        #expect(monitor.startWaitingRace(nil, profile: nil))
+        let picked = try #require(engineer.selectedEntry)
+        #expect([driver.id, rival.id].contains(picked.driver.id))
+        #expect(engineer.waitingFor == nil && monitor.current == nil)
+        #expect(opened == 1 && closed == 0)
+        board.simulate(packet([driver, rival]))
+        #expect(!monitor.startNextHeatIfReady())
+        #expect(board.follow(picked)?.driver.id == picked.driver.id)
+        monitor.stopEngineer()
+        #expect(closed == 1)
+    }
+
+    @MainActor @Test func randomNextHeatRecognizesNewSlotAndCanBeCancelled() {
+        let engineer = RaceEngineer(settings: .init(), audio: .stub { [.headphones] })
+        let monitor = PersonalRaceMonitor(engineer: engineer)
+        let board = monitor.board(.premium)
+        let start = Date.now.addingTimeInterval(-300)
+        func packet(_ heat: String, slot: Date) -> PersonalRace {
+            let item = sample(driver, heat: heat)
+            var race = item.race
+            race.startedAt = slot
+            return PersonalRace(scope: item.scope, driver: item.driver, race: race, origin: item.origin, received: .now)
+        }
+        board.simulate(packet("first", slot: start))
+        monitor.waitForNextHeat(in: sample(driver).scope)
+        board.simulate(packet("renamed", slot: start))
+        #expect(!monitor.startNextHeatIfReady())
+        let fallback = packet("public-board", slot: start)
+        board.simulate(PersonalRace(scope: fallback.scope, driver: driver, race: fallback.race, origin: .standard, received: .now))
+        #expect(!monitor.startNextHeatIfReady())
+        board.simulate(packet("first", slot: .now))
+        #expect(monitor.startNextHeatIfReady())
+        monitor.stopEngineer()
+        monitor.waitForNextHeat(in: sample(driver).scope)
+        engineer.cancelWait()
+        board.simulate(packet("another", slot: .now))
+        #expect(!monitor.startNextHeatIfReady())
+    }
+
+    @MainActor @Test func delayedGridKeepsTheAudioSessionAndReportsConnectivity() {
+        let start = Date.now.addingTimeInterval(60)
+        let race = EngineerTestRace(scope: sample(driver).scope, start: start)
+        #expect(race.sample(at: .now).race.drivers.isEmpty)
+        #expect(!race.sample(at: start.addingTimeInterval(-1)).canStartEngineer)
+        let first = race.sample(at: start)
+        #expect(first.canStartEngineer)
+        var settings = EngineerSettings()
+        settings.language = "ru"
+        var cues: [String] = []
+        var activations = 0
+        var releases = 0
+        let audio = EngineerAudioSession(outputPorts: { [.headphones] }, activate: { activations += 1 }, deactivate: { releases += 1 },
+                                         makeUtterance: { _, text in cues.append(text); return nil })
+        let engineer = RaceEngineer(settings: settings, audio: audio)
+        let request = EngineerRequest(scope: race.scope, profile: .simulation)
+        engineer.waitForMe(request)
+        engineer.reportWaiting(connected: false, now: .now)
+        engineer.reportWaiting(connected: true, now: start.addingTimeInterval(-10))
+        #expect(cues == ["Жду ваш заезд", "Жду появления на табло"])
+        engineer.start(first)
+        #expect(activations == 1 && releases == 0)
+        engineer.reportWaiting(connected: false, now: start.addingTimeInterval(50))
+        #expect(cues.count == 2)
+        engineer.stop()
+        #expect(releases == 1)
+    }
+
+    @MainActor @Test func waitingCueUsesTheEngineerRouteAndPlaysOncePerRequest() {
+        var settings = EngineerSettings()
+        settings.language = "ru"
+        var ports: [AVAudioSession.Port] = [.builtInSpeaker]
+        var cues: [String] = []
+        var audio = EngineerAudioSession.stub { ports }
+        audio.makeUtterance = { _, text in
+            cues.append(text)
+            return nil
+        }
+        let engineer = RaceEngineer(settings: settings, audio: audio)
+        let request = EngineerRequest(scope: sample(driver).scope, profile: .activityBox("123"))
+        engineer.waitForMe(request)
+        #expect(cues.isEmpty && engineer.waitingFor == request)
+        engineer.cancelWait()
+        ports = [.bluetoothA2DP]
+        engineer.waitForMe(request)
+        engineer.waitForMe(request)
+        #expect(cues == ["Жду ваш заезд"])
+        #expect(engineer.entry == nil)
+        engineer.cancelWait()
+        engineer.waitForMe(request)
+        #expect(cues.count == 2)
+        engineer.cancelWait()
+
+        ports = [.builtInSpeaker]
+        settings.headphonesOnly = false
+        settings.language = "en"
+        let speaker = RaceEngineer(settings: settings, audio: audio)
+        speaker.waitForMe(request)
+        #expect(cues.count == 3 && cues.last == "Waiting for your race")
+    }
+
+    @MainActor @Test func pendingEngineerStartsOnceForMyFreshRaceEvenWithAutoStartOff() {
+        var settings = EngineerSettings()
+        settings.automaticStart = false
+        settings.finish = false // Keep the state transition test independent of system voices.
+        let engineer = RaceEngineer(settings: settings, audio: .stub { [.headphones] })
+        let race = sample(driver)
+        let request = EngineerRequest(scope: race.scope, profile: .activityBox("123"))
+        engineer.waitForMe(request)
+        #expect(engineer.entry == nil)
+        #expect(engineer.requestedRace(in: [], profile: request) == nil)
+        for flag in [LiveRace.Phase.waiting, .finished, .paused, .stopped, .snapshot] {
+            #expect(engineer.requestedRace(in: [sample(driver, flag: flag)], profile: request) == nil)
+        }
+        #expect(engineer.requestedRace(in: [race], profile: request, now: race.received.addingTimeInterval(95)) == nil)
+        #expect(engineer.waitingFor == request)
+        let monitor = PersonalRaceMonitor(engineer: engineer)
+        #expect(engineer.monitoredTrack == .premium)
+        #expect(!monitor.startWaitingRace(nil, profile: request))
+        monitor.board(.premium).simulate(race)
+        #expect(monitor.startWaitingRace(race, profile: request))
+        #expect(monitor.current?.sameEntry(as: race) == true)
+        #expect(engineer.monitoredTrack == .premium)
+        #expect(engineer.waitingFor == nil)
+        #expect(!engineer.startedAutomatically && engineer.selectedEntry == nil)
+        #expect(engineer.entry?.sameEntry(as: race) == true)
+        engineer.observe(sample(driver, flag: .finished))
+        #expect(engineer.entry == nil)
+        let next = sample(driver, heat: "next")
+        #expect(engineer.requestedRace(in: [next], profile: request) == nil)
+        #expect(!engineer.shouldAutoStart(next))
+    }
+
+    @MainActor @Test func waitingForMyClubBlocksOtherStartsAndDoesNotFollowAChangedAccount() throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let library = PilotLibrary(defaults: defaults)
+        let primo = PrimoSession()
+        let engineer = RaceEngineer(settings: .init(), audio: .stub { [.headphones] })
+        let race = sample(driver)
+        func profile() -> EngineerRequest? { .own(in: race.scope, library: library, primo: primo) }
+        #expect(profile() == nil)
+        let account = try JSONDecoder().decode(ActivityBoxProfile.self, from: Data(#"{"personId":"123","name":"Alex"}"#.utf8))
+        library.setActivityBoxAccount(account, on: .premium)
+        let request = try #require(profile())
+        engineer.waitForMe(request)
+        let other = PersonalRace(scope: .init(track: .revo, api: .activityBox, signedIntoActivityBox: true),
+                                 driver: driver, race: race.race, origin: .activityBox, received: .now)
+        #expect(engineer.requestedRace(in: [other], profile: request) == nil)
+        #expect(!engineer.shouldAutoStart(other))
+        #expect(engineer.requestedRace(in: [other, race], profile: request)?.id == .premium)
+        let changed = EngineerRequest(scope: race.scope, profile: .activityBox("456"))
+        #expect(engineer.requestedRace(in: [race], profile: changed) == nil)
+        #expect(engineer.waitingFor == nil)
+        engineer.waitForMe(request)
+        library.setActivityBoxSession(false, on: .premium)
+        #expect(engineer.requestedRace(in: [race], profile: profile()) == nil)
+        #expect(engineer.waitingFor == nil)
+        engineer.waitForMe(request)
+        engineer.cancelWait()
+        #expect(engineer.shouldAutoStart(other))
+    }
+
     @MainActor @Test func manualEngineerFollowsOnlyTheChosenDriverWithoutClaimingTheirProfile() throws {
         var settings = EngineerSettings()
         settings.automaticStart = false
@@ -1024,7 +1218,9 @@ struct PersonalRaceTests {
         let board = monitor.board(.premium)
         board.simulate(sample(driver))
         let selection = try #require(board.engineerEntries().first)
+        engineer.waitForMe(.init(scope: selection.scope, profile: .activityBox("456")))
         #expect(monitor.startSelectedEngineer(selection))
+        #expect(engineer.waitingFor == nil)
         #expect(!engineer.startedAutomatically)
         #expect(engineer.selectedEntry?.driver.id == driver.id)
         #expect(monitor.current == nil)

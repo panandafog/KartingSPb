@@ -25,7 +25,7 @@ struct RaceEngineerSettings: View {
                 } else if engineer.settings.automaticStart {
                     Text("В открытом приложении инженер запустится, когда вы появитесь на табло. Остановить его можно на вкладке «Сейчас».")
                 } else {
-                    Text("На вкладке «Сейчас» нажмите на наушники. Если приложение не узнало вас, выберите пилота на этот заезд.")
+                    Text("На вкладке «Сейчас» нажмите на наушники и выберите «Я» до старта или пилота с табло во время заезда.")
                 }
             }
             Section("Частота объявлений") {
@@ -153,9 +153,44 @@ struct LiveEngineerButton: View {
                 Button("Остановить инженера", systemImage: "stop.circle.fill") { monitor.stopEngineer() }
             } else {
                 Button("Запустить инженера", systemImage: "headphones") {
-                    if let own = monitor.current, own.scope == scope, monitor.startSelectedEngineer(own) { return }
+                    #if !DEBUG
+                    if monitor.engineer.waitingFor == nil, let own = monitor.current, own.scope == scope,
+                       monitor.startSelectedEngineer(own) { return }
+                    #endif
                     choosing = true
                 }
+            }
+        }
+    }
+}
+
+struct EngineerWaitingSection: View {
+    @Environment(RaceEngineer.self) private var engineer
+    let request: EngineerRequest
+    let cancel: () -> Void
+
+    var body: some View {
+        Section {
+            Label {
+                VStack(alignment: .leading, spacing: 3) {
+                    if request.waitsForNextHeat {
+                        Text("Ожидание следующего заезда").font(.headline)
+                    } else {
+                        Text("Ожидание вашего заезда").font(.headline)
+                    }
+                    Text(request.scope.track.clubName).font(.subheadline).foregroundStyle(.secondary)
+                }
+            } icon: {
+                Image(systemName: "headphones").foregroundStyle(.tint)
+            }
+            Button("Отменить ожидание", action: cancel)
+        } footer: {
+            if let issue = engineer.issue {
+                Text(issue)
+            } else if engineer.outputRunning {
+                Text("Фоновое сопровождение включено")
+            } else {
+                Text("Для голосовых объявлений оставьте приложение открытым.")
             }
         }
     }
@@ -165,13 +200,63 @@ struct EngineerPilotPicker: View {
     let monitor: PersonalRaceMonitor
     let scope: LiveTimingModel.Scope
     @Environment(\.dismiss) private var dismiss
+    @Environment(PilotLibrary.self) private var library
+    @Environment(PrimoSession.self) private var primo
+    @Environment(\.openPersonalProfile) private var openProfile
     @State private var unavailable = false
+
+    @ViewBuilder private var personalChoice: some View {
+        if let request = EngineerRequest.own(in: scope, library: library, primo: primo) {
+            if monitor.engineer.waitingFor == request {
+                EngineerWaitingSection(request: request) { monitor.engineer.cancelWait() }
+            } else {
+                Section {
+                    Button("Я", systemImage: "person.crop.circle") {
+                        monitor.engineer.waitForMe(request)
+                        dismiss()
+                    }
+                } header: {
+                    Text(scope.track.clubName)
+                } footer: {
+                    Text("Запуск на один заезд при появлении на табло. Перед блокировкой дождитесь включения фонового сопровождения.")
+                }
+            }
+        } else if let openProfile {
+            Section {
+                Button("Открыть профиль", systemImage: "person.crop.circle") {
+                    dismiss()
+                    openProfile(scope.track)
+                }
+            } footer: {
+                Text("Чтобы выбрать «Я» до старта, войдите в аккаунт или выберите свой профиль в этом клубе.")
+            }
+        }
+    }
 
     var body: some View {
         NavigationStack {
             List {
                 let board = monitor.board(scope.track)
                 let entries = board.scope == scope ? board.engineerEntries() : []
+                personalChoice
+                #if DEBUG
+                if monitor.testPilot == nil {
+                    if let request = monitor.engineer.waitingFor, request.scope == scope, request.waitsForNextHeat {
+                        EngineerWaitingSection(request: request) { monitor.engineer.cancelWait() }
+                    } else {
+                        Section {
+                            Button("Случайный пилот следующего заезда", systemImage: "shuffle") {
+                                monitor.waitForNextHeat(in: scope)
+                                dismiss()
+                            }
+                        } header: {
+                            Text(verbatim: "Debug")
+                        } footer: {
+                            Text("Инженер дождётся нового заезда в этом клубе и выберет одного пилота до финиша. Можно заблокировать экран.")
+                        }
+                    }
+                }
+                #endif
                 Section {
                     if entries.isEmpty {
                         Text("Сейчас на табло нет доступных пилотов.").foregroundStyle(.secondary)
@@ -191,7 +276,7 @@ struct EngineerPilotPicker: View {
                     }
                     if unavailable { Text("Нет свежих данных").foregroundStyle(.secondary) }
                 } header: {
-                    Text(scope.track.clubName)
+                    Text("Пилоты на табло")
                 } footer: {
                     Text("Нажмите на пилота, чтобы запустить объявления до конца заезда. Ваш профиль не изменится.")
                 }

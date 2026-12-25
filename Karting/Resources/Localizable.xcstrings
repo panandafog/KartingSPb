@@ -243,6 +243,149 @@
         }
       }
     },
+    "Я" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Me"
+          }
+        }
+      }
+    },
+    "Ожидание вашего заезда" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for your race"
+          }
+        }
+      }
+    },
+    "Отменить ожидание" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel waiting"
+          }
+        }
+      }
+    },
+    "Запуск на один заезд при появлении на табло. Перед блокировкой дождитесь включения фонового сопровождения." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The engineer will start for one race when you appear on the timing board. Wait for background audio to turn on before locking your phone."
+          }
+        }
+      }
+    },
+    "Чтобы выбрать «Я» до старта, войдите в аккаунт или выберите свой профиль в этом клубе." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To choose “Me” before the start, sign in or select your driver profile at this club."
+          }
+        }
+      }
+    },
+    "Пилоты на табло" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drivers on the timing board"
+          }
+        }
+      }
+    },
+    "Жду ваш заезд" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for your race"
+          }
+        }
+      }
+    },
+    "Инженер дождётся нового заезда в этом клубе и выберет одного пилота до финиша. Можно заблокировать экран." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The engineer will wait for the next race at this club and follow one random driver until the finish. You can lock your screen."
+          }
+        }
+      }
+    },
+    "Случайный пилот следующего заезда" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Random driver in the next race"
+          }
+        }
+      }
+    },
+    "Ожидание следующего заезда" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for the next race"
+          }
+        }
+      }
+    },
+    "Нет связи с табло" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Timing board disconnected"
+          }
+        }
+      }
+    },
+    "Жду появления на табло" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for you to appear on the timing board"
+          }
+        }
+      }
+    },
+    "Тест со стартом через минуту" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Test with a one-minute wait"
+          }
+        }
+      }
+    },
     "Гоночный инженер на связи" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -562,13 +705,13 @@
         }
       }
     },
-    "На вкладке «Сейчас» нажмите на наушники. Если приложение не узнало вас, выберите пилота на этот заезд." : {
+    "На вкладке «Сейчас» нажмите на наушники и выберите «Я» до старта или пилота с табло во время заезда." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tap the headphones on the Live tab. If you weren’t recognized, choose a driver for this race."
+            "value" : "Tap the headphones on the Live tab and choose “Me” before the start or a driver from the timing board during the race."
           }
         }
       }

@@ -48,7 +48,10 @@ extension ActivityBoxAccountClient {
     }
 
     func liveEndpoint(on track: RaceTrack) async throws -> ActivityBoxLiveEndpoint {
-        guard let response = try await readWithCurrentRoutes("livetiming.settings", on: track, retry: false) else {
+        let result = try await Self.$timingRead.withValue(true) {
+            try await readWithCurrentRoutes("livetiming.settings", on: track, retry: false)
+        }
+        guard let response = result else {
             throw ActivityBoxAccountError.signInRequired
         }
         return try ActivityBoxLiveEndpoint(settings: response.data, venue: response.venue)
@@ -250,6 +253,12 @@ extension ActivityBoxAccountClient {
     }
 
     func racePortraits(on track: RaceTrack, startedAt: Date) async -> ActivityBoxRacePortraits? {
+        await Self.$timingRead.withValue(true) {
+            await livePortraits(on: track, startedAt: startedAt)
+        }
+    }
+
+    private func livePortraits(on track: RaceTrack, startedAt: Date) async -> ActivityBoxRacePortraits? {
         guard let query = try? await rankingQuery(on: track) else { return nil }
         let window = ActivityBoxRacePortraits.window(around: startedAt)
         let earlierWindow = ActivityBoxRankingTime.earlier(window)

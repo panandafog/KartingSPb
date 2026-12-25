@@ -21,7 +21,7 @@ struct ClubLiveFeeds: View {
         Color.clear
             .background {
                 ForEach(RaceTrack.allCases, id: \.self) { track in
-                    if phase != .background || (!monitor.backgroundFinished && (monitor.engineer.entry ?? monitor.current)?.id == track) {
+                    if phase != .background || (!monitor.backgroundFinished && (monitor.engineer.monitoredTrack ?? monitor.current?.id) == track) {
                         #if DEBUG
                         if monitor.simulation?.scope.track != track { feed(track) }
                         #else
@@ -37,16 +37,23 @@ struct ClubLiveFeeds: View {
                 monitor.automaticStartChanged()
             }
             .onChange(of: phase) { _, next in
-                if monitor.engineer.entry != nil { EngineerJournal.shared.record("App: \(next)") }
+                if monitor.engineer.monitoredTrack != nil { EngineerJournal.shared.record("App: \(next)") }
                 if next == .active { monitor.endBackgroundWork(resuming: true) }
                 if next == .background && !demo.active { monitor.enterBackground(library: library, primo: primo) }
             }
             #if DEBUG
+            #if targetEnvironment(simulator)
+            .onAppear {
+                if ProcessInfo.processInfo.arguments.contains("--simulate-grid") {
+                    monitor.startSimulation(on: selected, delay: 60)
+                }
+            }
+            #endif
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataWillBecomeUnavailableNotification)) { _ in
-                if monitor.engineer.entry != nil { EngineerJournal.shared.record("Protected data unavailable (lock signal)") }
+                if monitor.engineer.monitoredTrack != nil { EngineerJournal.shared.record("Protected data unavailable (lock signal)") }
             }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in
-                if monitor.engineer.entry != nil { EngineerJournal.shared.record("Protected data available") }
+                if monitor.engineer.monitoredTrack != nil { EngineerJournal.shared.record("Protected data available") }
             }
             .onChange(of: debugOptions) { _, enabled in
                 if !enabled {
@@ -55,7 +62,18 @@ struct ClubLiveFeeds: View {
                 }
             }
             #endif
-            .onDisappear { monitor.disconnect() }
+            .onDisappear {
+                monitor.disconnect()
+                Task { await services.activityBoxAccounts.setEngineerTrack(nil) }
+            }
+            .task(id: monitor.engineer.monitoredTrack) {
+                guard !demo.active else { return }
+                let track = monitor.engineer.monitoredTrack
+                await services.activityBoxAccounts.setEngineerTrack(track)
+                if let track, track.usesActivityBox {
+                    await monitor.board(track).watchEngineerIdentity(accounts: services.activityBoxAccounts, engineer: monitor.engineer)
+                }
+            }
             .task(id: phase) {
                 guard phase == .active else { return }
                 if demo.active {
@@ -68,7 +86,7 @@ struct ClubLiveFeeds: View {
                 if !demo.active { await primo.restore() }
             }
             .task(id: primoCandidate) { [candidate = primoCandidate] in
-                guard phase == .active else { return }
+                guard phase == .active || following(.primo) else { return }
                 monitor.primoMatch = nil
                 guard let candidate else { return }
                 while !Task.isCancelled {
@@ -83,6 +101,10 @@ struct ClubLiveFeeds: View {
             .allowsHitTesting(false)
     }
 
+    private func following(_ track: RaceTrack) -> Bool {
+        !monitor.backgroundFinished && monitor.engineer.monitoredTrack == track
+    }
+
     private func feed(_ track: RaceTrack) -> some View {
         let model = monitor.board(track)
         let effective = api.effective(on: track)
@@ -94,13 +116,14 @@ struct ClubLiveFeeds: View {
         #else
         let followsTestPilot = false
         #endif
-        let enabled = selected == track || followsTestPilot || monitor.engineer.selectedEntry?.id == track ||
+        let enabled = selected == track || followsTestPilot || following(track) ||
             (!demo.active && (signedIn || hasArchive || (track == .primo && primoSignedIn)))
         let publicBoard = enabled && !demo.active && model.scope == scope && (
             (track == .drive && hasArchive && model.origin == .standard) ||
-            (model.origin == .activityBox && (hasArchive || (signedIn && selected == track && liveTab)))
+            (model.origin == .activityBox && (hasArchive || (signedIn && (following(track) || (selected == track && liveTab)))))
         )
-        let request = phase == .active && enabled && signedIn && model.connection == .connected ? model.portraitRequest : nil
+        let request = phase == .active && !following(track) && enabled && signedIn && model.connection == .connected
+            ? model.portraitRequest : nil
         return Color.clear
             .task(id: request) {
                 guard let request else { return }
@@ -138,7 +161,7 @@ struct ClubLiveFeeds: View {
     }
 
     private var primoCandidate: PrimoLiveCandidate? {
-        guard !demo.active, phase == .active, case .signedIn(let ranking) = primo.status,
+        guard !demo.active, phase == .active || following(.primo), case .signedIn(let ranking) = primo.status,
               let race = monitor.board(.primo).race else { return nil }
         return PrimoLiveCandidate(race: race, nickname: ranking.nickname, member: ranking.memberID)
     }

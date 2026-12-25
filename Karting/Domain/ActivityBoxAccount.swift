@@ -120,6 +120,7 @@ protocol ActivityBoxKartObservations: Sendable {
 }
 
 protocol ActivityBoxAccounts: Sendable {
+    func setEngineerTrack(_ track: RaceTrack?) async
     func updateProfile(_ change: ActivityBoxProfileChange, owner: String, on track: RaceTrack) async throws
     func orders(on track: RaceTrack) async throws -> [ClubOrder]
     func receipt(for bill: ClubOrder.Bill, on track: RaceTrack) async throws -> Data
@@ -156,6 +157,7 @@ protocol ActivityBoxAccounts: Sendable {
 }
 
 extension ActivityBoxAccounts {
+    func setEngineerTrack(_ track: RaceTrack?) async {}
     func personalProtocols(on track: RaceTrack) async throws -> [ActivityBoxProtocolEntry]? {
         try await personalProtocols(on: track, limit: nil)
     }

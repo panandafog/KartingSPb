@@ -64,14 +64,6 @@ struct PersonalRace: Identifiable {
         return false
     }
 
-    func selectedUpdate(scope: LiveTimingModel.Scope, race: LiveRace, origin: LiveTimingOrigin, received: Date) -> Self? {
-        guard scope == self.scope, let row = target.resolve(race, origin: origin),
-              row.id == driver.id, row.kart == driver.kart else { return nil }
-        let next = Self(scope: scope, driver: row, race: race, origin: origin, received: received)
-        guard next.continuesEngineer(for: self), self.race.flag != .finished || race.flag == .finished else { return nil }
-        return next
-    }
-
     typealias Identity = PersonalTiming.Identity
 
     static func match(in race: LiveRace, track: RaceTrack, origin: LiveTimingOrigin, links: LiveBoardLinks,
@@ -108,16 +100,22 @@ final class PersonalRaceMonitor {
     private var testBoard: LiveTimingModel?
     private var testTaskReady = false
 
-    func startSimulation(on track: RaceTrack, audioOnly: Bool = EngineerTestRace.defaultAudioOnly) {
-        guard testPilot == nil, engineer.entry == nil else { return }
+    func startSimulation(on track: RaceTrack, audioOnly: Bool = EngineerTestRace.defaultAudioOnly, delay: TimeInterval = 0) {
+        guard testPilot == nil, engineer.entry == nil, engineer.waitingFor == nil else { return }
         let scope = board(track).scope ?? .init(track: track, api: .standard, signedIntoActivityBox: false)
-        let test = EngineerTestRace(scope: scope, start: .now, audioOnly: audioOnly)
+        let test = EngineerTestRace(scope: scope, start: Date.now.addingTimeInterval(delay), audioOnly: audioOnly)
         let sample = test.sample(at: test.start)
         let model = LiveTimingModel()
-        model.simulate(sample)
+        model.simulate(test.sample(at: .now))
         testBoard = model
         simulation = test
         testPilot = sample
+        if delay > 0 {
+            current = nil
+            EngineerJournal.shared.record("Simulation: waiting \(Int(delay))s")
+            engineer.waitForMe(EngineerRequest(scope: scope, profile: .simulation))
+            return
+        }
         current = sample
         EngineerJournal.shared.record("Simulation: 12 min, 24 laps, offline, audioOnly=\(audioOnly)")
         if engineer.shouldAutoStart(sample) { startEngineer(for: sample, automatically: true) }
@@ -152,7 +150,9 @@ final class PersonalRaceMonitor {
         #if DEBUG
         if let simulation {
             guard simulation.scope.track == track else { return nil }
-            model.simulate(simulation.sample(at: .now))
+            let sample = simulation.sample(at: .now)
+            model.simulate(sample)
+            guard sample.race.flag != .waiting else { return nil }
         }
         #endif
         guard let scope = model.scope, let origin = model.origin, let race = model.race,
@@ -178,12 +178,19 @@ final class PersonalRaceMonitor {
                      lapInterval: model.lapInterval(for: driver))
     }
 
+    private func profile(for request: EngineerRequest, library: PilotLibrary, primo: PrimoSession) -> EngineerRequest? {
+        #if DEBUG
+        if simulation?.scope == request.scope, request.profile == .simulation { return request }
+        #endif
+        return EngineerRequest.own(in: board(request.scope.track).scope ?? request.scope, library: library, primo: primo)
+    }
+
     private(set) var backgroundFinished = false
     @ObservationIgnored private var assertion: UIBackgroundTaskIdentifier = .invalid
     @ObservationIgnored private var completion: Task<Void, Never>?
 
     var backgroundReady: Bool {
-        guard engineer.entry != nil else { return false }
+        guard engineer.monitoredTrack != nil else { return false }
         #if DEBUG
         if simulation?.audioOnly == false { return testTaskReady }
         #endif
@@ -268,7 +275,8 @@ final class PersonalRaceMonitor {
         completion = Task { [weak self] in
             defer { if !Task.isCancelled { self?.endBackgroundWork() } }
             while !Task.isCancelled {
-                guard let self, let active = self.engineer.entry, self.backgroundReady else { return }
+                guard let self, let active = self.engineer.entry else { return }
+                if !self.backgroundReady { self.engineer.recoverOutput() }
                 let sample = self.backgroundSample(entry, library: library, primo: primo)
                 if self.engineer.selectedEntry == nil, let sample, sample.continuesEngineer(for: active) {
                     self.current = sample
@@ -281,6 +289,51 @@ final class PersonalRaceMonitor {
         }
     }
 
+    // A lock can arrive during the first utterance, before the audio graph is running.
+    private func waitInBackground(_ request: EngineerRequest, library: PilotLibrary, primo: PrimoSession) {
+        let track = request.scope.track
+        EngineerJournal.shared.record("Background: awaiting grid, club=\(track.rawValue), audio=\(backgroundReady)")
+        if !backgroundReady {
+            assertion = UIApplication.shared.beginBackgroundTask(withName: "Prepare race audio") { [weak self] in
+                guard let self else { return }
+                self.releaseAssertion()
+                if !self.backgroundReady { EngineerJournal.shared.record("Grid: no background audio at expiration") }
+            }
+        }
+        completion = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self, self.engineer.waitingFor == request else { break }
+                if !self.backgroundReady { self.engineer.recoverOutput() }
+                if self.backgroundReady { self.releaseAssertion() }
+                let model = self.board(track)
+                model.recoverSilentFeed()
+                let sample = self.candidate(track, library: library, primo: primo)
+                model.checkGrid(matched: sample != nil)
+                let profile = self.profile(for: request, library: library, primo: primo)
+                if self.startWaitingRace(sample, profile: profile) {
+                    self.endBackgroundWork(resuming: true)
+                    self.enterBackground(library: library, primo: primo)
+                    EngineerJournal.shared.record("Background: grid matched, audio=\(self.backgroundReady)")
+                    return
+                }
+                self.engineer.reportWaiting(connected: model.hasRecentTiming)
+                do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            }
+            if !Task.isCancelled { self?.endBackgroundWork() }
+        }
+    }
+
+    @discardableResult
+    func startWaitingRace(_ sample: PersonalRace?, profile: EngineerRequest?) -> Bool {
+        #if DEBUG
+        if engineer.waitingFor?.waitsForNextHeat == true { return startNextHeatIfReady() }
+        #endif
+        guard let match = engineer.requestedRace(in: [sample].compactMap({ $0 }), profile: profile) else { return false }
+        current = match
+        startEngineer(for: match)
+        return engineer.entry != nil
+    }
+
     func disconnect() {
         #if DEBUG
         stopPilotTest()
@@ -288,10 +341,16 @@ final class PersonalRaceMonitor {
         resetEngineer()
         endBackgroundWork(resuming: true)
     }
+}
 
+extension PersonalRaceMonitor {
     // A race without active audio only gets a short window to finish the current lap.
     func enterBackground(library: PilotLibrary, primo: PrimoSession) {
         guard assertion == .invalid, completion == nil, !backgroundFinished else { return }
+        if let request = engineer.waitingFor {
+            waitInBackground(request, library: library, primo: primo)
+            return
+        }
         if let entry = engineer.entry, backgroundReady {
             continueTiming(entry, library: library, primo: primo)
             return
@@ -341,9 +400,13 @@ final class PersonalRaceMonitor {
         backgroundFinished = !resuming
         completion?.cancel()
         completion = nil
+        if engineer.monitoredTrack != nil { EngineerJournal.shared.record("Background: work ended, resuming=\(resuming)") }
+        releaseAssertion()
+    }
+
+    private func releaseAssertion() {
         guard assertion != .invalid else { return }
         if let current { board(current.id).recordDiagnostic("Background: lap update ended") }
-        if engineer.entry != nil { EngineerJournal.shared.record("Background: current lap ended, resuming=\(resuming)") }
         let token = assertion
         assertion = .invalid
         UIApplication.shared.endBackgroundTask(token)
@@ -352,19 +415,27 @@ final class PersonalRaceMonitor {
     func run(library: PilotLibrary, primo: PrimoSession) async {
         while !Task.isCancelled {
             let candidates = RaceTrack.allCases.compactMap { candidate($0, library: library, primo: primo) }
+            let profile = engineer.waitingFor.flatMap {
+                self.profile(for: $0, library: library, primo: primo)
+            }
+            if let track = engineer.waitingFor?.scope.track {
+                board(track).checkGrid(matched: candidates.contains { $0.id == track })
+            }
+            let requested = engineer.requestedRace(in: candidates, profile: profile)
             // Another club's latest result must not end a session during a brief outage.
             if let active = engineer.entry, engineer.selectedEntry == nil {
                 current = candidates.first { $0.id == active.id }
             } else {
-                current = candidates.max { first, second in
+                current = requested ?? candidates.max { first, second in
                     if (first.race.flag == .finished) != (second.race.flag == .finished) { return first.race.flag == .finished }
                     return (first.race.latestTiming?.date ?? first.race.startedAt ?? first.received)
                         < (second.race.latestTiming?.date ?? second.race.startedAt ?? second.received)
                 }
             }
             #if DEBUG
+            if UIApplication.shared.applicationState == .active { startNextHeatIfReady() }
             if testPilot != nil {
-                if let current { testPilot = current } else if engineer.entry == nil { stopPilotTest() }
+                if let current { testPilot = current } else if engineer.entry == nil && engineer.waitingFor == nil { stopPilotTest() }
             }
             if clearTestActivity {
                 clearTestActivity = false
@@ -377,8 +448,8 @@ final class PersonalRaceMonitor {
             } else {
                 updateEngineer(current)
             }
-            if let current, UIApplication.shared.applicationState == .active, engineer.shouldAutoStart(current) {
-                startEngineer(for: current, automatically: true)
+            if let current, UIApplication.shared.applicationState == .active, requested != nil || engineer.shouldAutoStart(current) {
+                startEngineer(for: current, automatically: requested == nil)
             }
             await publisher.refresh(current)
             do { try await Task.sleep(for: .seconds(3)) } catch { return }
@@ -390,75 +461,4 @@ final class PersonalRaceMonitor {
         current = nil
         await publisher.refresh(nil, immediately: true)
     }
-}
-
-@MainActor
-private final class RaceActivityPublisher {
-    typealias Live = Activity<RaceActivityAttributes>
-    private var lastMatch: Date? = .now
-    private var requested: RaceActivityAttributes?
-    private var dismissed: RaceActivityAttributes?
-
-    func isActive(_ race: PersonalRace) -> Bool {
-        Live.activities.contains { $0.attributes.matches(race.attributes) && $0.activityState == .active }
-    }
-
-    func updateInBackground(_ race: PersonalRace) async -> Bool {
-        await Self.updateExisting(race.attributes, state: race.state)
-    }
-
-    func refresh(_ race: PersonalRace?, immediately: Bool = false) async {
-        // Allow a short reconnect or a partial roster without recreating the island.
-        guard let race else {
-            guard immediately || lastMatch.map({ Date.now.timeIntervalSince($0) > 20 }) == true else { return }
-            lastMatch = nil
-            for item in Live.activities { await item.end(nil, dismissalPolicy: .immediate) }
-            requested = nil
-            if immediately { dismissed = nil }
-            return
-        }
-        lastMatch = .now
-        let attributes = race.attributes
-        for item in Live.activities where !item.attributes.matches(attributes) {
-            await item.end(nil, dismissalPolicy: .immediate)
-        }
-        guard !Task.isCancelled, ActivityAuthorizationInfo().areActivitiesEnabled,
-              dismissed?.matches(attributes) != true else { return }
-        let state = race.state
-        let content = ActivityContent(state: state, staleDate: race.received.addingTimeInterval(90))
-        if await Self.updateExisting(attributes, state: state) {
-            requested = attributes
-        } else {
-            guard !Task.isCancelled, UIApplication.shared.applicationState == .active else { return }
-            if requested?.matches(attributes) == true {
-                // A user-dismissed activity disappears from Activity.activities.
-                dismissed = attributes
-                return
-            }
-            do {
-                _ = try Live.request(attributes: attributes, content: content, pushType: nil)
-                requested = attributes
-            } catch {
-                // ActivityKit may deny a request. The in-app shortcut remains available.
-                dismissed = attributes
-            }
-        }
-    }
-
-    // Keep ActivityKit handles on the executor that performs the asynchronous update.
-    nonisolated private static func updateExisting(_ attributes: RaceActivityAttributes,
-                                                   state: RaceActivityAttributes.ContentState) async -> Bool {
-        guard let item = Live.activities.first(where: { $0.attributes.matches(attributes) }) else { return false }
-        var previous = item.content.state
-        let age = state.updatedAt.timeIntervalSince(previous.updatedAt)
-        previous.updatedAt = state.updatedAt
-        if previous != state || age >= 30 {
-            await item.update(ActivityContent(state: state, staleDate: state.updatedAt.addingTimeInterval(90)))
-        }
-        return true
-    }
-}
-
-private extension RaceActivityAttributes {
-    func matches(_ other: Self) -> Bool { track == other.track && race == other.race }
 }

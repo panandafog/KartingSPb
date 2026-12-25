@@ -92,21 +92,26 @@ final class EngineerSpeechPlayer {
 
     init(journal: EngineerJournal) { self.journal = journal }
 
-    func prepare(_ settings: EngineerSettings, onIntroduction: @escaping @MainActor (String) -> Void) {
+    func prepare(_ settings: EngineerSettings, waiting: Bool, onIntroduction: @escaping @MainActor (String) -> Void) {
         let next = Voice(settings)
-        guard voice != next else { return }
+        let phrases = EngineerPhrases(settings: settings)
+        let greeting = waiting ? phrases.waiting : phrases.introduction
+        if voice == next {
+            if clips[greeting] != nil || unavailable { onIntroduction(greeting) }
+            return
+        }
         clearVocabulary()
         voice = next
-        let phrases = EngineerPhrases(settings: settings)
         let essentials = phrases.essentialVocabulary
-        let vocabulary = essentials + (10...60).map(String.init)
+        let prompts = waiting ? [phrases.waiting, phrases.introduction, phrases.listening, phrases.disconnected] : []
+        let vocabulary = prompts + (waiting ? Array(essentials.dropFirst()) : essentials) + (10...60).map(String.init)
         preparation = Task { [weak self] in
             guard let selected = AVSpeechSynthesisVoice(identifier: next.identifier)
                 ?? AVSpeechSynthesisVoice(language: next.language) else {
                 if !Task.isCancelled {
                     self?.unavailable = true
                     self?.journal.record("PCM: voice unavailable")
-                    onIntroduction(phrases.introduction)
+                    onIntroduction(greeting)
                 }
                 return
             }
@@ -127,7 +132,7 @@ final class EngineerSpeechPlayer {
                     failures += 1
                     if failures >= 3 { break }
                 }
-                if key == phrases.introduction { onIntroduction(key) }
+                if key == phrases.introduction || key == greeting { onIntroduction(key) }
                 if key == essentials.last {
                     ready = essentials.allSatisfy { clips[$0] != nil }
                     journal.record("PCM: essential clips ready=\(ready)")
@@ -174,7 +179,7 @@ final class EngineerSpeechPlayer {
         voice = nil
     }
 
-    private func cancelAnnouncement() {
+    func cancelAnnouncement() {
         playbackID = nil
         timeout?.cancel()
         timeout = nil
@@ -221,9 +226,29 @@ final class EngineerSpeechPlayer {
     }
 
     func play(_ text: String, settings: EngineerSettings, canPlay: () -> Bool, completion: @escaping @MainActor (Bool) -> Void) -> Bool {
+        guard voice == Voice(settings), let clip = EngineerClip.assemble(text, from: clips) else {
+            journal.record("PCM: incomplete vocabulary (\(clips.count))")
+            return false
+        }
+        return play(clip, canPlay: canPlay, completion: completion)
+    }
+
+    // Immediate audible confirmation, even when iOS is still loading its voice database.
+    func acknowledgeWait(canPlay: () -> Bool) {
+        guard !outputRunning else { return }
+        let rate = 22_050.0
+        let count = Int(rate * 0.18)
+        let samples: [Float] = (0..<count).map { index in
+            let time = Double(index) / rate
+            let envelope = sin(.pi * Double(index) / Double(count))
+            return Float(0.13 * envelope * sin(2 * .pi * (540 + 620 * time) * time))
+        }
+        _ = play(EngineerClip(rate: rate, samples: samples), canPlay: canPlay) { _ in }
+    }
+
+    private func play(_ clip: EngineerClip, canPlay: () -> Bool, completion: @escaping @MainActor (Bool) -> Void) -> Bool {
         cancelAnnouncement()
-        guard voice == Voice(settings), let clip = EngineerClip.assemble(text, from: clips),
-              let format = AVAudioFormat(standardFormatWithSampleRate: clip.rate, channels: 1),
+        guard let format = AVAudioFormat(standardFormatWithSampleRate: clip.rate, channels: 1),
               let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(clip.samples.count)),
               let output = buffer.floatChannelData else {
             journal.record("PCM: incomplete vocabulary (\(clips.count))")

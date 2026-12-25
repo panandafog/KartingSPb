@@ -31,6 +31,9 @@ struct LiveTimingView: View {
     var body: some View {
         let raceHeading = race.map { RacePresentation.live($0, on: track, start: model.startedAt) }
         List {
+            if let request = monitor.engineer.waitingFor {
+                EngineerWaitingSection(request: request) { monitor.engineer.cancelWait() }
+            }
             if let personal = monitor.engineer.selectedEntry ?? monitor.current {
                 Section {
                     Button {
@@ -47,7 +50,8 @@ struct LiveTimingView: View {
                             Image(systemName: "chevron.right").font(.caption.bold())
                         }
                     }
-                    if monitor.engineer.settings.enabled && (personal.canStartEngineer || monitor.engineer.entry != nil) {
+                    if monitor.engineer.settings.enabled && monitor.engineer.waitingFor == nil &&
+                        (personal.canStartEngineer || monitor.engineer.entry != nil) {
                         RaceVoiceControls(monitor: monitor, race: personal, showingSettings: $showingEngineerSettings)
                     }
                     #if DEBUG
@@ -286,8 +290,10 @@ struct LiveTimingView: View {
         let key = LiveFavoriteKey(pilot)
         return Binding(get: { liveFavorites[key] }, set: { liveFavorites[key] = $0 })
     }
+}
 
-    private func status(at date: Date) -> String {
+private extension LiveTimingView {
+    func status(at date: Date) -> String {
         guard model.scope == scope else { return String(localized: "Подключаемся…") }
         return switch model.connection {
         case .connecting: String(localized: "Подключаемся…")
@@ -310,11 +316,11 @@ struct LiveTimingView: View {
         }
     }
 
-    private func moscowDate(_ date: Date, time: Date.FormatStyle.TimeStyle = .standard) -> String {
+    func moscowDate(_ date: Date, time: Date.FormatStyle.TimeStyle = .standard) -> String {
         date.formatted(Date.FormatStyle(date: .numeric, time: time, timeZone: ArchiveTime.moscow))
     }
 
-    private func age(of date: Date, at now: Date) -> String? {
+    func age(of date: Date, at now: Date) -> String? {
         let interval = now.timeIntervalSince(date)
         guard interval >= -5 else { return nil }
         let seconds = Int(max(0, interval))

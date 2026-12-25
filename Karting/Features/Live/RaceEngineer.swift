@@ -8,6 +8,7 @@ struct EngineerAudioSession {
     let activate: () throws -> Void
     let deactivate: () -> Void
     var preparesSpeech = false
+    var makeUtterance: (EngineerSettings, String) -> AVSpeechUtterance? = { $0.utterance($1) }
 
     static let live = Self(outputPorts: {
         AVAudioSession.sharedInstance().currentRoute.outputs.map(\.portType)
@@ -21,6 +22,41 @@ struct EngineerAudioSession {
     }, preparesSpeech: true)
 }
 
+// A one-race request is bound to the identity that was selected before the grid appeared.
+struct EngineerRequest: Equatable {
+    enum Profile: Equatable {
+        case activityBox(String)
+        case archive(Int)
+        case primo(String)
+        #if DEBUG
+        case simulation
+        case nextHeat(NextHeatWait)
+        #endif
+    }
+
+    let scope: LiveTimingModel.Scope
+    let profile: Profile
+
+    var waitsForNextHeat: Bool {
+        #if DEBUG
+        if case .nextHeat = profile { return true }
+        #endif
+        return false
+    }
+
+    @MainActor static func own(in scope: LiveTimingModel.Scope, library: PilotLibrary, primo: PrimoSession) -> Self? {
+        if scope.track == .primo {
+            guard case .signedIn(let ranking) = primo.status else { return nil }
+            return Self(scope: scope, profile: .primo(ranking.memberID))
+        }
+        if scope.signedIntoActivityBox, let account = library.account(on: scope.track) {
+            return Self(scope: scope, profile: .activityBox(account.id))
+        }
+        guard let pilot = library.myProfile(on: scope.track) else { return nil }
+        return Self(scope: scope, profile: .archive(pilot.reference.id))
+    }
+}
+
 @MainActor @Observable
 final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
     var settings: EngineerSettings {
@@ -29,10 +65,11 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
                 UserDefaults.standard.set(data, forKey: EngineerSettings.key)
             }
             if settings.requiresHeadphones != oldValue.requiresHeadphones { refreshAudioRoute() }
-            if entry != nil { prepareVoice() }
+            if hasSession { prepareVoice() }
         }
     }
 
+    private(set) var waitingFor: EngineerRequest?
     private var announcements = RaceAnnouncements()
     var entry: PersonalRace? { announcements.entry }
     private(set) var startedAutomatically = false
@@ -48,6 +85,8 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
     var speechReady: Bool { player?.ready == true }
     var speechUnavailable: Bool { player?.unavailable == true }
     #endif
+    private var hasSession: Bool { entry != nil || waitingFor != nil }
+    var monitoredTrack: RaceTrack? { entry?.id ?? waitingFor?.scope.track }
     var outputRunning: Bool { player?.outputRunning == true }
     private var usePreparedSpeech: Bool {
         #if DEBUG
@@ -61,9 +100,15 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
     @ObservationIgnored private var active = false
     @ObservationIgnored private var interrupted = false
     @ObservationIgnored private var missingFeed = false
+    @ObservationIgnored private var lastOutputRetry = Date.distantPast
+    @ObservationIgnored private var lastWaitingCue = Date.distantPast
     @ObservationIgnored private var introductionPending = false
 
     init(settings: EngineerSettings = .load(), audio: EngineerAudioSession = .live, journal: EngineerJournal = .shared) {
+        #if DEBUG && targetEnvironment(simulator)
+        var settings = settings
+        if ProcessInfo.processInfo.arguments.contains("--simulate-grid") { settings.headphonesOnly = false }
+        #endif
         self.settings = settings
         self.audio = audio
         self.journal = journal
@@ -83,16 +128,52 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
         }
     }
 
+    func waitForMe(_ request: EngineerRequest) {
+        guard settings.enabled, entry == nil, waitingFor != request else { return }
+        cancelWait()
+        waitingFor = request
+        introductionPending = true
+        lastWaitingCue = .now
+        journal.record("Speech: waiting for race, club=\(request.scope.track.rawValue)")
+        refreshAudioRoute()
+    }
+
+    func cancelWait() {
+        if waitingFor != nil { reset() }
+    }
+
+    // Only candidates verified by PersonalTiming are eligible. Never follow a row by name.
+    func requestedRace(in candidates: [PersonalRace], profile: EngineerRequest?, now: Date = .now) -> PersonalRace? {
+        guard let request = waitingFor, !request.waitsForNextHeat else { return nil }
+        guard settings.enabled, request == profile else {
+            journal.record("Grid: settings or selected profile changed")
+            cancelWait()
+            return nil
+        }
+        return candidates.first { $0.scope == request.scope && ready($0, now: now) }
+    }
+
+    private func ready(_ race: PersonalRace, now: Date) -> Bool {
+        guard race.canStartEngineer, now.timeIntervalSince(race.received) < 90,
+              !race.race.timingIsStale(at: now) else { return false }
+        return race.race.phase(at: now) != .snapshot || race.race.supportsLapProgress(at: now)
+    }
+
     func shouldAutoStart(_ race: PersonalRace, now: Date = .now) -> Bool {
-        guard settings.enabled, settings.automaticStart, entry == nil, stoppedHeats[race.id] != race.bannerID,
-              race.canStartEngineer, !race.race.timingIsStale(at: now) else { return false }
-        if race.race.phase(at: now) == .snapshot && !race.race.supportsLapProgress(at: now) { return false }
-        return allowedRoute
+        settings.enabled && settings.automaticStart && entry == nil && waitingFor == nil &&
+            stoppedHeats[race.id] != race.bannerID && ready(race, now: now) && allowedRoute
     }
 
     func start(_ race: PersonalRace, automatically: Bool = false, selected: Bool = false) {
         guard settings.enabled, race.canStartEngineer else { return }
-        reset()
+        // Preserve the output opened before lock. Reopening it in the background can fail.
+        let continuing = waitingFor?.scope == race.scope && active && (!selected || waitingFor?.waitsForNextHeat == true)
+        if continuing {
+            waitingFor = nil
+            journal.record("Speech: transferring waiting audio to race")
+        } else {
+            reset()
+        }
         followsSelection = selected
         stoppedHeats[race.id] = nil
         startedAutomatically = automatically
@@ -101,13 +182,21 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
         journal.packet(race.received)
         introductionPending = true
         refreshAudioRoute()
+        if continuing && introductionPending { prepareVoice() }
     }
 
     private func prepareVoice() {
-        guard active, entry != nil else { return }
-        player?.prepare(settings) { [weak self] phrase in
-            guard let self, self.introductionPending, self.entry != nil, self.active, self.allowedRoute else { return }
+        guard active, hasSession else { return }
+        let phrases = EngineerPhrases(settings: settings)
+        if player == nil, waitingFor != nil, introductionPending {
+            introductionPending = false
+            issue = speakDirectly(phrases.waiting)
+        }
+        player?.prepare(settings, waiting: waitingFor != nil) { [weak self] phrase in
+            guard let self, self.introductionPending, self.hasSession, self.active, self.allowedRoute,
+                  phrase == (self.waitingFor != nil ? phrases.waiting : phrases.introduction) else { return }
             self.introductionPending = false
+            if self.waitingFor != nil { self.lastWaitingCue = .now }
             self.journal.record("Speech: introduction")
             self.issue = self.speak(phrase)
         }
@@ -146,6 +235,7 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
     }
 
     func reset() {
+        waitingFor = nil
         if entry != nil { journal.record("Session closed") }
         interrupted = false
         missingFeed = false
@@ -166,11 +256,44 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
     }
 
     private func releaseAudio() {
+        if waitingFor != nil {
+            introductionPending = true
+            player?.clearVocabulary()
+        }
         player?.stop()
         guard active else { return }
         active = false
         audio.deactivate()
         journal.record("Audio: released")
+    }
+}
+
+extension RaceEngineer {
+    // A Bluetooth handoff can stop the output graph without an interruption callback.
+    func recoverOutput() {
+        guard hasSession, !outputRunning, !interrupted, current == nil, allowedRoute,
+              usePreparedSpeech, let player else { return }
+        guard Date.now.timeIntervalSince(lastOutputRetry) >= 12 else { return }
+        lastOutputRetry = .now
+        if !active { issue = prepareAudio(); return }
+        if introductionPending { return }
+        if waitingFor != nil { player.acknowledgeWait { allowedRoute && !interrupted } }
+        if entry != nil && player.ready {
+            introductionPending = true
+            prepareVoice()
+        }
+    }
+
+    // A real status update lets the driver distinguish a missing match from a lost board.
+    func reportWaiting(connected: Bool, now: Date = .now) {
+        guard waitingFor != nil, now.timeIntervalSince(lastWaitingCue) >= 45,
+              allowedRoute, !interrupted, current == nil else { return }
+        lastWaitingCue = now
+        if let error = prepareAudio() { issue = error; return }
+        guard !introductionPending else { return }
+        let phrases = EngineerPhrases(settings: settings)
+        journal.record("Speech: grid status, connected=\(connected)")
+        issue = speak(connected ? phrases.listening : phrases.disconnected)
     }
 
     @objc private nonisolated func routeChanged() {
@@ -178,7 +301,7 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
     }
 
     private func refreshAudioRoute() {
-        guard entry != nil || current != nil else { return }
+        guard hasSession || current != nil else { return }
         journal.record("Audio route: \(audio.outputPorts().map(\.rawValue).joined(separator: ","))")
         issue = prepareAudio()
     }
@@ -192,14 +315,14 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
     }
 
     func handleInterruption(began: Bool, resume: Bool) {
-        guard entry != nil || current != nil else { return }
+        guard hasSession || current != nil else { return }
         journal.record("Audio interruption: began=\(began), resume=\(resume)")
         interrupted = began || !resume
         if began {
             active = false // iOS has already deactivated the session.
             stopSpeech()
         }
-        if entry != nil {
+        if hasSession {
             issue = prepareAudio()
         } else {
             interrupted = false
@@ -215,6 +338,7 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
             self.synthesizer = nil
             self.player?.stop()
             self.player?.clearVocabulary()
+            self.introductionPending = self.hasSession
             self.interrupted = false
             self.refreshAudioRoute()
         }
@@ -227,6 +351,9 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
                 try audio.activate()
                 active = true
                 journal.record("Audio: active")
+                if waitingFor != nil && usePreparedSpeech {
+                    player?.acknowledgeWait { allowedRoute && !interrupted }
+                }
                 prepareVoice()
             } catch {
                 journal.record("Audio: activation failed code=\((error as NSError).code)")
@@ -250,7 +377,7 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
                 guard let self, self.current == token else { return }
                 self.current = nil
                 if !success { self.issue = String(localized: "Не удалось воспроизвести объявление.") }
-                if self.entry == nil { self.releaseAudio() }
+                if !self.hasSession { self.releaseAudio() }
             }) {
                 current = token
                 return nil
@@ -267,10 +394,10 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
     }
 
     private func speakDirectly(_ text: String) -> String? {
-        player?.stop()
-        guard let utterance = settings.utterance(text) else {
+        player?.cancelAnnouncement()
+        guard let utterance = audio.makeUtterance(settings, text) else {
             journal.record("Speech: voice unavailable")
-            if entry == nil { releaseAudio() }
+            if !hasSession { releaseAudio() }
             return String(localized: "Выбранный голос недоступен.")
         }
         let speaker = synthesizer ?? AVSpeechSynthesizer()
@@ -310,7 +437,7 @@ extension RaceEngineer {
             guard let self, self.current == id else { return }
             self.current = nil
             self.journal.record(cancelled ? "Speech: cancelled" : "Speech: completed")
-            if self.entry == nil { self.releaseAudio() }
+            if !self.hasSession { self.releaseAudio() }
         }
     }
 }

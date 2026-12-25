@@ -283,7 +283,9 @@ private struct PersonalRaceTestSettings: View {
                     if monitor.simulation != nil {
                         Text(active.race.name)
                         LabeledContent("Круги", value: "\(active.driver.laps ?? 0) / 24")
-                        if active.canStartEngineer && engineer.settings.enabled {
+                        if engineer.waitingFor != nil {
+                            Text("Ожидание вашего заезда")
+                        } else if active.canStartEngineer && engineer.settings.enabled {
                             RaceVoiceControls(monitor: monitor, race: active, showingSettings: $showingSettings)
                         } else if !active.canStartEngineer {
                             Text("Финиш")
@@ -298,7 +300,13 @@ private struct PersonalRaceTestSettings: View {
                     Button("Тестовый заезд на 12 минут", systemImage: "play.circle") {
                         monitor.startSimulation(on: track, audioOnly: audioOnly)
                     }
-                    .disabled(monitor.engineer.entry != nil)
+                    .disabled(engineer.entry != nil || engineer.waitingFor != nil)
+                    if audioOnly {
+                        Button("Тест со стартом через минуту", systemImage: "timer") {
+                            monitor.startSimulation(on: track, delay: 60)
+                        }
+                        .disabled(engineer.entry != nil || engineer.waitingFor != nil || !engineer.settings.enabled)
+                    }
                 } footer: {
                     if audioOnly {
                         Text("Без системной задачи. Дождитесь приветствия и готовности голоса, затем заблокируйте экран.")

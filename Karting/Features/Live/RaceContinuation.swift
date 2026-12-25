@@ -1,7 +1,80 @@
-#if DEBUG
-import BackgroundTasks
+import ActivityKit
 import KartingCore
 import UIKit
+
+#if DEBUG
+import BackgroundTasks
+
+// Bind the test to the board that was visible when the user armed it. A socket
+// reconnect or a different provider's identifier must not count as a new heat.
+final class NextHeatWait: Equatable {
+    static func == (lhs: NextHeatWait, rhs: NextHeatWait) -> Bool { lhs === rhs }
+
+    private struct Baseline {
+        let heat: LiveHeat?
+        let slot: Date?
+        let connection: Int
+
+        init(_ race: LiveRace, connection: Int, startedLater: Bool = false) {
+            self.connection = connection
+            heat = startedLater || race.flag == .waiting ? nil : LiveHeat(race)
+            slot = race.rankingSlot ?? race.startedAt
+        }
+    }
+
+    private var baselines: [LiveTimingOrigin: Baseline] = [:]
+    private let armedAt = Date.now
+
+    @MainActor init(board: LiveTimingModel, scope: LiveTimingModel.Scope) {
+        if board.scope == scope, let race = board.race, let origin = board.origin {
+            baselines[origin] = Baseline(race, connection: board.connectionNumber)
+        }
+    }
+
+    @MainActor func select(from board: LiveTimingModel, scope: LiveTimingModel.Scope, now: Date) -> PersonalRace? {
+        guard board.scope == scope, board.connection == .connected, let race = board.race,
+              let origin = board.origin, let received = board.lastPacketAt, received >= armedAt,
+              now.timeIntervalSince(received) < 90, !race.timingIsStale(at: now) else { return nil }
+        // Apex generates a fresh UUID on every connection, even for the same race.
+        let previous = baselines[origin]
+        if previous == nil || (scope.track == .primo && previous?.connection != board.connectionNumber) {
+            // If armed while connecting, only accept the first populated snapshot
+            // when its timestamp independently confirms a start after the tap.
+            let startedLater = (race.rankingSlot ?? race.startedAt ?? .distantPast) >= armedAt
+            baselines[origin] = Baseline(race, connection: board.connectionNumber, startedLater: startedLater)
+        }
+        guard let baseline = baselines[origin], race.supportsLapProgress(at: now) else { return nil }
+        if let heat = baseline.heat {
+            if let slot = baseline.slot, let next = race.rankingSlot ?? race.startedAt {
+                guard next > slot else { return nil }
+            } else if heat == LiveHeat(race) { return nil }
+        }
+        return board.engineerEntries(now: now).randomElement()
+    }
+}
+
+extension PersonalRaceMonitor {
+    func waitForNextHeat(in scope: LiveTimingModel.Scope) {
+        guard testPilot == nil, engineer.entry == nil, engineer.settings.enabled else { return }
+        let wait = NextHeatWait(board: board(scope.track), scope: scope)
+        engineer.waitForMe(EngineerRequest(scope: scope, profile: .nextHeat(wait)))
+        EngineerJournal.shared.record("Grid: random pilot in next heat, club=\(scope.track.rawValue)")
+    }
+
+    @discardableResult
+    func startNextHeatIfReady(now: Date = .now) -> Bool {
+        guard let request = engineer.waitingFor, case .nextHeat(let wait) = request.profile else { return false }
+        let model = board(request.scope.track)
+        guard model.scope == nil || model.scope == request.scope else {
+            engineer.cancelWait()
+            return false
+        }
+        guard let selected = wait.select(from: model, scope: request.scope, now: now) else { return false }
+        engineer.start(selected, selected: true)
+        EngineerJournal.shared.record("Grid: random pilot selected, audio=\(engineer.outputRunning)")
+        return engineer.selectedEntry != nil
+    }
+}
 
 struct EngineerTestRace {
     let scope: LiveTimingModel.Scope
@@ -24,8 +97,9 @@ struct EngineerTestRace {
                                 averageLap: laps == 0 ? 30_000 : nil,
                                 previousLap: laps < 2 ? nil : (odd ? 31_000 : 29_000),
                                 lapStartedAt: finished ? nil : crossing)
-        let race = LiveRace(id: id, name: String(localized: "Тестовый заезд на 12 минут"), drivers: [driver],
-                            flag: finished ? .finished : .running, lastNewLap: crossing,
+        let race = LiveRace(id: id, name: String(localized: "Тестовый заезд на 12 минут"), drivers: date < start ? [] : [driver],
+                            flag: date < start ? .waiting : (finished ? .finished : .running),
+                            lastNewLap: date < start ? nil : crossing,
                             progress: .remainingTime(seconds: duration - elapsed), progressObservedAt: date,
                             startedAt: start, ranking: .position)
         return PersonalRace(scope: scope, driver: driver, race: race, origin: .standard, received: date)
@@ -211,3 +285,74 @@ final class RaceContinuation {
     }
 }
 #endif
+
+@MainActor
+final class RaceActivityPublisher {
+    typealias Live = Activity<RaceActivityAttributes>
+    private var lastMatch: Date? = .now
+    private var requested: RaceActivityAttributes?
+    private var dismissed: RaceActivityAttributes?
+
+    func isActive(_ race: PersonalRace) -> Bool {
+        Live.activities.contains { $0.attributes.matches(race.attributes) && $0.activityState == .active }
+    }
+
+    func updateInBackground(_ race: PersonalRace) async -> Bool {
+        await Self.updateExisting(race.attributes, state: race.state)
+    }
+
+    func refresh(_ race: PersonalRace?, immediately: Bool = false) async {
+        // Allow a short reconnect or a partial roster without recreating the island.
+        guard let race else {
+            guard immediately || lastMatch.map({ Date.now.timeIntervalSince($0) > 20 }) == true else { return }
+            lastMatch = nil
+            for item in Live.activities { await item.end(nil, dismissalPolicy: .immediate) }
+            requested = nil
+            if immediately { dismissed = nil }
+            return
+        }
+        lastMatch = .now
+        let attributes = race.attributes
+        for item in Live.activities where !item.attributes.matches(attributes) {
+            await item.end(nil, dismissalPolicy: .immediate)
+        }
+        guard !Task.isCancelled, ActivityAuthorizationInfo().areActivitiesEnabled,
+              dismissed?.matches(attributes) != true else { return }
+        let state = race.state
+        let content = ActivityContent(state: state, staleDate: race.received.addingTimeInterval(90))
+        if await Self.updateExisting(attributes, state: state) {
+            requested = attributes
+        } else {
+            guard !Task.isCancelled, UIApplication.shared.applicationState == .active else { return }
+            if requested?.matches(attributes) == true {
+                // A user-dismissed activity disappears from Activity.activities.
+                dismissed = attributes
+                return
+            }
+            do {
+                _ = try Live.request(attributes: attributes, content: content, pushType: nil)
+                requested = attributes
+            } catch {
+                // ActivityKit may deny a request. The in-app shortcut remains available.
+                dismissed = attributes
+            }
+        }
+    }
+
+    // Keep ActivityKit handles on the executor that performs the asynchronous update.
+    nonisolated private static func updateExisting(_ attributes: RaceActivityAttributes,
+                                                   state: RaceActivityAttributes.ContentState) async -> Bool {
+        guard let item = Live.activities.first(where: { $0.attributes.matches(attributes) }) else { return false }
+        var previous = item.content.state
+        let age = state.updatedAt.timeIntervalSince(previous.updatedAt)
+        previous.updatedAt = state.updatedAt
+        if previous != state || age >= 30 {
+            await item.update(ActivityContent(state: state, staleDate: state.updatedAt.addingTimeInterval(90)))
+        }
+        return true
+    }
+}
+
+extension RaceActivityAttributes {
+    func matches(_ other: Self) -> Bool { track == other.track && race == other.race }
+}

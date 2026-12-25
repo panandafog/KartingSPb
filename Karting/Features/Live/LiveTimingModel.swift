@@ -22,6 +22,11 @@ final class LiveTimingModel {
     private(set) var scope: Scope?
     @ObservationIgnored private var listener: Task<Void, Error>?
     @ObservationIgnored private var attemptStarted = Date.distantPast
+    @ObservationIgnored private var lastGridReport = Date.distantPast
+    @ObservationIgnored private var lastGridState = ""
+    #if DEBUG
+    private(set) var connectionNumber = 0
+    #endif
     private var estimates = LiveLapEstimates()
     var initialLapStarts: [String: Date] { estimates.initialLapStarts }
     var typicalLapDuration: TimeInterval? { estimates.typicalLapDuration }
@@ -119,6 +124,33 @@ final class LiveTimingModel {
         }
     }
 
+    func checkGrid(matched: Bool, now: Date = .now) {
+        let age = lastPacketAt.map { Int(now.timeIntervalSince($0)) } ?? -1
+        let rows = race?.drivers ?? []
+        let ids = rows.filter { $0.activityBoxPersonID != nil }.count
+        let phase = race.map { String(describing: $0.phase(at: now)) } ?? "empty"
+        let source = origin.map { String(describing: $0) } ?? "none"
+        let state = "\(connection) \(source) \(phase) rows=\(rows.count) ids=\(ids) links=\(links.count) matched=\(matched)"
+        let elapsed = lastGridReport == .distantPast ? 0 : now.timeIntervalSince(lastGridReport)
+        if elapsed >= 30 || state != lastGridState {
+            EngineerJournal.shared.record("Grid: \(state) packetAge=\(age) gap=\(min(Int(elapsed), 999))")
+            lastGridReport = now
+            lastGridState = state
+        }
+        // A public fallback can stay connected for an entire heat without any person IDs.
+        // Leave it enough time to match an archive profile, then retry the primary feed.
+        if !matched, scope?.signedIntoActivityBox == true, origin == .standard, connection == .connected,
+           now.timeIntervalSince(attemptStarted) >= 25, let listener, !listener.isCancelled {
+            EngineerJournal.shared.record("Grid: retrying Activity Box after public fallback")
+            connection = .reconnecting
+            listener.cancel()
+        }
+    }
+
+    var hasRecentTiming: Bool {
+        connection == .connected && lastPacketAt.map { Date.now.timeIntervalSince($0) < 45 } == true
+    }
+
     // A socket may answer ping frames without delivering timing data.
     func recoverSilentFeed(now: Date = .now) {
         guard let listener, !listener.isCancelled,
@@ -158,7 +190,7 @@ final class LiveTimingModel {
             guard !Task.isCancelled, self.scope == scope else { return }
             listener = nil
             if let lastPacketAt, lastPacketAt >= attemptStarted { retryDelay = 2 }
-            if engineer.entry?.scope == scope {
+            if engineer.monitoredTrack == scope.track {
                 retryDelay = min(retryDelay, 5)
                 if case .failure(let error) = result {
                     EngineerJournal.shared.record("Timing: disconnected code=\((error as NSError).code), retry in \(retryDelay)s")
@@ -205,6 +237,12 @@ final class LiveTimingModel {
                 }
                 EngineerJournal.shared.record("Timing: connected, waiting for packet")
             }
+            #if DEBUG
+            connectionNumber += 1
+            #endif
+            if engineer.waitingFor?.scope == scope {
+                EngineerJournal.shared.record("Grid: connected to \(origin)")
+            }
             if self.origin != origin { resetRace() }
             lastPacketAt = nil
             estimates = LiveLapEstimates()
@@ -234,7 +272,7 @@ final class LiveTimingModel {
 
     #if DEBUG
     func simulate(_ sample: PersonalRace) {
-        if race?.drivers.first?.laps != sample.driver.laps {
+        if race?.drivers.first?.laps != sample.race.drivers.first?.laps {
             EngineerJournal.shared.record("Simulation: lap \(sample.driver.laps ?? 0)")
         }
         scope = sample.scope
@@ -296,5 +334,29 @@ final class LiveTimingModel {
         publicBoard = nil
         links = LiveBoardLinks()
         estimates = LiveLapEstimates()
+    }
+}
+
+extension LiveTimingModel {
+    // Locked screens may not recompute the SwiftUI task ID when a new grid arrives.
+    // Poll the model independently. Never block timing or audio on a rankings request.
+    func watchEngineerIdentity(accounts: any ActivityBoxAccounts, engineer: RaceEngineer) async {
+        guard let track = engineer.monitoredTrack else { return }
+        var previous: PortraitRequest?
+        var next = Date.distantPast
+        while !Task.isCancelled, engineer.monitoredTrack == track {
+            if connection == .connected, let request = portraitRequest, request.track == engineer.monitoredTrack,
+               request != previous || (!request.finished && Date.now >= next) {
+                previous = request
+                await refreshPortraits(request, accounts: accounts)
+                guard !Task.isCancelled else { return }
+                next = Date.now.addingTimeInterval(engineer.waitingFor == nil ? 60 : 25)
+                EngineerJournal.shared.record("Timing: ranking evidence available=\(racePortraits != nil)")
+            }
+            do { try await Task.sleep(for: .seconds(3)) } catch { return }
+        }
+        if !Task.isCancelled, engineer.monitoredTrack == nil {
+            await accounts.setEngineerTrack(nil)
+        }
     }
 }

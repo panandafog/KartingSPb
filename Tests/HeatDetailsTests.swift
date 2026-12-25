@@ -696,6 +696,40 @@ struct HeatDetailsTests {
 }
 
 struct ActivityBoxVenueRoutingTests {
+    private final class LockingStorage: ActivityBoxTrackStorage, @unchecked Sendable {
+        private let lock = NSLock()
+        private var locked = false
+        let data: Data
+        init(_ value: ActivityBoxSession) throws { data = try JSONEncoder().encode(value) }
+        func lockPhone() { lock.withLock { locked = true } }
+        func load(for track: RaceTrack) throws -> Data? {
+            guard !lock.withLock({ locked }) else { throw ActivityBoxAccountError.storage }
+            return track == .premium ? data : nil
+        }
+        func save(_ data: Data, for track: RaceTrack) throws { throw ActivityBoxAccountError.storage }
+        func remove(for track: RaceTrack) {}
+    }
+
+    @Test func lockedTimingReconnectUsesOnlyTheActiveClubUntilEngineerStops() async throws {
+        let routes = ["livetiming.settings": "live", "ranking.settingsV2": "rank-settings", "ranking.recordsV2": "records"]
+            .mapValues { ActivityBoxSession.Route(method: "GET", url: "api/\($0)/{clientKey}") }
+        var session = ActivityBoxSession(host: "mobile-api8.sms-timing.com", venue: "premium", accessToken: "fixture",
+                                         version: "fixture", routes: routes, deviceToken: "device-premium")
+        session.scannedCode = "fixture"
+        let storage = try LockingStorage(session)
+        let client = ActivityBoxAccountClient(http: VenueTransport(venue: "premium", includesRankings: true), keychain: storage)
+        let service: any ActivityBoxAccounts = client
+        await service.setEngineerTrack(.premium)
+        #expect(await client.timingSession?.session.scannedCode == nil)
+        storage.lockPhone()
+        #expect(try await client.liveEndpoint(on: .premium).subscription == "START RACE 1@premium")
+        #expect(await client.racePortraits(on: .premium, startedAt: .now) != nil)
+        await #expect(throws: ActivityBoxAccountError.storage) { try await client.liveEndpoint(on: .revo) }
+        await #expect(throws: ActivityBoxAccountError.storage) { try await client.recentRaces(on: .premium) }
+        await service.setEngineerTrack(nil)
+        await #expect(throws: ActivityBoxAccountError.storage) { try await client.liveEndpoint(on: .premium) }
+    }
+
     @Test(arguments: [RaceTrack.narvskaya, .drive, .pulkovo, .revo])
     func readsTheSelectedVenuesHistoryAndLiveSettings(track: RaceTrack) async throws {
         let venue = track.rawValue

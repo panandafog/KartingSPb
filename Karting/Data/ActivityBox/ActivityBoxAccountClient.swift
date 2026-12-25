@@ -7,6 +7,8 @@ actor ActivityBoxAccountClient: ActivityBoxAccounts {
         let profile: ActivityBoxProfile
     }
     let http: any HTTPTransport
+    @TaskLocal static var timingRead = false
+    var timingSession: (track: RaceTrack, session: ActivityBoxSession)?
     private let keychain: any ActivityBoxTrackStorage
     private let profileCache: any ActivityBoxTrackStorage
     private let signInCodeStore: any ActivityBoxTrackStorage
@@ -40,10 +42,6 @@ actor ActivityBoxAccountClient: ActivityBoxAccounts {
         self.keychain = keychain
         self.profileCache = profileCache
         self.signInCodeStore = signInCodeStore
-    }
-
-    func hasSavedSession(on track: RaceTrack) throws -> Bool {
-        try savedSession(on: track)?.deviceToken != nil
     }
 
     func raceLicenseDebugReport(on track: RaceTrack) -> String {
@@ -135,6 +133,7 @@ extension ActivityBoxAccountClient {
         for renewal in renewals.values { renewal.task.cancel() }
         renewals.removeAll()
         pending.removeAll()
+        timingSession = nil
         temporary.removeAll()
         raceLicenseDebug.removeAll()
         historicalRankings = HistoricalRankingCache()
@@ -155,6 +154,7 @@ extension ActivityBoxAccountClient {
     }
 
     private func clearAuthorization(on track: RaceTrack) throws {
+        if timingSession?.track == track { timingSession = nil }
         temporary[track] = nil
         try keychain.remove(for: track)
         historicalRankings = HistoricalRankingCache()
@@ -167,12 +167,20 @@ extension ActivityBoxAccountClient {
             temporary[track]?.session = session
         } else {
             try keychain.save(JSONEncoder().encode(session), for: track)
+            if timingSession?.track == track { cacheTimingSession(session, on: track) }
         }
     }
 
     func savedSession(on track: RaceTrack) throws -> ActivityBoxSession? {
         if let login = temporary[track] { return login.session }
-        guard let data = try keychain.load(for: track) else { return nil }
+        let stored: Data?
+        do {
+            stored = try keychain.load(for: track)
+        } catch ActivityBoxAccountError.storage {
+            guard Self.timingRead, let timingSession, timingSession.track == track else { throw ActivityBoxAccountError.storage }
+            return timingSession.session
+        }
+        guard let data = stored else { return nil }
         return try JSONDecoder().decode(ActivityBoxSession.self, from: data)
     }
 }
@@ -316,6 +324,9 @@ extension ActivityBoxAccountClient {
         if !current.matchesTokens(rejected) { return current }
         if let renewal = renewals[track] { return try await renewal.task.value }
         // Only interactive reads should start a shared login outside the refresh budget.
+        guard !Self.timingRead || temporary[track] != nil || (try? keychain.load(for: track)) != nil else {
+            throw ActivityBoxAccountError.signInRequired
+        }
         guard HTTPRequestBudget.current == nil else { throw ActivityBoxAccountError.signInRequired }
         guard !signingIn.contains(track) else { throw ActivityBoxAccountError.busy }
         let email = current.scannedCode == nil ? current.signInAddress?.email : nil
@@ -360,6 +371,9 @@ extension ActivityBoxAccountClient {
             try Task.checkCancellation()
             if remember {
                 try keychain.save(JSONEncoder().encode(session), for: track)
+                if timingSession?.track == track {
+                    if renewing == nil { timingSession = nil } else { cacheTimingSession(session, on: track) }
+                }
                 temporary[track] = nil
                 if let email = login.email { try? saveSignInCode(code, for: email, on: track) }
             } else {
@@ -368,6 +382,7 @@ extension ActivityBoxAccountClient {
                     try keychain.remove(for: track)
                     if let email = login.email { try removeCode(for: email, on: track) }
                 }
+                if timingSession?.track == track { timingSession = nil }
                 temporary[track] = TemporaryLogin(session: session, code: code)
             }
             if renewing == nil {
