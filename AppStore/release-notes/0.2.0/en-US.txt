@@ -1,0 +1,5 @@
+- Follow your race on the Lock Screen with Live Activities. See your kart number, position, best lap and lap progress.
+- Start the experimental voice race engineer from Live. You can ask it to wait for your race before the start. Connect headphones to hear lap times and position updates.
+- Customize Driver Display and the finish screen. Compare up to five sectors when the track publishes them.
+- Open your Activity Box race license from Profile to check in at the club. We fixed the license QR code and moved phone sign-in to the “…” menu.
+- View recent races and profiles while fresh data loads.
