@@ -9,7 +9,6 @@ struct ActivityBoxRaceLicenseView: View {
     let signInCode: String?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
-    @State private var transfer = false
     @Environment(\.demo) private var demo
     private let portraitSize: CGFloat = 72
 
@@ -19,7 +18,7 @@ struct ActivityBoxRaceLicenseView: View {
                 if demo.active {
                     Text("Демо · Лицензия недействительна").font(.headline).foregroundStyle(.secondary)
                 }
-                if let image = qrImage {
+                if let image = KartingQRCode.image(for: payload) {
                     licenseCard(image)
                         .padding(.top, portraitSize / 2)
                 } else {
@@ -28,10 +27,7 @@ struct ActivityBoxRaceLicenseView: View {
             }
             .safeAreaPadding(16)
             .background(Color(uiColor: .systemGroupedBackground))
-            .onChange(of: scenePhase) { _, phase in
-                if phase != .active { transfer = false }
-            }
-            .navigationTitle(transfer ? Text("QR-код входа") : Text("Гоночная лицензия"))
+            .navigationTitle("Гоночная лицензия")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -61,21 +57,12 @@ struct ActivityBoxRaceLicenseView: View {
                     .interpolation(.none)
                     .resizable()
                     .scaledToFit()
-                if let signInCode {
-                    if scenePhase == .active {
-                        Text(verbatim: signInCode)
-                            .font(.title3.monospaced())
-                            .foregroundStyle(.black)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.65)
-                    }
-                    if transferPayload != nil {
-                        Button { transfer.toggle() } label: {
-                            if transfer { Text("Вернуться к лицензии") } else { Text("QR-код входа") }
-                        }
-                        .font(.subheadline)
-                        .foregroundStyle(.blue)
-                    }
+                if let signInCode, scenePhase == .active {
+                    Text(verbatim: signInCode)
+                        .font(.title3.monospaced())
+                        .foregroundStyle(.black)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.65)
                 }
             }
         }
@@ -92,10 +79,57 @@ struct ActivityBoxRaceLicenseView: View {
         .privacySensitive()
         .frame(maxWidth: .infinity)
     }
+}
 
-    private var transferPayload: String? {
-        signInCode.flatMap { LicenseScan.transferPayload(license: payload, code: $0) }
+struct PhoneSignInQRView: View {
+    let club: String
+    let payload: String
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 20) {
+                    Label(club, systemImage: "iphone.gen3")
+                        .font(.headline)
+                    Text("Не показывайте этот код на ресепшене. Он даёт доступ к вашему аккаунту.")
+                        .font(.subheadline.weight(.semibold))
+                        .padding()
+                        .frame(maxWidth: .infinity)
+                        .background(.orange.opacity(0.13), in: RoundedRectangle(cornerRadius: 16))
+                    if scenePhase == .active {
+                        if let image = KartingQRCode.image(for: payload) {
+                            Image(image, scale: 1, label: Text("QR-код входа"))
+                                .interpolation(.none)
+                                .resizable()
+                                .scaledToFit()
+                                .padding(24)
+                                .background(.white, in: RoundedRectangle(cornerRadius: 20))
+                                .frame(maxWidth: 310)
+                                .privacySensitive()
+                        } else {
+                            Text("Не удалось показать QR-код.")
+                        }
+                    }
+                    Text("На другом телефоне выберите этот клуб и отсканируйте код на экране входа.")
+                        .foregroundStyle(.secondary)
+                }
+                .multilineTextAlignment(.center)
+                .padding()
+                .frame(maxWidth: 440)
+                .frame(maxWidth: .infinity)
+            }
+            .navigationTitle("QR-код входа")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Готово") { dismiss() }
+                }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .background { dismiss() }
+            }
+        }
     }
-
-    private var qrImage: CGImage? { KartingQRCode.image(for: transfer ? transferPayload ?? payload : payload) }
 }

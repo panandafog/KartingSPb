@@ -14,6 +14,7 @@ struct ActivityBoxProfileView: View {
     @State private var scanning = false
     @State private var scan: String?
     @State private var showingRaceLicense = false
+    @State private var showingPhoneSignIn = false
     @State private var showingSavedProfile = false
     @State private var ready = false
     @State private var loading = false
@@ -47,7 +48,20 @@ struct ActivityBoxProfileView: View {
         }
         .navigationTitle("Профиль")
         #if DEBUG
-        .modifier(DebugOptionsToolbar(report: { await services.activityBoxAccounts.raceLicenseDebugReport(on: track) }))
+        .modifier(DebugOptionsToolbar(report: { await services.activityBoxAccounts.raceLicenseDebugReport(on: track) },
+                                      primaryAction: phoneSignInButton))
+        #else
+        .toolbar {
+            if let phoneSignInButton {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        phoneSignInButton
+                    } label: {
+                        Label("Параметры экрана", systemImage: "ellipsis.circle")
+                    }
+                }
+            }
+        }
         #endif
         .refreshTab(id: track, every: 120) {
             if !ready || personalPilot != nil { await loadAccount(allowCache: true) }
@@ -59,6 +73,11 @@ struct ActivityBoxProfileView: View {
             LicenseScanner(club: track.name) { value in
                 scan = value
                 action = .scan
+            }
+        }
+        .sheet(isPresented: $showingPhoneSignIn) {
+            if let phoneSignInPayload {
+                PhoneSignInQRView(club: track.name, payload: phoneSignInPayload)
             }
         }
         .sheet(isPresented: $showingRaceLicense) {
@@ -76,6 +95,18 @@ struct ActivityBoxProfileView: View {
             guard let action else { return }
             await perform(action)
             if !Task.isCancelled { self.action = nil }
+        }
+    }
+
+    private var phoneSignInPayload: String? {
+        guard !demo.active, personalPilot != nil, let raceLicenseQR, let raceLicenseSignInCode else { return nil }
+        return LicenseScan.transferPayload(license: raceLicenseQR, code: raceLicenseSignInCode)
+    }
+
+    private var phoneSignInButton: Button<Label<Text, Image>>? {
+        guard phoneSignInPayload != nil else { return nil }
+        return Button { showingPhoneSignIn = true } label: {
+            Label("QR для входа на другом телефоне", systemImage: "qrcode")
         }
     }
 
@@ -381,6 +412,9 @@ extension ActivityBoxProfileView {
         if account == nil { snapshots.history[track] = nil }
         personalPilot = account.map { PersonalPilotPresentation(account: $0) }
         if raceLicenseQR != account?.raceLicenseQR { showingRaceLicense = false }
+        if raceLicenseQR != account?.raceLicenseQR || raceLicenseSignInCode != account?.raceLicenseSignInCode {
+            showingPhoneSignIn = false
+        }
         raceLicenseQR = account?.raceLicenseQR
         raceLicenseSignInCode = account?.raceLicenseSignInCode
         showingSavedProfile = false

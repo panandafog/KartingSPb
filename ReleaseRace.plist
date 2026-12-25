@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
     <key>NSCameraUsageDescription</key>
-    <string>Камера нужна для входа по QR-коду вашей гоночной лицензии.</string>
+    <string>Камера нужна, чтобы отсканировать QR-код входа с другого телефона.</string>
     <key>UIBackgroundModes</key>
     <array>
         <string>audio</string>

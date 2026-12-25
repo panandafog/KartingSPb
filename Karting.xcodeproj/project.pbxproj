@@ -1165,7 +1165,7 @@
 			repositoryURL = "https://github.com/panandafog/KartingCore.git";
 			requirement = {
 				kind = exactVersion;
-				version = 0.14.1;
+				version = 0.14.2;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */

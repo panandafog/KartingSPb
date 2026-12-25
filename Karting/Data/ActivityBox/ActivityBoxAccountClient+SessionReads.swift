@@ -51,8 +51,8 @@ extension ActivityBoxAccountClient {
         var refreshedWithCurrentMetadata = session
         savedWithCurrentMetadata.signInAddress = current.signInAddress
         refreshedWithCurrentMetadata.signInAddress = current.signInAddress
-        savedWithCurrentMetadata.raceLicenseTag = current.raceLicenseTag
-        refreshedWithCurrentMetadata.raceLicenseTag = current.raceLicenseTag
+        savedWithCurrentMetadata.copyRaceLicense(from: current)
+        refreshedWithCurrentMetadata.copyRaceLicense(from: current)
         guard current == savedWithCurrentMetadata || current == refreshedWithCurrentMetadata else { return nil }
         if current == savedWithCurrentMetadata, refreshedWithCurrentMetadata != current {
             try storeSession(refreshedWithCurrentMetadata, on: track)

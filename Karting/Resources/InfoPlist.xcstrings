@@ -7,13 +7,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The camera scans your race license QR code to sign you in."
+            "value" : "The camera scans the sign-in QR code on your other phone."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Камера нужна для входа по QR-коду вашей гоночной лицензии."
+            "value" : "Камера нужна, чтобы отсканировать QR-код входа с другого телефона."
           }
         }
       }

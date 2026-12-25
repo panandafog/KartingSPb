@@ -23,13 +23,68 @@
         }
       }
     },
-    "Вернуться к лицензии" : {
+    "QR для входа на другом телефоне" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Back to license"
+            "value" : "QR code for sign-in on another phone"
+          }
+        }
+      }
+    },
+    "Не показывайте этот код на ресепшене. Он даёт доступ к вашему аккаунту." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep this code private. It grants access to your account. Do not show it at reception."
+          }
+        }
+      }
+    },
+    "На другом телефоне выберите этот клуб и отсканируйте код на экране входа." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On your other phone, select this club and scan the code on the sign-in screen."
+          }
+        }
+      }
+    },
+    "Не удалось показать QR-код." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not display this QR code."
+          }
+        }
+      }
+    },
+    "На телефоне, где вы уже вошли, откройте «Профиль» → «…» → «QR для входа на другом телефоне»." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On the phone where you’re signed in, open Profile → … → QR code for sign-in on another phone."
+          }
+        }
+      }
+    },
+    "Отсканируйте QR-код входа из меню «…» в профиле." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan the sign-in QR code from the … menu in your profile."
           }
         }
       }
@@ -85,17 +140,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The club rejected this code. Try the sign-in QR code or sign in by email."
-          }
-        }
-      }
-    },
-    "Покажите QR-код своей лицензии с другого телефона." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Scan your own race license QR code from another phone."
           }
         }
       }

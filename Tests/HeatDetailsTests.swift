@@ -937,6 +937,11 @@ struct ActivityBoxCachedAccountTests {
     func recoversRaceLicenseForAnExistingSessionAndKeepsItScopedToTheTrack() async throws {
         let sessions = try makeSessions(includesRaceLicenseStatus: true)
         let cache = MemoryTrackStorage()
+        let saved = try #require(sessions.load(for: .premium))
+        var legacy = try JSONDecoder().decode(ActivityBoxSession.self, from: saved)
+        legacy.raceLicenseTag = "oldcode1"
+        sessions.save(try JSONEncoder().encode(legacy), for: .premium)
+        #expect(legacy.raceLicenseQR == nil)
         let tag = "00000000-0000-4000-8000-000000000001"
         let transport = ProfileTransport(raceLicenseTags: [.premium: tag, .narvskaya: "short-tag"])
         let client = ActivityBoxAccountClient(http: transport, keychain: sessions, profileCache: cache)
@@ -1327,7 +1332,10 @@ struct ActivityBoxCachedAccountTests {
             case "history":
                 return Data("[]".utf8)
             case "has-person":
-                guard request.httpMethod == "GET", request.url?.query == nil else { throw URLError(.unsupportedURL) }
+                guard request.httpMethod == "GET", let url = request.url,
+                      let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+                      query.count == 1, query.first?.name == "fallbackTag",
+                      UUID(uuidString: query.first?.value ?? "") != nil else { throw URLError(.unsupportedURL) }
                 var response: [String: Any] = ["hasPerson": true]
                 response["tag"] = raceLicenseTags[track]
                 return try JSONSerialization.data(withJSONObject: response)

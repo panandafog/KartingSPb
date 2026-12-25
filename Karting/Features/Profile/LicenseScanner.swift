@@ -22,11 +22,11 @@ struct LicenseScanner: View {
                             confirm(payload)
                         }.buttonStyle(.borderedProminent)
                     } else {
-                        Text(LicenseScan.Failure.invalid.localizedDescription)
+                        Text("Отсканируйте QR-код входа из меню «…» в профиле.")
                     }
                     Button("Сканировать ещё раз") { self.payload = nil }
                 } else if available == true {
-                    Text("Покажите QR-код своей лицензии с другого телефона.")
+                    Text("На телефоне, где вы уже вошли, откройте «Профиль» → «…» → «QR для входа на другом телефоне».")
                     Camera { value in payload = value } failed: { available = false }
                 } else if available == false {
                     Text("Камера недоступна. Проверьте разрешение в настройках или войдите по почте.")

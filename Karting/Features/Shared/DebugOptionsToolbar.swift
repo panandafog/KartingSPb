@@ -7,6 +7,7 @@ struct DebugOptionsToolbar: ViewModifier {
     let report: (@MainActor () async throws -> String)?
     var allowsSaving = false
     var filename = "Driver-Display.txt"
+    var primaryAction: Button<Label<Text, Image>>?
     @State private var saving = false
     @State private var document: DebugText?
     @State private var exporting = false
@@ -19,22 +20,25 @@ struct DebugOptionsToolbar: ViewModifier {
     func body(content: Content) -> some View {
         content
             .toolbar {
-                if showsDebugOptions, report != nil {
+                if primaryAction != nil || (showsDebugOptions && report != nil) {
                     ToolbarItem(placement: .topBarTrailing) {
                         Menu {
-                            Menu("Debug", systemImage: "ladybug") {
-                                Button("Copy debug info", systemImage: "doc.on.doc") {
-                                    saving = false
-                                    loading = true
-                                    copied = false
-                                    attempt += 1
-                                }
-                                if allowsSaving {
-                                    Button("Сохранить диагностику", systemImage: "square.and.arrow.down") {
-                                        saving = true
+                            primaryAction
+                            if showsDebugOptions, report != nil {
+                                Menu("Debug", systemImage: "ladybug") {
+                                    Button("Copy debug info", systemImage: "doc.on.doc") {
+                                        saving = false
                                         loading = true
                                         copied = false
                                         attempt += 1
+                                    }
+                                    if allowsSaving {
+                                        Button("Сохранить диагностику", systemImage: "square.and.arrow.down") {
+                                            saving = true
+                                            loading = true
+                                            copied = false
+                                            attempt += 1
+                                        }
                                     }
                                 }
                             }

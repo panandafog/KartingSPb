@@ -225,6 +225,10 @@ extension ActivityBoxAccountClient {
 
     private func raceLicenseSignInCode(for session: ActivityBoxSession, on track: RaceTrack) -> String? {
         guard session.raceLicenseQR != nil else { return nil }
+        return credential(for: session, on: track)
+    }
+
+    private func credential(for session: ActivityBoxSession, on track: RaceTrack) -> String? {
         if let scanned = session.scannedCode { return scanned }
         guard let address = session.signInAddress, address.verifiedAt != nil else { return nil }
         return temporary[track]?.code ?? savedSignInCode(for: address.email, on: track)
@@ -408,7 +412,7 @@ extension ActivityBoxAccountClient {
         let step = "person.hasPerson"
         let response: Data
         do {
-            guard let result = try await readWithCurrentRoutes(step, on: track, retry: false) else {
+            guard let result = try await readWithCurrentRoutes(step, on: track, query: saved.raceLicenseQuery, retry: false) else {
                 raceLicenseDebug[track, default: [:]][step] = "no response for the current session"
                 return
             }
@@ -423,10 +427,8 @@ extension ActivityBoxAccountClient {
             raceLicenseDebug[track, default: [:]][step] = shape + " · expected response did not decode"
             return
         }
-        guard let tag = status.verifiedTag,
-              !Task.isCancelled, var current = try? savedSession(on: track), current.profileCacheKey == sessionKey,
-              current.raceLicenseQR == nil else { return }
-        current.raceLicenseTag = tag
+        guard !Task.isCancelled, var current = try? savedSession(on: track), current.profileCacheKey == sessionKey,
+              current.recoverRaceLicense(from: status, code: credential(for: current, on: track)) else { return }
         do {
             try storeSession(current, on: track)
             raceLicenseDebug[track, default: [:]][step] = shape + " · QR tag saved"
