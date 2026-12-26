@@ -1422,10 +1422,12 @@ struct PersonalRaceTests {
 
     private actor InterruptedFeed: LiveTimingSource {
         private(set) var attempts = 0
+        private(set) var exits = 0
         private(set) var rejectedFallback = false
 
         func listen(to track: RaceTrack, onEvent: @escaping @Sendable (LiveTimingEvent) async throws -> Void) async throws {
             attempts += 1
+            defer { exits += 1 }
             if attempts == 2 {
                 do {
                     try await onEvent(.connected(.standard))
@@ -1462,6 +1464,73 @@ struct PersonalRaceTests {
         #expect(model.race?.drivers.first?.laps == 7)
         watch.cancel()
         await watch.value
+        #expect(!model.hasRecentTiming)
+        #expect(model.engineerEntries().isEmpty)
+    }
+
+    @MainActor @Test func replacingAFeedRetiresTheOldListenerEvenOnTheSameTrack() async throws {
+        let model = LiveTimingModel()
+        let engineer = RaceEngineer(settings: .init(), audio: .stub { [.headphones] })
+        let scope = sample(driver).scope
+        let firstFeed = InterruptedFeed()
+        let first = Task { await model.watch(scope: scope, source: firstFeed, engineer: engineer) }
+        defer { first.cancel() }
+        for _ in 0..<100 where model.lastPacketAt == nil { try await Task.sleep(for: .milliseconds(10)) }
+        let firstPacket = try #require(model.lastPacketAt)
+        let second = Task { await model.watch(scope: scope, source: InterruptedFeed(), engineer: engineer) }
+        defer { second.cancel() }
+        for _ in 0..<100 where model.lastPacketAt == nil || model.lastPacketAt == firstPacket {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let latest = try #require(model.lastPacketAt)
+        #expect(latest > firstPacket)
+        for _ in 0..<100 {
+            if await firstFeed.exits > 0 { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try #require(await firstFeed.exits == 1)
+        await first.value
+        #expect(model.lastPacketAt == latest && model.hasRecentTiming)
+        second.cancel()
+        await second.value
+        #expect(!model.hasRecentTiming)
+    }
+
+    @Test func partialFramesCannotHideDriverReplacement() {
+        let settings = EngineerSettings()
+        var events = RaceAnnouncements()
+        events.start(sample(driver), settings: settings)
+        var partial = driver
+        partial.activityBoxPersonID = nil
+        _ = events.next(sample(partial), settings: settings)
+        #expect(events.entry != nil)
+        partial.activityBoxPersonID = "456"
+        partial.laps = 7
+        #expect(events.next(sample(partial), settings: settings) == nil)
+        #expect(events.entry == nil)
+    }
+
+    @Test func lateFramesDoNotRewindTheEngineerOrLoseTheFinish() {
+        var settings = EngineerSettings()
+        settings.language = "en"
+        let race = sample(driver)
+        var events = RaceAnnouncements()
+        events.start(race, settings: settings)
+        func frame(_ seconds: TimeInterval, _ phase: LiveRace.Phase) -> PersonalRace {
+            var board = race.race
+            board.flag = phase
+            return PersonalRace(scope: race.scope, driver: race.driver, race: board, origin: race.origin,
+                                received: race.received.addingTimeInterval(seconds))
+        }
+        #expect(events.next(frame(-1, .finished), settings: settings) == nil)
+        #expect(events.entry != nil)
+        _ = events.next(nil, settings: settings, now: race.received.addingTimeInterval(95))
+        let finish = frame(100, .finished)
+        #expect(events.next(finish, settings: settings) != nil)
+        #expect(events.next(finish, settings: settings) == nil)
+        #expect(events.entry == nil)
+        events.start(race, settings: settings)
+        #expect(events.next(frame(125, .finished), settings: settings) == nil)
     }
 
     @Test func extendedDisconnectResumesOnSameHeatWithFreshBaseline() {

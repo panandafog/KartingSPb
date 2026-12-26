@@ -21,6 +21,7 @@ final class LiveTimingModel {
     private(set) var lastPacketAt: Date?
     private(set) var scope: Scope?
     @ObservationIgnored private var listener: Task<Void, Error>?
+    @ObservationIgnored private var watchID: UUID?
     @ObservationIgnored private var attemptStarted = Date.distantPast
     @ObservationIgnored private var lastGridReport = Date.distantPast
     @ObservationIgnored private var lastGridState = ""
@@ -162,6 +163,18 @@ final class LiveTimingModel {
 
     func watch(scope: Scope, source: any LiveTimingSource, engineer: RaceEngineer) async {
         guard !Task.isCancelled else { return }
+        // SwiftUI can replace a task before its predecessor has finished cancelling.
+        let id = UUID()
+        watchID = id
+        listener?.cancel()
+        defer {
+            if watchID == id {
+                watchID = nil
+                listener = nil
+                lastPacketAt = nil
+                connection = .connecting
+            }
+        }
         if self.scope != scope {
             self.scope = scope
             origin = nil
@@ -173,12 +186,12 @@ final class LiveTimingModel {
         lastPacketAt = nil
         connection = .connecting
         var retryDelay = 2
-        while !Task.isCancelled {
+        while !Task.isCancelled, watchID == id {
             attemptStarted = .now
             let attempt = Task {
                 try Task.checkCancellation()
                 try await source.listen(to: scope.track) { event in
-                    try await self.receive(event, scope: scope, engineer: engineer)
+                    try await self.receive(event, watch: id, scope: scope, engineer: engineer)
                 }
             }
             listener = attempt
@@ -187,7 +200,7 @@ final class LiveTimingModel {
             } onCancel: {
                 attempt.cancel()
             }
-            guard !Task.isCancelled, self.scope == scope else { return }
+            guard !Task.isCancelled, watchID == id else { return }
             listener = nil
             if let lastPacketAt, lastPacketAt >= attemptStarted { retryDelay = 2 }
             if engineer.monitoredTrack == scope.track {
@@ -223,8 +236,8 @@ final class LiveTimingModel {
         }
     }
 
-    private func receive(_ event: LiveTimingEvent, scope: Scope, engineer: RaceEngineer) throws {
-        guard !Task.isCancelled, self.scope == scope else { return }
+    private func receive(_ event: LiveTimingEvent, watch: UUID, scope: Scope, engineer: RaceEngineer) throws {
+        guard !Task.isCancelled, watchID == watch, self.scope == scope else { return }
         switch event {
         case .diagnostic(let message):
             recordDiagnostic(message)
@@ -249,6 +262,7 @@ final class LiveTimingModel {
             self.origin = origin
             connection = .connected
         case .update(let receivedAt, let snapshot):
+            if let lastPacketAt, receivedAt < lastPacketAt { return }
             lastPacketAt = receivedAt
             if let snapshot {
                 if origin == .activityBox || scope.track == .drive { reconcile(snapshot, track: scope.track) }

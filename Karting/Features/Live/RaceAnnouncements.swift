@@ -34,10 +34,31 @@ struct EngineerSettings: Codable, Equatable {
     }
 }
 
+// A partial frame can omit these fields. Keep confirmed values for the same run.
+private struct EngineerContinuity {
+    let person: String?
+    let start: Date?
+    let laps: Int?
+
+    init(_ sample: PersonalRace, previous: Self? = nil) {
+        person = sample.driver.activityBoxPersonID ?? previous?.person
+        start = sample.race.startedAt ?? previous?.start
+        laps = sample.driver.laps ?? previous?.laps
+    }
+
+    func accepts(_ sample: PersonalRace) -> Bool {
+        if let person, let id = sample.driver.activityBoxPersonID, person != id { return false }
+        if let start, let date = sample.race.startedAt, start != date { return false }
+        if let laps, let count = sample.driver.laps, count < laps { return false }
+        return true
+    }
+}
+
 struct RaceAnnouncements {
     static let reconnectGrace: TimeInterval = 120
     private(set) var entry: PersonalRace?
     private var radio = RaceRadio()
+    private var continuity: EngineerContinuity?
 
     mutating func start(_ race: PersonalRace, settings: EngineerSettings) {
         self = Self()
@@ -53,19 +74,24 @@ struct RaceAnnouncements {
             if now.timeIntervalSince(previous.received) >= Self.reconnectGrace { self = Self() }
             return nil
         }
+        let age = sample.received.timeIntervalSince(previous.received)
+        guard age >= 0 else { return nil }
         let phase = sample.race.phase(at: sample.received)
-        guard sample.continuesEngineer(for: previous), phase != .waiting, phase != .stopped else {
+        guard age < Self.reconnectGrace, phase != .waiting, phase != .stopped,
+              sample.continuesEngineer(for: previous, continuity: continuity) else {
             self = Self()
             return nil
         }
+        continuity = EngineerContinuity(sample, previous: continuity)
         entry = phase == .finished ? nil : sample
+        let speech = EngineerPhrases(settings: settings)
+        // Lap comparisons expire before the reconnect grace period does.
+        if phase == .finished { return settings.finish ? speech.finish(sample.driver) : nil }
         var remaining: Int?
         if case .remainingLaps(let count, _) = sample.race.progress { remaining = count }
         guard let cue = radio.next(driver: sample.driver, phase: phase,
                                    remaining: remaining, at: sample.received, frequency: settings.frequency,
                                    records: settings.records, warnings: settings.remaining) else { return nil }
-        let speech = EngineerPhrases(settings: settings)
-        if cue.finish { return settings.finish ? speech.finish(sample.driver) : nil }
         return speech.lap(sample.driver, previous: cue.previous, record: cue.record, remaining: cue.remaining)
     }
 }
@@ -87,11 +113,12 @@ extension PersonalRace {
     }
 
     func continuesEngineer(for previous: Self) -> Bool {
-        guard sameEntry(as: previous), LiveHeat(race) == LiveHeat(previous.race) else { return false }
-        if let before = previous.race.startedAt, let start = race.startedAt, before != start { return false }
-        if let before = previous.driver.laps, let laps = driver.laps, laps < before { return false }
-        if let before = previous.driver.activityBoxPersonID, let person = driver.activityBoxPersonID, before != person { return false }
-        return true
+        continuesEngineer(for: previous, continuity: nil)
+    }
+
+    fileprivate func continuesEngineer(for previous: Self, continuity: EngineerContinuity?) -> Bool {
+        sameEntry(as: previous) && LiveHeat(race) == LiveHeat(previous.race)
+            && (continuity ?? EngineerContinuity(previous)).accepts(self)
     }
 }
 
