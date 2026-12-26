@@ -3,6 +3,15 @@ import SwiftUI
 import WidgetKit
 
 @main
+struct KartingWidgets: WidgetBundle {
+    var body: some Widget {
+        RaceWidget()
+        ClubStatsWidget()
+        ClubPaceWidget()
+        ClubOverviewWidget()
+    }
+}
+
 struct RaceWidget: Widget {
     typealias Context = ActivityViewContext<RaceActivityAttributes>
 

@@ -22,7 +22,7 @@ final class PrimoSession {
         var history: (count: Int, page: PrimoPersonalRacePage)?
     }
 
-    @ObservationIgnored private var dashboard = Dashboard()
+    private var dashboard = Dashboard()
     @ObservationIgnored private var mobileCookies = PrimoCookies()
     @ObservationIgnored private var mobileLogin: Task<PrimoCookies, Error>?
     @ObservationIgnored private var restoration: Task<Void, Never>?

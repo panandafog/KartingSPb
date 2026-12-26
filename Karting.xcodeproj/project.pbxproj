@@ -42,9 +42,11 @@
 		513B1A8B2BD1F16E96D9185F /* UserProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE7077C9BA8B5FCEA25DCDBD /* UserProfileView.swift */; };
 		5396809365750CD2236E3E47 /* LapTrendChart.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E2D3D29E149B49F1F00888B /* LapTrendChart.swift */; };
 		56063623B743D90EB5E5D133 /* ActivityBoxSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07FBBCD06C7E3C4B63DC8156 /* ActivityBoxSession.swift */; };
+		565010D54F63631550432881 /* ClubStatsWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8DA20E5269ECBAECF5C2BAE /* ClubStatsWidget.swift */; };
 		581CCE733D30E731BE70EB12 /* DriverDisplay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68EA750487B546D66BAB07CD /* DriverDisplay.swift */; };
 		5D82E25681A63C8C8E2899B0 /* HeatResultsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 094755873685F36EBCB85327 /* HeatResultsView.swift */; };
 		5DC7E40BA92ED60B47699E6B /* PilotModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = C51374EACEDF237E18950980 /* PilotModels.swift */; };
+		5E2F400A35F2012EB78FFC3B /* ClubWidgetStats.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9437171964B378FD321DDA1D /* ClubWidgetStats.swift */; };
 		60A4B9C26498181DB04D8167 /* ArchivedPilotSearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE3CA40E090E48248BAA4CA4 /* ArchivedPilotSearchView.swift */; };
 		63322F0E4098E3252468F979 /* RaceContinuation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5200D1DB7C00A38857E21127 /* RaceContinuation.swift */; };
 		64D3C0904DE91037643399FB /* RaceActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68D6F102CF420ADC909C436A /* RaceActivityAttributes.swift */; };
@@ -55,11 +57,13 @@
 		6C3231D1BEA5EC8A60F7EBB3 /* EngineerSpeechPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0DF2307C522BC2F8ADC714 /* EngineerSpeechPlayer.swift */; };
 		6C429403DD60CACB3EC63195 /* HeatChartData.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7CE12D9023190F04D67D365 /* HeatChartData.swift */; };
 		6C487A5286F8726F36312EF0 /* ClubLiveFeeds.swift in Sources */ = {isa = PBXBuildFile; fileRef = 085B01295C74C671E8C797E0 /* ClubLiveFeeds.swift */; };
+		6E862A57D22AD670D37C6D0E /* ClubStatsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62B71CE9466E0D9E595C8D81 /* ClubStatsView.swift */; };
 		6EAC466569A90E781A7435D9 /* RaceWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 6F58CF73C1F728783F98AA4C /* RaceWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		71558E416026798D21E36FA3 /* TrackPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B32BF8938D9B736688734D3 /* TrackPicker.swift */; };
 		73416D33E635F0AAD1CEFE95 /* KartingCore in Frameworks */ = {isa = PBXBuildFile; productRef = 833125DBD775C581F19E0E3B /* KartingCore */; };
 		743282B54ABBE0BC3C04708C /* ActivityBoxAccountClient+ClubData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2341332FEDE8CCD9F8D76AA8 /* ActivityBoxAccountClient+ClubData.swift */; };
 		7849177117EA23AC7409C757 /* LapTimeScale.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20554EC387DF16260BA91808 /* LapTimeScale.swift */; };
+		79835C839039647D995373D5 /* ClubStatsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62B71CE9466E0D9E595C8D81 /* ClubStatsView.swift */; };
 		7BBD28593C3EEF3B5CA5710F /* DebugOptionsToolbar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2AC7784B8FAFBD6BB3C1B491 /* DebugOptionsToolbar.swift */; };
 		7DB0A40D6E2FDA77C558C5D2 /* TimingProfiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9EE0AB7A61246828153B09F2 /* TimingProfiles.swift */; };
 		8177A40512D1F7E22E496A61 /* DriverResultRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = A36E6756CAE8946C4B779104 /* DriverResultRow.swift */; };
@@ -85,6 +89,7 @@
 		AA891B0AF91887D72A8CF2D7 /* RacePresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0DBEAD0F1E6D90BB86B86F /* RacePresentation.swift */; };
 		ACD34799F583599EE91E7860 /* ActivityBoxClubView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DFA175A7A842D4558C547B5 /* ActivityBoxClubView.swift */; };
 		ADC4B4D3B3C748228F65F231 /* PersonalRace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 036829A7DBB712CB6BB5C78E /* PersonalRace.swift */; };
+		AE551399E198D5AD4F89067C /* ClubWidgetStats.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9437171964B378FD321DDA1D /* ClubWidgetStats.swift */; };
 		AF10393391956C297BDB75A5 /* KartRankingMerge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E7E85FB74C21255A5B87F20 /* KartRankingMerge.swift */; };
 		B29287B56EC982116FA5034C /* ActivityBoxPilotDirectory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98CF82009FE63D42D4759228 /* ActivityBoxPilotDirectory.swift */; };
 		B42F6EE318B2EC7A510279BA /* KartsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8965FA9FD3A21297A4EFAAEB /* KartsView.swift */; };
@@ -108,6 +113,7 @@
 		E77694FEF7A10416C62D36C1 /* RaceAnnouncements.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A2F101853891EB8AF21D507 /* RaceAnnouncements.swift */; };
 		E7F1A7CFB408434F33841EF9 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 38C982835FCFFA0DEB0CFE03 /* Localizable.strings */; };
 		EAA85D3253B953566D20834F /* ActivityBoxObservedRace.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAF0794E5DB01D9F08904AC8 /* ActivityBoxObservedRace.swift */; };
+		EAFE54CC343ED4550C324B5D /* ClubStatsSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A173C81126796D93FC7EDE /* ClubStatsSync.swift */; };
 		EB0A603E15482ED2DDBEA40B /* ActivityBoxKartView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77E27709B87C555A993FCBCB /* ActivityBoxKartView.swift */; };
 		EB515DB6A384C09CF9401C5B /* ActivityBoxProfileEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 771F9093D4BF0182B903C249 /* ActivityBoxProfileEditor.swift */; };
 		EC0AE253F2695254314AD2DA /* LiveTimingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A21817EF59C4415ADB7FEDCF /* LiveTimingTests.swift */; };
@@ -121,6 +127,7 @@
 		F62F1BF9F4653653B4EDD67A /* PrimoArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AB164911C26F0941702633A /* PrimoArchive.swift */; };
 		FB967C012FEF06FACD75AD64 /* DriverDisplayOrientation.swift in Sources */ = {isa = PBXBuildFile; fileRef = E08C2F7E569115336F6F0A7D /* DriverDisplayOrientation.swift */; };
 		FEE5A49C3272E91D0490912D /* HeatChartsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E595FF17DE0E25F6F396341 /* HeatChartsView.swift */; };
+		FF7773EFD4963BEB34189D54 /* WidgetIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6AEBBE5C81F1A96917B6284 /* WidgetIntegrationTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -201,6 +208,7 @@
 		581733D8BB9F93E79134BE98 /* ActivityBoxKeychain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityBoxKeychain.swift; sourceTree = "<group>"; };
 		5A0DF2307C522BC2F8ADC714 /* EngineerSpeechPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngineerSpeechPlayer.swift; sourceTree = "<group>"; };
 		5D358C984DFF54B3152B7D46 /* PilotCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PilotCardView.swift; sourceTree = "<group>"; };
+		62B71CE9466E0D9E595C8D81 /* ClubStatsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClubStatsView.swift; sourceTree = "<group>"; };
 		645B627195F777A9C5B8896D /* ActivityBoxRaceParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityBoxRaceParser.swift; sourceTree = "<group>"; };
 		6656A0A96C4305DFBC946814 /* DemoAccount.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoAccount.swift; sourceTree = "<group>"; };
 		667C321B1D77C5CBA2236701 /* ActivityBoxKartLapStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityBoxKartLapStore.swift; sourceTree = "<group>"; };
@@ -225,6 +233,7 @@
 		8965FA9FD3A21297A4EFAAEB /* KartsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KartsView.swift; sourceTree = "<group>"; };
 		8E595FF17DE0E25F6F396341 /* HeatChartsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeatChartsView.swift; sourceTree = "<group>"; };
 		933AB5F2889E3E314A728B15 /* ProfileHeader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileHeader.swift; sourceTree = "<group>"; };
+		9437171964B378FD321DDA1D /* ClubWidgetStats.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClubWidgetStats.swift; sourceTree = "<group>"; };
 		946B69A94D5D70F55FEDD2E5 /* KartChronoLiveState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KartChronoLiveState.swift; sourceTree = "<group>"; };
 		966B1D647A7DA9187F3E88DB /* LiveDriverRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveDriverRow.swift; sourceTree = "<group>"; };
 		98C0DF6FD515CE2568BEE5CF /* ActivityBoxRaceCardsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityBoxRaceCardsView.swift; sourceTree = "<group>"; };
@@ -247,6 +256,7 @@
 		AF4D0A92EB51F8FADC4D8B56 /* DataSourceNotice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DataSourceNotice.swift; sourceTree = "<group>"; };
 		B87003BCD89F33858558F037 /* ActivityBoxLiveTiming.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityBoxLiveTiming.swift; sourceTree = "<group>"; };
 		B8A86048734A6DA1F6ACD234 /* HeatDetails.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeatDetails.swift; sourceTree = "<group>"; };
+		B8DA20E5269ECBAECF5C2BAE /* ClubStatsWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClubStatsWidget.swift; sourceTree = "<group>"; };
 		BB8F515B4DBC1AC1AB2CD5EC /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
 		BC9E9B79246470E0CDD021A7 /* AppServices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppServices.swift; sourceTree = "<group>"; };
 		BD2F95FF9C8ADF8B8AF1C818 /* KartChronoArchive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KartChronoArchive.swift; sourceTree = "<group>"; };
@@ -258,6 +268,7 @@
 		C81BA88BAF3D941AB1390479 /* ActivityBoxBootstrap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityBoxBootstrap.swift; sourceTree = "<group>"; };
 		CD2254182822042671A83952 /* PilotLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PilotLibrary.swift; sourceTree = "<group>"; };
 		D2B76E70A994BB4279CF0AA0 /* ActivityBoxVenues.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ActivityBoxVenues.json; sourceTree = "<group>"; };
+		D7A173C81126796D93FC7EDE /* ClubStatsSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClubStatsSync.swift; sourceTree = "<group>"; };
 		DAF0794E5DB01D9F08904AC8 /* ActivityBoxObservedRace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityBoxObservedRace.swift; sourceTree = "<group>"; };
 		DF10D5E13B6717C0409881CC /* APISettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APISettingsView.swift; sourceTree = "<group>"; };
 		E08C2F7E569115336F6F0A7D /* DriverDisplayOrientation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriverDisplayOrientation.swift; sourceTree = "<group>"; };
@@ -266,6 +277,7 @@
 		EC0E94380226D42496930952 /* ActivityBoxProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityBoxProfileView.swift; sourceTree = "<group>"; };
 		EE7077C9BA8B5FCEA25DCDBD /* UserProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserProfileView.swift; sourceTree = "<group>"; };
 		F59F2CEADDEB428A3952A7A7 /* ActivityBoxLiveArchiveStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityBoxLiveArchiveStore.swift; sourceTree = "<group>"; };
+		F6AEBBE5C81F1A96917B6284 /* WidgetIntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetIntegrationTests.swift; sourceTree = "<group>"; };
 		F8FAA73651F8A7748C55B25E /* RaceWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RaceWidget.swift; sourceTree = "<group>"; };
 		FD18E893C49DA25EDA697958 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		FD54B5827AFE13983DE196D3 /* PrimoLiveDetailsClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrimoLiveDetailsClient.swift; sourceTree = "<group>"; };
@@ -426,6 +438,7 @@
 			children = (
 				BC9E9B79246470E0CDD021A7 /* AppServices.swift */,
 				085B01295C74C671E8C797E0 /* ClubLiveFeeds.swift */,
+				D7A173C81126796D93FC7EDE /* ClubStatsSync.swift */,
 				089FB69D4AF96C4E4CFB9A9A /* DemoSession.swift */,
 				2AB1A5994F47FC5427C2915E /* KartingApp.swift */,
 			);
@@ -526,6 +539,7 @@
 			children = (
 				BF049D63BCBC103B2F4E0035 /* HeatDetailsTests.swift */,
 				A21817EF59C4415ADB7FEDCF /* LiveTimingTests.swift */,
+				F6AEBBE5C81F1A96917B6284 /* WidgetIntegrationTests.swift */,
 			);
 			path = Tests;
 			sourceTree = "<group>";
@@ -572,6 +586,7 @@
 		F429086C456DCD7330D6C4AA /* RaceWidget */ = {
 			isa = PBXGroup;
 			children = (
+				B8DA20E5269ECBAECF5C2BAE /* ClubStatsWidget.swift */,
 				38C982835FCFFA0DEB0CFE03 /* Localizable.strings */,
 				F8FAA73651F8A7748C55B25E /* RaceWidget.swift */,
 			);
@@ -581,6 +596,8 @@
 		FA95377928B55A982965C429 /* Shared */ = {
 			isa = PBXGroup;
 			children = (
+				62B71CE9466E0D9E595C8D81 /* ClubStatsView.swift */,
+				9437171964B378FD321DDA1D /* ClubWidgetStats.swift */,
 				68D6F102CF420ADC909C436A /* RaceActivityAttributes.swift */,
 			);
 			path = Shared;
@@ -726,6 +743,7 @@
 			files = (
 				1F9EE835CAB00FDDCD6EB83E /* HeatDetailsTests.swift in Sources */,
 				EC0AE253F2695254314AD2DA /* LiveTimingTests.swift in Sources */,
+				FF7773EFD4963BEB34189D54 /* WidgetIntegrationTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -763,6 +781,9 @@
 				1474850A688A3A7A40A2D95A /* ArchiveSourceNotice.swift in Sources */,
 				60A4B9C26498181DB04D8167 /* ArchivedPilotSearchView.swift in Sources */,
 				6C487A5286F8726F36312EF0 /* ClubLiveFeeds.swift in Sources */,
+				EAFE54CC343ED4550C324B5D /* ClubStatsSync.swift in Sources */,
+				79835C839039647D995373D5 /* ClubStatsView.swift in Sources */,
+				5E2F400A35F2012EB78FFC3B /* ClubWidgetStats.swift in Sources */,
 				6AD84FB2D1AC1A6FCE45498E /* DataSourceNotice.swift in Sources */,
 				7BBD28593C3EEF3B5CA5710F /* DebugOptionsToolbar.swift in Sources */,
 				8666CB7CA28AEFCD3700865F /* DemoAccount.swift in Sources */,
@@ -838,6 +859,9 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				6E862A57D22AD670D37C6D0E /* ClubStatsView.swift in Sources */,
+				565010D54F63631550432881 /* ClubStatsWidget.swift in Sources */,
+				AE551399E198D5AD4F89067C /* ClubWidgetStats.swift in Sources */,
 				64D3C0904DE91037643399FB /* RaceActivityAttributes.swift in Sources */,
 				D50B605B1D4FF5FEDE9100B1 /* RaceWidget.swift in Sources */,
 			);
@@ -942,6 +966,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = ClubStats.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = ReleaseRace.plist;
@@ -983,6 +1008,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = ClubStats.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = DebugRace.plist;
@@ -1083,6 +1109,7 @@
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = ClubStats.entitlements;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = RaceWidget/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Karting SPb";
@@ -1103,6 +1130,7 @@
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = ClubStats.entitlements;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = RaceWidget/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Karting SPb";

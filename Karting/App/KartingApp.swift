@@ -61,6 +61,7 @@ struct KartingApp: App {
 
     private func resetLocalData() async {
         defer { resetting = false }
+        ClubStatsSync.clear()
         do {
             try primoSession.signOut()
             try await services.clearLocalData()
@@ -162,6 +163,7 @@ private struct MainTabs: View {
             }
             .background {
                 ClubLiveFeeds(selected: track, api: archiveAPI, monitor: monitor, liveTab: tab == .live)
+                if !demo.active { ClubStatsSync(track: track, snapshots: snapshots) }
             }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
                 library.releaseIndex()

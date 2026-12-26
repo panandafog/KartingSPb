@@ -917,6 +917,26 @@ private extension EngineerAudioSession {
 }
 
 struct PersonalRaceTests {
+    @Test func widgetStatsPersistOnlyTheLatestClubAndClearOnLogout() throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let profile = PrimoMemberProfile(nickname: "private-name", portrait: nil, skill: nil, skillPoints: nil,
+                                         distance: nil, lapCount: "128", sessions: "7", races: "9", lastRank: nil,
+                                         lastBestLap: 23_012, lastLaps: [], historyPageSize: nil)
+        let stats = ClubWidgetStats(club: "Primo Karting", primo: profile)
+        #expect(stats.lastSession && stats.best == "23.012" && stats.races == "9" && stats.laps == "128")
+        #expect(ClubWidgetStats.save(stats, to: defaults))
+        #expect(!ClubWidgetStats.save(stats, to: defaults))
+        let data = try #require(defaults.data(forKey: ClubWidgetStats.key))
+        #expect(!String(decoding: data, as: UTF8.self).contains("private-name"))
+        let empty = ClubWidgetStats(club: "Drive")
+        #expect(ClubWidgetStats.save(empty, to: defaults))
+        #expect(ClubWidgetStats.read(from: defaults) == empty && !empty.hasStats)
+        #expect(ClubWidgetStats.save(nil, to: defaults))
+        #expect(ClubWidgetStats.read(from: defaults) == nil)
+    }
+
     private let driver = LiveDriver(id: "71", position: 2, name: "Alex", kart: "9", laps: 6,
                                     bestLap: 32005, activityBoxPersonID: "123")
 
