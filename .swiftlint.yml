@@ -1,5 +1,7 @@
 included:
   - Karting
+  - KartingWatch
+  - WatchLink
 
 disabled_rules:
   - identifier_name

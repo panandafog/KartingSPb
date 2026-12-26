@@ -18,6 +18,13 @@ extension LiveTimingModel {
 }
 
 extension PersonalRaceMonitor {
+    func allowsAutoStart(_ sample: PersonalRace) -> Bool {
+        #if DEBUG
+        if simulation?.watchTest == true { return false }
+        #endif
+        return engineer.shouldAutoStart(sample)
+    }
+
     var liveActivity: RaceActivitySnapshot? {
         if let wait = engineer.waitingFor { return waitingActivity(at: wait.scope.track) }
         return (engineer.entry ?? current).map(activityForDriver)

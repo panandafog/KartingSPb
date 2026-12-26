@@ -292,10 +292,12 @@ private struct PersonalRaceTestSettings: View {
             if let active = monitor.testPilot {
                 Section("Пилот для проверки") {
                     pilot(active.driver)
-                    if monitor.simulation != nil {
+                    if let simulation = monitor.simulation {
                         Text(active.race.name)
-                        LabeledContent("Круги", value: "\(active.driver.laps ?? 0) / 24")
-                        if engineer.waitingFor != nil {
+                        LabeledContent("Круги", value: "\(active.driver.laps ?? 0) / \(simulation.lapCount)")
+                        if monitor.awaitingWatchStart {
+                            Text("Нажмите «Запустить» на часах. Через 15 секунд начнётся заезд на два круга.")
+                        } else if engineer.waitingFor != nil {
                             Text("Ожидание вашего заезда")
                         } else if active.canStartEngineer && engineer.settings.enabled {
                             RaceVoiceControls(monitor: monitor, race: active, showingSettings: $showingSettings)
@@ -314,6 +316,10 @@ private struct PersonalRaceTestSettings: View {
                     }
                     .disabled(engineer.entry != nil || engineer.waitingFor != nil)
                     if audioOnly {
+                        Button("Тест с Apple Watch", systemImage: "applewatch") {
+                            monitor.prepareWatchTest(on: track)
+                        }
+                        .disabled(engineer.monitoredTrack != nil || !engineer.settings.enabled)
                         Button("Тест со стартом через минуту", systemImage: "timer") {
                             monitor.startSimulation(on: track, delay: 60)
                         }

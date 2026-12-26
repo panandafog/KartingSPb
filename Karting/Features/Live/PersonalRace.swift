@@ -80,7 +80,7 @@ extension RaceTrack {
 }
 
 /// Only the Live Activity follows a manually chosen driver. Personal banners,
-/// and profile shortcuts still require an identity match.
+/// profile shortcuts and the companion watch still require an identity match.
 struct RaceActivitySnapshot {
     let attributes: RaceActivityAttributes
     private(set) var state: RaceActivityAttributes.ContentState

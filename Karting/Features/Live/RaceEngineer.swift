@@ -54,7 +54,9 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
     init(settings: EngineerSettings = .load(), audio: EngineerAudioSession = .live, journal: EngineerJournal = .shared) {
         #if DEBUG && targetEnvironment(simulator)
         var settings = settings
-        if ProcessInfo.processInfo.arguments.contains("--simulate-grid") { settings.headphonesOnly = false }
+        if ProcessInfo.processInfo.arguments.contains("--simulate-grid") || ProcessInfo.processInfo.arguments.contains("--watch-test") {
+            settings.headphonesOnly = false
+        }
         #endif
         self.settings = settings
         self.audio = audio
@@ -87,6 +89,12 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
         if waitingFor != nil { reset() }
     }
 
+    // Confirm an in-race watch start while the speech service loads in the background.
+    func acknowledgeWatchStart() {
+        guard entry != nil, active, usePreparedSpeech, introductionPending else { return }
+        player?.acknowledgeWait { allowedRoute && !interrupted }
+    }
+
     // Only candidates verified by PersonalTiming are eligible. Never follow a row by name.
     func requestedRace(in candidates: [PersonalRace], profile: EngineerRequest?, now: Date = .now) -> PersonalRace? {
         guard let request = waitingFor, !request.waitsForNextHeat else { return nil }
@@ -98,7 +106,7 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
         return candidates.first { $0.scope == request.scope && ready($0, now: now) }
     }
 
-    private func ready(_ race: PersonalRace, now: Date) -> Bool {
+    func ready(_ race: PersonalRace, now: Date = .now) -> Bool {
         guard race.canStartEngineer, race.race.hasFreshStandings(receivedAt: race.received, at: now) else { return false }
         return race.race.phase(at: now) != .snapshot || race.race.supportsLapProgress(at: now)
     }

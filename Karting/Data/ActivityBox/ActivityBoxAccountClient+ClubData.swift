@@ -48,13 +48,23 @@ extension ActivityBoxAccountClient {
     }
 
     func liveEndpoint(on track: RaceTrack) async throws -> ActivityBoxLiveEndpoint {
-        let result = try await Self.$timingRead.withValue(true) {
-            try await readWithCurrentRoutes("livetiming.settings", on: track, retry: false)
+        do {
+            let result = try await Self.$timingRead.withValue(true) {
+                try await readWithCurrentRoutes("livetiming.settings", on: track, retry: false)
+            }
+            guard let response = result else { throw ActivityBoxAccountError.signInRequired }
+            try Task.checkCancellation()
+            let endpoint = try ActivityBoxLiveEndpoint(settings: response.data, venue: response.venue)
+            // A watch start can arrive after lock. Keep only the validated WSS address
+            // and board subscription, with no login data or extension of Keychain access.
+            timing.endpoints[track] = (endpoint, .now.addingTimeInterval(1800))
+            return endpoint
+        } catch ActivityBoxAccountError.storage {
+            guard timing.engineerTrack == track, let cached = timing.endpoints[track], cached.expires > .now else {
+                throw ActivityBoxAccountError.storage
+            }
+            return cached.endpoint
         }
-        guard let response = result else {
-            throw ActivityBoxAccountError.signInRequired
-        }
-        return try ActivityBoxLiveEndpoint(settings: response.data, venue: response.venue)
     }
 }
 

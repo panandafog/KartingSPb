@@ -4,7 +4,7 @@ import Foundation
 actor ActivityBoxAccountClient: ActivityBoxAccounts {
     let http: any HTTPTransport
     @TaskLocal static var timingRead = false
-    var timingSession: (track: RaceTrack, session: ActivityBoxSession)?
+    var timing = ActivityBoxTimingAccess()
     private let keychain: any ActivityBoxTrackStorage
     let profileCache: ActivityBoxProfileCache
     var accountReads: [RaceTrack: AccountRead] = [:]
@@ -128,7 +128,7 @@ extension ActivityBoxAccountClient {
         for renewal in renewals.values { renewal.task.cancel() }
         renewals.removeAll()
         pending.removeAll()
-        timingSession = nil
+        timing = ActivityBoxTimingAccess()
         temporary.removeAll()
         raceLicenseDebug.removeAll()
         historicalRankings = HistoricalRankingCache()
@@ -150,7 +150,7 @@ extension ActivityBoxAccountClient {
     }
 
     private func clearAuthorization(on track: RaceTrack) throws {
-        if timingSession?.track == track { timingSession = nil }
+        timing.clear(track)
         temporary[track] = nil
         try keychain.remove(for: track)
         historicalRankings = HistoricalRankingCache()
@@ -163,7 +163,7 @@ extension ActivityBoxAccountClient {
             temporary[track]?.session = session
         } else {
             try keychain.save(JSONEncoder().encode(session), for: track)
-            if timingSession?.track == track { cacheTimingSession(session, on: track) }
+            if timing.session?.track == track { cacheTimingSession(session, on: track) }
         }
     }
 
@@ -173,7 +173,7 @@ extension ActivityBoxAccountClient {
         do {
             stored = try keychain.load(for: track)
         } catch ActivityBoxAccountError.storage {
-            guard Self.timingRead, let timingSession, timingSession.track == track else { throw ActivityBoxAccountError.storage }
+            guard Self.timingRead, let timingSession = timing.session, timingSession.track == track else { throw ActivityBoxAccountError.storage }
             return timingSession.session
         }
         guard let data = stored else { return nil }
@@ -372,9 +372,7 @@ extension ActivityBoxAccountClient {
             if remember {
                 try keychain.save(JSONEncoder().encode(session), for: track)
                 if let renewing { profileCache.renew(from: renewing, to: session, on: track) }
-                if timingSession?.track == track {
-                    if renewing == nil { timingSession = nil } else { cacheTimingSession(session, on: track) }
-                }
+                if renewing != nil, timing.session?.track == track { cacheTimingSession(session, on: track) }
                 temporary[track] = nil
                 if let email = login.email { try? saveSignInCode(code, for: email, on: track) }
             } else {
@@ -383,11 +381,12 @@ extension ActivityBoxAccountClient {
                     try keychain.remove(for: track)
                     if let email = login.email { try removeCode(for: email, on: track) }
                 }
-                if timingSession?.track == track { timingSession = nil }
+                if timing.session?.track == track { timing.session = nil }
                 temporary[track] = TemporaryLogin(session: session, code: code)
             }
             if renewing == nil {
                 accountReads.removeValue(forKey: track)?.task.cancel()
+                timing.clear(track)
                 try? profileCache.remove(for: track)
                 portraits.removeAllObjects()
             }

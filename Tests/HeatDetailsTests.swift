@@ -810,6 +810,23 @@ struct ActivityBoxVenueRoutingTests {
         func remove(for track: RaceTrack) {}
     }
 
+    @Test func watchStartAfterLockReusesOnlyTheBoardAddressForTheRequestedTrack() async throws {
+        let routes = ["livetiming.settings": ActivityBoxSession.Route(method: "GET", url: "api/live/{clientKey}")]
+        let session = ActivityBoxSession(host: "mobile-api8.sms-timing.com", venue: "premium", accessToken: "fixture",
+                                         version: "fixture", routes: routes, deviceToken: "device-premium")
+        let storage = try LockingStorage(session)
+        let client = ActivityBoxAccountClient(http: VenueTransport(venue: "premium", includesRankings: true), keychain: storage)
+        let original = try await client.liveEndpoint(on: .premium)
+        storage.lockPhone()
+        await #expect(throws: ActivityBoxAccountError.storage) { try await client.liveEndpoint(on: .premium) }
+        await client.setEngineerTrack(.premium)
+        #expect(await client.timing.session == nil)
+        #expect(try await client.liveEndpoint(on: .premium).subscription == original.subscription)
+        await #expect(throws: ActivityBoxAccountError.storage) { try await client.recentRaces(on: .premium) }
+        await client.setEngineerTrack(.revo)
+        await #expect(throws: ActivityBoxAccountError.storage) { try await client.liveEndpoint(on: .premium) }
+    }
+
     @Test func lockedTimingReconnectUsesOnlyTheActiveClubUntilEngineerStops() async throws {
         let routes = ["livetiming.settings": "live", "ranking.settingsV2": "rank-settings", "ranking.recordsV2": "records"]
             .mapValues { ActivityBoxSession.Route(method: "GET", url: "api/\($0)/{clientKey}") }
@@ -820,7 +837,7 @@ struct ActivityBoxVenueRoutingTests {
         let client = ActivityBoxAccountClient(http: VenueTransport(venue: "premium", includesRankings: true), keychain: storage)
         let service: any ActivityBoxAccounts = client
         await service.setEngineerTrack(.premium)
-        #expect(await client.timingSession?.session.scannedCode == nil)
+        #expect(await client.timing.session?.session.scannedCode == nil)
         storage.lockPhone()
         #expect(try await client.liveEndpoint(on: .premium).subscription == "START RACE 1@premium")
         #expect(await client.racePortraits(on: .premium, startedAt: .now) != nil)

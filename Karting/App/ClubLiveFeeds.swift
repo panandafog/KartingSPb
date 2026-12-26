@@ -26,7 +26,8 @@ struct ClubLiveFeeds: View {
         Color.clear
             .background {
                 ForEach(RaceTrack.allCases, id: \.self) { track in
-                    if phase != .background || (!monitor.backgroundFinished && (monitor.engineer.monitoredTrack ?? monitor.current?.id) == track) {
+                    if phase != .background || monitor.watchPreview == track ||
+                        (!monitor.backgroundFinished && (monitor.engineer.monitoredTrack ?? monitor.current?.id) == track) {
                         #if DEBUG
                         if monitor.simulation?.scope.track != track { feed(track) }
                         #else
@@ -52,8 +53,10 @@ struct ClubLiveFeeds: View {
             #if DEBUG
             #if targetEnvironment(simulator)
             .onAppear {
-                if ProcessInfo.processInfo.arguments.contains("--simulate-grid") {
-                    monitor.startSimulation(on: selected, delay: 60)
+                if ProcessInfo.processInfo.arguments.contains("--watch-test") {
+                    monitor.prepareWatchTest(on: selected)
+                } else if ProcessInfo.processInfo.arguments.contains("--simulate-grid") {
+                    monitor.startSimulation(on: selected, delay: 60, arm: !ProcessInfo.processInfo.arguments.contains("--watch-start"))
                 }
             }
             #endif
@@ -100,7 +103,7 @@ struct ClubLiveFeeds: View {
                 if !demo.active { await primo.restore() }
             }
             .task(id: primoCandidate) { [candidate = primoCandidate] in
-                guard phase == .active || following(.primo) else { return }
+                guard phase == .active || following(.primo) || monitor.watchPreview == .primo else { return }
                 monitor.primoMatch = nil
                 guard let candidate else { return }
                 while !Task.isCancelled {
@@ -134,9 +137,11 @@ struct ClubLiveFeeds: View {
             (!demo.active && (signedIn || hasArchive || (track == .primo && primoSignedIn)))
         let publicBoard = enabled && !demo.active && model.scope == scope && (
             (track == .drive && hasArchive && model.origin == .standard) ||
-            (model.origin == .activityBox && (hasArchive || (signedIn && (following(track) || (selected == track && liveTab)))))
+            (model.origin == .activityBox && (hasArchive || (signedIn && (following(track) || monitor.watchPreview == track ||
+                (selected == track && liveTab)))))
         )
-        let request = phase == .active && !following(track) && enabled && signedIn && model.connection == .connected
+        let preview = phase == .active || monitor.watchPreview == track
+        let request = preview && !following(track) && enabled && signedIn && model.connection == .connected
             ? model.portraitRequest : nil
         return Color.clear
             .task(id: request) {
@@ -175,7 +180,8 @@ struct ClubLiveFeeds: View {
     }
 
     private var primoCandidate: PrimoLiveCandidate? {
-        guard !demo.active, phase == .active || following(.primo), case .signedIn(let ranking) = primo.status,
+        guard !demo.active, phase == .active || following(.primo) || monitor.watchPreview == .primo,
+              case .signedIn(let ranking) = primo.status,
               let race = monitor.board(.primo).race else { return nil }
         return PrimoLiveCandidate(race: race, nickname: ranking.nickname, member: ranking.memberID)
     }

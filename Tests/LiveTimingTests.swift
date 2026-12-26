@@ -1343,6 +1343,35 @@ struct PersonalRaceTests {
         #expect(final.state.lapInterval == nil && monitor.current == nil && monitor.engineer.entry == nil)
     }
 
+    @MainActor @Test func activityPrefersEngineerToOwnRaceAndRestoresPersonalCardOnStop() throws {
+        let monitor = PersonalRaceMonitor(engineer: RaceEngineer(settings: .init(), audio: .stub { [.headphones] }))
+        let board = monitor.board(.premium)
+        board.simulate(sample(driver))
+        monitor.startFromWatch(sample(driver))
+        monitor.stopEngineer()
+        let own = try #require(monitor.liveActivity)
+        #expect(own.state.driverName == nil)
+        let other = LiveDriver(id: "81", name: "Alex", kart: "4", laps: 2)
+        board.simulate(sample(other))
+        #expect(monitor.startSelectedEngineer(sample(other)))
+        #expect(monitor.liveActivity?.state.driverName == "Alex")
+        #expect(monitor.liveActivity?.state.kart == "4" && monitor.current?.driver.kart == "9")
+        monitor.stopEngineer()
+        // The last timing packet contained just the other driver. Keep our own card
+        // marked stale until the board actually shows our kart again.
+        let restored = try #require(monitor.liveActivity)
+        #expect(restored.attributes.matches(own.attributes))
+        #expect(restored.state.kart == "9" && restored.state.driverName == nil)
+        #expect(restored.state.outdated == true && restored.state.lapInterval == nil)
+        let recovered = sample(driver)
+        board.simulate(recovered)
+        let refreshed = try #require(monitor.liveActivity)
+        #expect(refreshed.state.updatedAt == recovered.received && refreshed.state.outdated == nil)
+        #expect(refreshed.state.kart == own.state.kart && refreshed.state.driverName == nil)
+        let verified = try #require(board.follow(recovered))
+        #expect(refreshed.state == RaceActivitySnapshot(verified).state)
+    }
+
     @MainActor @Test func activityCanTransitionFromWaitingOnlyWithinItsClubAndThenOnlyUpdateThatHeat() throws {
         let engineer = RaceEngineer(settings: .init(), audio: .stub { [.headphones] })
         let monitor = PersonalRaceMonitor(engineer: engineer)

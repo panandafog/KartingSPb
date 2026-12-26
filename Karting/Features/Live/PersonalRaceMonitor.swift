@@ -9,10 +9,10 @@ final class PersonalRaceMonitor {
     let engineer: RaceEngineer
     let publisher = RaceActivityPublisher()
     var primoMatch: (member: String, reference: PrimoLiveDriverReference)?
+    @ObservationIgnored var watchResults = WatchRaceResults()
+    var watchPreview: RaceTrack?
 
-    init(engineer: RaceEngineer = RaceEngineer()) {
-        self.engineer = engineer
-    }
+    init(engineer: RaceEngineer = RaceEngineer()) { self.engineer = engineer }
 
     func board(_ track: RaceTrack) -> LiveTimingModel {
         #if DEBUG
@@ -27,10 +27,37 @@ final class PersonalRaceMonitor {
     private(set) var testPilot: PersonalRace?
     private var clearTestActivity = false
     private(set) var simulation: EngineerTestRace?
+    private(set) var awaitingWatchStart = false
     private var testBoard: LiveTimingModel?
     private var testTaskReady = false
 
-    func startSimulation(on track: RaceTrack, audioOnly: Bool = EngineerTestRace.defaultAudioOnly, delay: TimeInterval = 0) {
+    // No countdown or automatic start until a validated command comes from the watch.
+    func prepareWatchTest(on track: RaceTrack) {
+        guard testPilot == nil, engineer.monitoredTrack == nil, engineer.settings.enabled else { return }
+        let scope = LiveTimingModel.Scope(track: track, api: .standard, signedIntoActivityBox: false)
+        let test = EngineerTestRace(scope: scope, start: .now, watchTest: true)
+        awaitingWatchStart = true
+        current = nil
+        simulation = test
+        testPilot = test.sample(at: test.start)
+        testBoard = LiveTimingModel()
+        watchResults = WatchRaceResults()
+        EngineerJournal.shared.record("Watch test: waiting for tap")
+    }
+
+    func beginWatchTestIfNeeded(at now: Date) {
+        guard let simulation, simulation.watchTest,
+              awaitingWatchStart || simulation.sample(at: now).race.flag == .finished else { return }
+        let test = EngineerTestRace(scope: simulation.scope, start: now.addingTimeInterval(15), watchTest: true)
+        self.simulation = test
+        current = nil
+        testPilot = test.sample(at: test.start)
+        testBoard?.simulate(test.sample(at: now))
+        awaitingWatchStart = false
+        EngineerJournal.shared.record("Watch test: grid in 15s, two laps")
+    }
+
+    func startSimulation(on track: RaceTrack, audioOnly: Bool = EngineerTestRace.defaultAudioOnly, delay: TimeInterval = 0, arm: Bool = true) {
         guard testPilot == nil, engineer.entry == nil, engineer.waitingFor == nil else { return }
         let scope = board(track).scope ?? .init(track: track, api: .standard, signedIntoActivityBox: false)
         let test = EngineerTestRace(scope: scope, start: Date.now.addingTimeInterval(delay), audioOnly: audioOnly)
@@ -43,17 +70,12 @@ final class PersonalRaceMonitor {
         if delay > 0 {
             current = nil
             EngineerJournal.shared.record("Simulation: waiting \(Int(delay))s")
-            engineer.waitForMe(EngineerRequest(scope: scope, profile: .simulation))
+            if arm { engineer.waitForMe(EngineerRequest(scope: scope, profile: .simulation)) }
             return
         }
         current = sample
         EngineerJournal.shared.record("Simulation: 12 min, 24 laps, offline, audioOnly=\(audioOnly)")
         if engineer.shouldAutoStart(sample) { startEngineer(for: sample, automatically: true) }
-    }
-
-    func testEntries(on track: RaceTrack) -> [PersonalRace] {
-        guard simulation == nil else { return [] }
-        return board(track).engineerEntries()
     }
 
     func startPilotTest(_ entry: PersonalRace) {
@@ -68,6 +90,7 @@ final class PersonalRaceMonitor {
         if simulation != nil { EngineerJournal.shared.record("Simulation: closed") }
         resetEngineer()
         simulation = nil
+        awaitingWatchStart = false
         testBoard = nil
         testPilot = nil
         current = nil
@@ -75,11 +98,11 @@ final class PersonalRaceMonitor {
     }
     #endif
 
-    private func candidate(_ track: RaceTrack, library: PilotLibrary, primo: PrimoSession) -> PersonalRace? {
+    func candidate(_ track: RaceTrack, library: PilotLibrary, primo: PrimoSession) -> PersonalRace? {
         let model = board(track)
         #if DEBUG
         if let simulation {
-            guard simulation.scope.track == track else { return nil }
+            guard simulation.scope.track == track, !awaitingWatchStart else { return nil }
             let sample = simulation.sample(at: .now)
             model.simulate(sample)
             guard sample.race.flag != .waiting else { return nil }
@@ -92,6 +115,9 @@ final class PersonalRaceMonitor {
         if let testPilot {
             guard var entry = testPilot.selectedUpdate(scope: scope, race: race, origin: origin, received: received) else { return nil }
             entry.lapInterval = model.lapInterval(for: entry.driver)
+            if simulation != nil {
+                watchResults.observe(entry, for: EngineerRequest(scope: scope, profile: .simulation))
+            }
             return entry
         }
         #endif
@@ -104,8 +130,12 @@ final class PersonalRaceMonitor {
                                              verifiedPrimo: verified, portraits: model.racePortraits)
         guard let driver = PersonalRace.match(in: race, track: track, origin: origin, links: model.links,
                                               identity: identity) else { return nil }
-        return .init(scope: scope, driver: driver, race: race, origin: origin, received: received,
-                     lapInterval: model.lapInterval(for: driver))
+        let sample = PersonalRace(scope: scope, driver: driver, race: race, origin: origin, received: received,
+                                  lapInterval: model.lapInterval(for: driver))
+        if let request = EngineerRequest.own(in: scope, library: library, primo: primo) {
+            watchResults.observe(sample, for: request)
+        }
+        return sample
     }
 
     private func profile(for request: EngineerRequest, library: PilotLibrary, primo: PrimoSession) -> EngineerRequest? {
@@ -138,6 +168,13 @@ final class PersonalRaceMonitor {
             engineer.start(fresh, selected: true)
         }
         return engineer.entry != nil
+    }
+
+    func startFromWatch(_ race: PersonalRace) {
+        guard engineer.monitoredTrack == nil, engineer.ready(race), board(race.id).hasRecentTiming else { return }
+        current = race
+        startEngineer(for: race)
+        engineer.acknowledgeWatchStart()
     }
 
     func startEngineer(for race: PersonalRace, automatically: Bool = false) {
@@ -279,6 +316,7 @@ final class PersonalRaceMonitor {
     }
 
     func disconnect() {
+        watchResults = WatchRaceResults()
         #if DEBUG
         stopPilotTest()
         #endif
@@ -396,7 +434,11 @@ extension PersonalRaceMonitor {
             #if DEBUG
             if UIApplication.shared.applicationState == .active { startNextHeatIfReady() }
             if testPilot != nil {
-                if let current { testPilot = current } else if engineer.entry == nil && engineer.waitingFor == nil { stopPilotTest() }
+                if let current {
+                    testPilot = current
+                } else if engineer.entry == nil, engineer.waitingFor == nil, simulation == nil {
+                    stopPilotTest()
+                }
             }
             if clearTestActivity {
                 clearTestActivity = false
@@ -405,7 +447,7 @@ extension PersonalRaceMonitor {
             }
             #endif
             let finish = updateForegroundEngineer()
-            if let current, UIApplication.shared.applicationState == .active, requested != nil || engineer.shouldAutoStart(current) {
+            if let current, UIApplication.shared.applicationState == .active, requested != nil || allowsAutoStart(current) {
                 startEngineer(for: current, automatically: requested == nil)
             }
             let signal = publisher.requestedTrack.map { board($0).signal() } ?? .waiting

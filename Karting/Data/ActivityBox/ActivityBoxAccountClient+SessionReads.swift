@@ -1,6 +1,18 @@
 import Foundation
 import KartingCore
 
+struct ActivityBoxTimingAccess {
+    var session: (track: RaceTrack, session: ActivityBoxSession)?
+    var engineerTrack: RaceTrack?
+    var endpoints: [RaceTrack: (endpoint: ActivityBoxLiveEndpoint, expires: Date)] = [:]
+
+    mutating func clear(_ track: RaceTrack) {
+        if session?.track == track { session = nil }
+        if engineerTrack == track { engineerTrack = nil }
+        endpoints[track] = nil
+    }
+}
+
 extension ActivityBoxAccountClient {
     // Older builds identified a login by its device token. Assign a stable
     // identity before parallel reads can rotate that token for the first time.
@@ -63,8 +75,9 @@ extension ActivityBoxAccountClient {
     // selected club's live read credentials in RAM for the duration of the engineer.
     func setEngineerTrack(_ track: RaceTrack?) async {
         guard !Task.isCancelled else { return }
-        guard let track, track.usesActivityBox else { timingSession = nil; return }
-        if timingSession?.track != track { timingSession = nil }
+        timing.engineerTrack = track
+        guard let track, track.usesActivityBox else { timing.session = nil; return }
+        if timing.session?.track != track { timing.session = nil }
         if let session = try? savedSession(on: track), session.deviceToken != nil {
             cacheTimingSession(session, on: track)
         }
@@ -75,7 +88,7 @@ extension ActivityBoxAccountClient {
         copy.signInAddress = nil
         copy.scannedCode = nil
         copy.raceLicenseTag = nil
-        timingSession = (track, copy)
+        timing.session = (track, copy)
     }
 
     func readWithCurrentRoutes(

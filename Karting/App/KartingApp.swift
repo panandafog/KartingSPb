@@ -18,13 +18,16 @@ enum StoreScene: String {
 struct KartingApp: App {
     @UIApplicationDelegateAdaptor(KartingOrientationDelegate.self) private var orientationDelegate
     @AppStorage("raceTrack") private var track = RaceTrack.drive
+    @State private var phone = PhoneRaceSession()
+    private var services: AppServices { phone.services }
+    private var pilots: PilotLibrary { phone.library }
+    private var primoSession: PrimoSession { phone.primo }
     #if DEBUG
     @AppStorage("archiveAPI") private var preferredAPI = ArchiveAPI.activityBox
     private var archiveSelection: Binding<ArchiveAPI> { $preferredAPI }
     #else
     private var archiveSelection: Binding<ArchiveAPI> { .constant(.activityBox) }
     #endif
-    @State private var services = AppServices.live
     #if DEBUG && targetEnvironment(simulator)
     @State private var demoSession: DemoSession? = StoreScene.selected == nil ? nil : DemoSession()
     #else
@@ -32,13 +35,11 @@ struct KartingApp: App {
     #endif
     @State private var resetting = false
     @State private var resetFailed = false
-    @State private var pilots = PilotLibrary()
-    @State private var primoSession = PrimoSession()
 
     var body: some Scene {
         WindowGroup {
             if let demoSession {
-                MainTabs(track: .constant(DemoCircuit.track), archiveAPI: .constant(.activityBox))
+                MainTabs(track: .constant(DemoCircuit.track), archiveAPI: .constant(.activityBox), monitor: demoSession.monitor)
                     .defaultAppStorage(demoSession.defaults)
                     .environment(demoSession.pilots)
                     .environment(demoSession.primo)
@@ -47,6 +48,7 @@ struct KartingApp: App {
                     .environment(\.demo, DemoControl(active: true) {
                         demoSession.clear()
                         self.demoSession = nil
+                        phone.enabled = true
                     })
                     .tint(Color.accentColor)
             } else if resetting {
@@ -56,9 +58,13 @@ struct KartingApp: App {
                 content
                     .environment(\.appServices, services)
                     .environment(\.demo, DemoControl(active: false) {
+                        phone.enabled = false
                         demoSession = DemoSession()
                     })
-                    .environment(\.requestLocalReset, { resetting = true })
+                    .environment(\.requestLocalReset, {
+                        phone.enabled = false
+                        resetting = true
+                    })
                     .alert("Не удалось удалить все данные. Повторите попытку в настройках.", isPresented: $resetFailed) {}
             }
         }
@@ -80,16 +86,21 @@ struct KartingApp: App {
                 + DriverPreferences.keys {
                 UserDefaults.standard.removeObject(forKey: key)
             }
-            services = .live
-            pilots = PilotLibrary()
-            primoSession = PrimoSession()
+            phone = PhoneRaceSession()
         } catch {
+            phone.enabled = true
             resetFailed = true
         }
     }
 
     private var content: some View {
-        MainTabs(track: $track, archiveAPI: archiveSelection)
+        MainTabs(track: $track, archiveAPI: archiveSelection, monitor: phone.monitor)
+            .onAppear { phone.attached = true }
+            .onChange(of: track, initial: true) { _, club in phone.selectClub(club) }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+                phone.activateWatchLink()
+            }
+            .onDisappear { phone.attached = false }
             .environment(pilots)
             .environment(primoSession)
             .environment(\.archiveAPI, archiveSelection.wrappedValue.effective(on: track))
@@ -128,7 +139,7 @@ private struct MainTabs: View {
         }
     }
 
-    @State private var monitor = PersonalRaceMonitor()
+    let monitor: PersonalRaceMonitor
     @State private var liveRootVisible = false
     @State private var liveNavigationRevision = 0
     @State private var snapshots = TabSnapshots()

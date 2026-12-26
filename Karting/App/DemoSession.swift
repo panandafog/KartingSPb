@@ -32,6 +32,7 @@ extension EnvironmentValues {
 
 @MainActor
 final class DemoSession {
+    let monitor = PersonalRaceMonitor()
     let services: AppServices
     let pilots: PilotLibrary
     let defaults: UserDefaults

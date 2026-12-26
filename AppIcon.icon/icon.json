@@ -22,6 +22,15 @@
           "opacity" : 1,
           "position-specializations" : [
             {
+              "value" : {
+                "scale" : 3.2,
+                "translation-in-points" : [
+                  0,
+                  0
+                ]
+              }
+            },
+            {
               "idiom" : "square",
               "value" : {
                 "scale" : 3.35,
@@ -45,6 +54,7 @@
     }
   ],
   "supported-platforms" : {
+    "circles" : "shared",
     "squares" : "shared"
   }
 }

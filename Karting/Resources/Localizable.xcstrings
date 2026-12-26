@@ -10591,6 +10591,39 @@
           }
         }
       }
+    },
+    "Тест" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Test"
+          }
+        }
+      }
+    },
+    "Тест с Apple Watch" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Watch test"
+          }
+        }
+      }
+    },
+    "Нажмите «Запустить» на часах. Через 15 секунд начнётся заезд на два круга." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap Start on your watch. A two-lap race will begin in 15 seconds."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

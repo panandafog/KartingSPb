@@ -1,0 +1,139 @@
+import SwiftUI
+import WatchConnectivity
+import WatchKit
+
+@MainActor @Observable
+final class PhoneConnection: NSObject, WCSessionDelegate {
+    private var exchange = WatchExchange()
+    private(set) var needsUnlock = false
+    private(set) var missingCompanion = false
+    var snapshot: WatchSnapshot? { exchange.snapshot }
+    var disconnected: Bool { exchange.disconnected }
+    var sending: Bool { exchange.sending }
+    var unconfirmed: Bool { exchange.unconfirmed }
+    @ObservationIgnored private var foreground: UUID?
+    @ObservationIgnored private var timeout: Task<Void, Never>?
+    @ObservationIgnored private var activationStarted: Date?
+
+    func follow() async {
+        let run = UUID()
+        foreground = run
+        defer { if foreground == run { foreground = nil } }
+        exchange.resume()
+        #if DEBUG
+        recordedContact = false
+        #endif
+        // Don't poll with the wrist down or replay an action after reconnecting.
+        while !Task.isCancelled, foreground == run {
+            refresh()
+            do { try await Task.sleep(for: .seconds(5)) } catch { return }
+        }
+    }
+
+    func refresh() {
+        guard foreground != nil else { return }
+        let session = WCSession.default
+        if session.delegate !== self { session.delegate = self }
+        guard session.activationState == .activated else {
+            if let activationStarted {
+                if Date.now.timeIntervalSince(activationStarted) >= 10 { exchange.disconnect() }
+                return
+            }
+            activationStarted = .now
+            session.activate()
+            return
+        }
+        activationStarted = nil
+        send(WatchCommand(action: .status))
+    }
+
+    func retry() {
+        guard foreground != nil else { return }
+        if let activationStarted, Date.now.timeIntervalSince(activationStarted) >= 10 {
+            self.activationStarted = nil
+        }
+        refresh()
+    }
+
+    nonisolated func session(_ session: WCSession, didReceiveMessageData data: Data) {
+        receiveClubChange(data)
+    }
+
+    nonisolated func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
+        if let data = applicationContext[WatchClubChange.contextKey] as? Data { receiveClubChange(data) }
+    }
+
+    private nonisolated func receiveClubChange(_ data: Data) {
+        guard let change = try? JSONDecoder().decode(WatchClubChange.self, from: data) else { return }
+        Task { @MainActor in
+            guard self.exchange.clubChanged(change) else { return }
+            self.timeout?.cancel()
+            self.refresh()
+        }
+    }
+
+    func toggle() {
+        guard foreground != nil, !sending, !disconnected, let snapshot, let action = snapshot.action else { return }
+        send(WatchCommand(action: action, selection: snapshot.selection))
+    }
+
+    private func send(_ command: WatchCommand) {
+        let session = WCSession.default
+        needsUnlock = session.iOSDeviceNeedsUnlockAfterRebootForReachability
+        missingCompanion = session.activationState == .activated && !session.isCompanionAppInstalled
+        // A temporary change in reachability does not invalidate a reply already in flight.
+        if command.action == .status && sending { return }
+        guard session.activationState == .activated, session.isReachable, let data = try? JSONEncoder().encode(command) else {
+            exchange.disconnect(attemptedAction: command.action != .status)
+            if command.action != .status { WKInterfaceDevice.current().play(.failure) }
+            return
+        }
+        guard let id = exchange.begin(command) else {
+            if command.action != .status { refresh() }
+            return
+        }
+        timeout?.cancel()
+        timeout = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(10)) } catch { return }
+            self?.receive(nil, id: id)
+        }
+        session.sendMessageData(data, replyHandler: { @Sendable [weak self] reply in
+            let status = try? JSONDecoder().decode(WatchSnapshot.self, from: reply)
+            Task { @MainActor in self?.receive(status, id: id) }
+        }, errorHandler: { @Sendable [weak self] _ in
+            Task { @MainActor in self?.receive(nil, id: id) }
+        })
+    }
+
+    #if DEBUG
+    @ObservationIgnored private var recordedContact = false
+    #endif
+
+    private func receive(_ status: WatchSnapshot?, id: UUID) {
+        let feedback = exchange.receive(status, id: id)
+        #if DEBUG
+        if foreground != nil, !recordedContact, let status, !disconnected, snapshot == status {
+            recordedContact = true
+            // Confirm a round trip on a physical pair without persisting the race or the account.
+            UserDefaults.standard.set(Date.now, forKey: "lastPhoneReply")
+        }
+        #endif
+        guard foreground != nil, let feedback else { return }
+        WKInterfaceDevice.current().play(feedback == .confirmed ? .success : .failure)
+    }
+
+    nonisolated func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
+        Task { @MainActor in
+            self.activationStarted = nil
+            if state == .activated { self.refresh() } else { self.exchange.disconnect() }
+        }
+    }
+
+    nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
+        Task { @MainActor in self.refresh() }
+    }
+
+    nonisolated func sessionCompanionAppInstalledDidChange(_ session: WCSession) {
+        Task { @MainActor in self.refresh() }
+    }
+}

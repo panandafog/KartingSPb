@@ -44,15 +44,40 @@ make build
 
 For device builds, enable the same App Group for `Karting` and `RaceWidget`. If you use another team, register a group for your team and set its identifier in both [ClubStats.entitlements](ClubStats.entitlements) and [ClubWidgetStats.swift](Shared/ClubWidgetStats.swift). Only the selected club and display statistics are shared with the extension. The app handles profile requests.
 
+### Apple Watch companion
+
+The `Karting` scheme embeds a watchOS 10+ companion. Install the iPhone app first, then run `KartingWatch` on its paired watch. Choose a club and sign in on iPhone. The watch can start or stop the race engineer and display personal timing. Audio, account data and voice settings stay on iPhone. Commands require a live connection. If a command goes unconfirmed, check the refreshed status before tapping again. Reconnecting never replays a command. After a confirmed finish, the watch shows the result for up to five minutes. Tap **Next race** to start waiting for another heat.
+
+Before a race starts, the watch follows the club selected on iPhone. A wait started from the watch moves to the new club if a signed-in profile is available there. Otherwise the wait ends. A race already in progress stays with its original club. Changing clubs does not redirect a wait started on the phone.
+
+To test a race offline on a physical pair, use Debug builds and disconnect the Xcode debugger before locking the phone.
+
+1. Enable the race engineer and **Show debug options** on iPhone. Open **Test race detection**, leave **Background audio only** enabled and choose **Apple Watch test**.
+2. Connect headphones to the iPhone, lock it, then tap **Start** on the watch. The countdown waits for that command even when automatic start is enabled.
+3. Listen for the waiting announcement, the start after 15 seconds and the two laps of 29 and 31 seconds. Lower your wrist during the race. Check the finish on the watch and stop the test on the phone.
+
+For the same fixture on paired simulators, launch the Debug phone app with `--watch-test -raceTrack premium`. The longer `--simulate-grid -raceTrack premium` fixture starts a race after one minute. Adding `--watch-start` to that fixture skips the initial wait command but still respects the automatic start setting at race time.
+
 ## Tests and contributions
+
+### Watch and widget integration tests
+
+Use a dedicated pair from `xcrun simctl list pairs`. The scripts install Debug builds on the simulators and save logs and screenshots under `DerivedData/Tests`. Run the widget test while the phone has no active race. Run the scripts one at a time.
+
+```sh
+sh Scripts/test-widgets.sh "$PHONE_UDID"
+sh Scripts/test-watch.sh "$PHONE_UDID" "$WATCH_UDID"
+```
+
+The widget suite renders the small, medium and large layouts in Russian and English. Its opt-in ActivityKit test follows a selected driver from waiting to finish and checks that the original activity is reused. The watch test triggers the start button handler once on the simulator, then checks the response from the paired iPhone, the grid, both laps and the finish. It may play announcements over the Mac speakers. A locked phone, Bluetooth routing and audible speech still require the physical test above.
+
+### Main suite
 
 Run the `KartingTests` suite with `make test` or `make ci`. The runner uses an available simulator from the newest installed iOS runtime. The shared package runs its own offline tests separately.
 
 ```sh
 make test
 ```
-
-The widget tests render the small, medium and large layouts in Russian and English and save previews as test attachments.
 
 Xcode writes a fresh `.xcresult` bundle under `DerivedData/Tests/TestRuns/` for each run. Automatic simulator selection uses Python 3. To choose another simulator, run `make test TEST_DESTINATION='platform=iOS Simulator,name=iPhone 17'`.
 
@@ -72,7 +97,8 @@ The Xcode project is checked into Git. After adding, moving, or removing iOS sou
 | --- | --- |
 | `Karting/App` | App entry point, tab navigation, and dependency configuration |
 | `Karting/Features` | Screens and shared presentation components |
-| `Shared` and `RaceWidget` | Shared types, Live Activity and Home Screen statistics widgets |
+| `Shared` and `RaceWidget` | Shared types, Live Activity and Home Screen statistics widget |
+| `KartingWatch` and `WatchLink` | Watch interface and the command and status messages shared with iPhone |
 | `Karting/Domain` | iOS data interfaces, domain extensions and source-specific logic |
 | `Karting/Data` | Source adapters, networking, local storage, and iOS-specific parsers |
 | `Tests` | Tests for parsing, race data, and app behavior |

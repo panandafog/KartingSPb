@@ -54,6 +54,11 @@ final class NextHeatWait: Equatable {
 }
 
 extension PersonalRaceMonitor {
+    func testEntries(on track: RaceTrack) -> [PersonalRace] {
+        guard simulation == nil else { return [] }
+        return board(track).engineerEntries()
+    }
+
     func waitForNextHeat(in scope: LiveTimingModel.Scope) {
         guard testPilot == nil, engineer.entry == nil, engineer.settings.enabled else { return }
         let wait = NextHeatWait(board: board(scope.track), scope: scope)
@@ -81,11 +86,13 @@ struct EngineerTestRace {
     let start: Date
     static let defaultAudioOnly = true
     var audioOnly = Self.defaultAudioOnly
+    var watchTest = false
+    var lapCount: Int { watchTest ? 2 : 24 }
     private let id = "test-" + UUID().uuidString
 
     // Alternate 29 s and 31 s laps. A delayed poll must not replay missed crossings.
     func sample(at date: Date) -> PersonalRace {
-        let duration = 12 * 60
+        let duration = lapCount * 30
         let elapsed = min(duration, max(0, Int(date.timeIntervalSince(start))))
         let odd = elapsed % 60 >= 29
         let laps = elapsed / 60 * 2 + (odd ? 1 : 0)
@@ -97,7 +104,8 @@ struct EngineerTestRace {
                                 averageLap: laps == 0 ? 30_000 : nil,
                                 previousLap: laps < 2 ? nil : (odd ? 31_000 : 29_000),
                                 lapStartedAt: finished ? nil : crossing)
-        let race = LiveRace(id: id, name: String(localized: "Тестовый заезд на 12 минут"), drivers: date < start ? [] : [driver],
+        let title = watchTest ? String(localized: "Тест с Apple Watch") : String(localized: "Тестовый заезд на 12 минут")
+        let race = LiveRace(id: id, name: title, drivers: date < start ? [] : [driver],
                             flag: date < start ? .waiting : (finished ? .finished : .running),
                             lastNewLap: date < start ? nil : crossing,
                             progress: .remainingTime(seconds: duration - elapsed), progressObservedAt: date,
