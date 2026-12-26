@@ -107,6 +107,9 @@ final class PhoneConnection: NSObject, WCSessionDelegate {
 
     #if DEBUG
     @ObservationIgnored private var recordedContact = false
+    #if targetEnvironment(simulator)
+    @ObservationIgnored private var startedFixture = false
+    #endif
     #endif
 
     private func receive(_ status: WatchSnapshot?, id: UUID) {
@@ -117,6 +120,22 @@ final class PhoneConnection: NSObject, WCSessionDelegate {
             // Confirm a round trip on a physical pair without persisting the race or the account.
             UserDefaults.standard.set(Date.now, forKey: "lastPhoneReply")
         }
+        #if targetEnvironment(simulator)
+        // Exercise the same button handler and WCSession round trip as a tap.
+        // Only the paired simulator's two-lap fixture may accept this automatic tap.
+        if ProcessInfo.processInfo.arguments.contains("--watch-round-trip"),
+           foreground != nil, let status, status.simulatedRace == true, !disconnected, snapshot == status {
+            let phase = status.race?.phase.rawValue ?? "grid"
+            let laps = status.race?.laps ?? 0
+            let reply = status.acknowledged?.rawValue ?? "poll"
+            let message = "fixture \(reply) \(status.audio.rawValue) \(phase) \(laps)\n"
+            FileHandle.standardOutput.write(Data(message.utf8))
+            if !startedFixture, status.action == .start, status.race == nil {
+                startedFixture = true
+                toggle()
+            }
+        }
+        #endif
         #endif
         guard foreground != nil, let feedback else { return }
         WKInterfaceDevice.current().play(feedback == .confirmed ? .success : .failure)

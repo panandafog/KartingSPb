@@ -37,6 +37,9 @@ struct WatchSnapshot: Codable, Equatable, Sendable {
     var signalLost = false
     var acknowledged: WatchCommand.Action?
     var clubChangedAt: Date?
+    #if DEBUG && targetEnvironment(simulator)
+    var simulatedRace: Bool?
+    #endif
 
     func lapProgress(at now: Date) -> ClosedRange<Date>? {
         guard !signalLost, race?.phase == .racing, let interval = race?.lapInterval,

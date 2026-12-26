@@ -159,7 +159,11 @@ final class PhoneRaceSession: NSObject, WCSessionDelegate {
         #if DEBUG
         if let simulation = monitor.simulation, simulation.scope.track == track {
             let request = EngineerRequest(scope: simulation.scope, profile: .simulation)
-            return handle(command, request: request)
+            var response = handle(command, request: request)
+            #if targetEnvironment(simulator)
+            response.simulatedRace = simulation.watchTest && ProcessInfo.processInfo.arguments.contains("--watch-test")
+            #endif
+            return response
         }
         guard monitor.testPilot == nil else { return unavailable }
         #endif
