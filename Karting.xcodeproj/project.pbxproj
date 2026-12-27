@@ -40,6 +40,7 @@
 		474913E9FC1ECE0C8436A5B4 /* ProfileHeader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 933AB5F2889E3E314A728B15 /* ProfileHeader.swift */; };
 		48BF9A842280FE47450420DD /* ActivityBoxRaceCardsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98C0DF6FD515CE2568BEE5CF /* ActivityBoxRaceCardsView.swift */; };
 		4E3AA18486A15FEC4E848116 /* PrimoLiveDriverView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E65AC7854BFBC248B00A2B1 /* PrimoLiveDriverView.swift */; };
+		509AAB071D04A3BCA7A33D5E /* PersonalRaceMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = F02DC352398C956230141C70 /* PersonalRaceMonitor.swift */; };
 		513B1A8B2BD1F16E96D9185F /* UserProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE7077C9BA8B5FCEA25DCDBD /* UserProfileView.swift */; };
 		5396809365750CD2236E3E47 /* LapTrendChart.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E2D3D29E149B49F1F00888B /* LapTrendChart.swift */; };
 		56063623B743D90EB5E5D133 /* ActivityBoxSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07FBBCD06C7E3C4B63DC8156 /* ActivityBoxSession.swift */; };
@@ -277,6 +278,7 @@
 		E9FE20FA30BEBB2C8F20CB16 /* RaceEngineerSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RaceEngineerSettings.swift; sourceTree = "<group>"; };
 		EC0E94380226D42496930952 /* ActivityBoxProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityBoxProfileView.swift; sourceTree = "<group>"; };
 		EE7077C9BA8B5FCEA25DCDBD /* UserProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserProfileView.swift; sourceTree = "<group>"; };
+		F02DC352398C956230141C70 /* PersonalRaceMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonalRaceMonitor.swift; sourceTree = "<group>"; };
 		F5643A07DEAE51BDBA6EB753 /* ClubHoursView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClubHoursView.swift; sourceTree = "<group>"; };
 		F59F2CEADDEB428A3952A7A7 /* ActivityBoxLiveArchiveStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityBoxLiveArchiveStore.swift; sourceTree = "<group>"; };
 		F6AEBBE5C81F1A96917B6284 /* WidgetIntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetIntegrationTests.swift; sourceTree = "<group>"; };
@@ -488,6 +490,7 @@
 				24AEAFF750FDDA23CB175EA7 /* LiveTimingModel.swift */,
 				A91B4C9166B96D0CBB290D58 /* LiveTimingView.swift */,
 				036829A7DBB712CB6BB5C78E /* PersonalRace.swift */,
+				F02DC352398C956230141C70 /* PersonalRaceMonitor.swift */,
 				2E65AC7854BFBC248B00A2B1 /* PrimoLiveDriverView.swift */,
 				6A2F101853891EB8AF21D507 /* RaceAnnouncements.swift */,
 				5200D1DB7C00A38857E21127 /* RaceContinuation.swift */,
@@ -823,6 +826,7 @@
 				07D91C1839DD1CB02FB97A38 /* LiveTimingView.swift in Sources */,
 				89F195F1CF51CB82898A154A /* LoadErrorView.swift in Sources */,
 				ADC4B4D3B3C748228F65F231 /* PersonalRace.swift in Sources */,
+				509AAB071D04A3BCA7A33D5E /* PersonalRaceMonitor.swift in Sources */,
 				344C0AD85DBC6C1862B7D799 /* PilotCardView.swift in Sources */,
 				028852A57062F908A7468DEA /* PilotLibrary.swift in Sources */,
 				5DC7E40BA92ED60B47699E6B /* PilotModels.swift in Sources */,

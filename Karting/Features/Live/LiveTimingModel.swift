@@ -39,20 +39,6 @@ final class LiveTimingModel {
         return start...start.addingTimeInterval(duration)
     }
 
-    func follow(_ selected: PersonalRace, now: Date = .now) -> PersonalRace? {
-        guard connection == .connected, let scope, let origin, let race, let received = lastPacketAt,
-              now.timeIntervalSince(received) < 90, !race.timingIsStale(at: now) else { return nil }
-        return selected.selectedUpdate(scope: scope, race: race, origin: origin, received: received)
-    }
-
-    func engineerEntries(now: Date = .now) -> [PersonalRace] {
-        guard let scope, let origin, let race, let received = lastPacketAt else { return [] }
-        return race.drivers.compactMap { driver in
-            let entry = PersonalRace(scope: scope, driver: driver, race: race, origin: origin, received: received)
-            return entry.canStartEngineer ? follow(entry, now: now) : nil
-        }
-    }
-
     private(set) var links = LiveBoardLinks()
     private var portraits: ActivityBoxRacePortraits?
 
@@ -352,6 +338,22 @@ final class LiveTimingModel {
 }
 
 extension LiveTimingModel {
+    func follow(_ selected: PersonalRace, now: Date = .now) -> PersonalRace? {
+        guard connection == .connected, let scope, let origin, let race, let received = lastPacketAt,
+              now.timeIntervalSince(received) < 90, !race.timingIsStale(at: now) else { return nil }
+        guard var entry = selected.selectedUpdate(scope: scope, race: race, origin: origin, received: received) else { return nil }
+        entry.lapInterval = lapInterval(for: entry.driver)
+        return entry
+    }
+
+    func engineerEntries(now: Date = .now) -> [PersonalRace] {
+        guard let scope, let origin, let race, let received = lastPacketAt else { return [] }
+        return race.drivers.compactMap { driver in
+            let entry = PersonalRace(scope: scope, driver: driver, race: race, origin: origin, received: received)
+            return entry.canStartEngineer ? follow(entry, now: now) : nil
+        }
+    }
+
     // Locked screens may not recompute the SwiftUI task ID when a new grid arrives.
     // Poll the model independently. Never block timing or audio on a rankings request.
     func watchEngineerIdentity(accounts: any ActivityBoxAccounts, engineer: RaceEngineer) async {

@@ -15,5 +15,10 @@ struct RaceActivityAttributes: ActivityAttributes {
         let finished: Bool
         var lapInterval: ClosedRange<Date>?
         var updatedAt = Date.now
+        // Optional for activities created by an earlier build. A wait can become
+        // a real heat while the phone is locked and attributes are immutable.
+        var heat: String?
+        var waiting: Bool?
+        var driverName: String?
     }
 }

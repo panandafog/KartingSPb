@@ -36,6 +36,9 @@ struct ClubLiveFeeds: View {
             .onChange(of: monitor.engineer.settings.automaticStart) { _, _ in
                 monitor.automaticStartChanged()
             }
+            .onChange(of: monitor.engineer.waitingFor) { _, _ in
+                if !demo.active { monitor.waitingActivityChanged() }
+            }
             .onChange(of: phase) { _, next in
                 if monitor.engineer.monitoredTrack != nil { EngineerJournal.shared.record("App: \(next)") }
                 if next == .active { monitor.endBackgroundWork(resuming: true) }

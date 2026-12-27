@@ -1,3 +1,5 @@
+import ActivityKit
+import AVFoundation
 import KartingCore
 import SwiftUI
 import WidgetKit
@@ -99,4 +101,71 @@ final class WidgetIntegrationTests: XCTestCase {
             }
         }
     }
+
+    #if DEBUG && targetEnvironment(simulator)
+    // Opt in on a dedicated simulator. Never replace a user's existing Live Activity.
+    @MainActor
+    func testActivityKitFollowsSelectedDriver() async throws {
+        typealias Live = Activity<RaceActivityAttributes>
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["KARTING_ACTIVITY_TEST"] == "1")
+        try XCTSkipUnless(Live.activities.isEmpty, "Run on an idle simulator")
+        XCTAssertTrue(ActivityAuthorizationInfo().areActivitiesEnabled)
+        let publisher = RaceActivityPublisher()
+        let audio = EngineerAudioSession(outputPorts: { [.headphones] }, activate: {}, deactivate: {},
+                                         makeUtterance: { _, _ in nil })
+        let monitor = PersonalRaceMonitor(engineer: RaceEngineer(settings: .init(), audio: audio))
+        let scope = LiveTimingModel.Scope(track: .premium, api: .activityBox, signedIntoActivityBox: true)
+        let board = monitor.board(.premium)
+        func sample(_ flag: LiveRace.Phase, id: String = "test-heat") -> PersonalRace {
+            let pilot = LiveDriver(id: "test", position: 2, name: "  Alex  ", kart: "17", laps: 6, bestLap: 32005)
+            let heat = LiveRace(id: id, name: "Test", drivers: [pilot], flag: flag)
+            return PersonalRace(scope: scope, driver: pilot, race: heat, origin: .activityBox, received: .now)
+        }
+        board.simulate(sample(.finished, id: "previous"))
+        monitor.waitForNextHeat(in: scope)
+        monitor.waitingActivityChanged()
+        do {
+            let first = try XCTUnwrap(Live.activities.first)
+            XCTAssertEqual(first.content.state.waiting, true)
+            XCTAssertNil(first.content.state.kart)
+            XCTAssertFalse(monitor.startNextHeatIfReady())
+            let entry = sample(.running)
+            board.simulate(entry)
+            XCTAssertTrue(monitor.startNextHeatIfReady())
+            monitor.waitingActivityChanged()
+            XCTAssertNil(monitor.current)
+            let update = try XCTUnwrap(monitor.liveActivity)
+            let updated = await publisher.updateInBackground(update)
+            XCTAssertTrue(updated)
+            // ActivityKit publishes state asynchronously even after update() has returned.
+            func delivered(_ expected: RaceActivitySnapshot) async throws -> RaceActivityAttributes.ContentState {
+                let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+                repeat {
+                    if let state = Live.activities.first(where: { $0.id == first.id })?.content.state,
+                       state.driverName == expected.state.driverName, state.finished == expected.state.finished,
+                       state.heat == expected.state.heat { return state }
+                    try await Task.sleep(for: .milliseconds(50))
+                } while ContinuousClock.now < deadline
+                enum DeliveryError: Error { case activityUpdateTimedOut }
+                throw DeliveryError.activityUpdateTimedOut
+            }
+            let current = try await delivered(update)
+            XCTAssertEqual(current.driverName, "Alex")
+            XCTAssertEqual(current.position, 2)
+            XCTAssertEqual(current.kart, "17")
+            board.simulate(sample(.finished))
+            let finish = try XCTUnwrap(monitor.updateForegroundEngineer())
+            await publisher.refresh(finish)
+            let result = try await delivered(finish)
+            XCTAssertTrue(result.finished)
+            XCTAssertEqual(result.driverName, "Alex")
+            XCTAssertEqual(Live.activities.count, 1)
+        } catch {
+            await publisher.refresh(nil, immediately: true)
+            throw error
+        }
+        await publisher.refresh(nil, immediately: true)
+        XCTAssertFalse(Live.activities.contains { $0.activityState == .active })
+    }
+    #endif
 }

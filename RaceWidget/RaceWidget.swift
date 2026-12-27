@@ -22,11 +22,15 @@ struct RaceWidget: Widget {
         ActivityConfiguration(for: RaceActivityAttributes.self) { context in
             VStack(alignment: .leading, spacing: 12) {
                 heading(context)
-                HStack(spacing: 12) {
-                    if let kart = context.state.kart { metric("Kart", "#" + kart).foregroundStyle(raceAccent) }
-                    if let best = context.state.best { metric("Best lap", best) }
-                    if let place = context.state.position { metric("Position", "P\(place)") }
-                    lapCount(context.state)
+                if context.state.waiting == true {
+                    waiting
+                } else {
+                    HStack(spacing: 12) {
+                        if let kart = context.state.kart { metric("Kart", "#" + kart).foregroundStyle(raceAccent) }
+                        if let best = context.state.best { metric("Best lap", best) }
+                        if let place = context.state.position { metric("Position", "P\(place)") }
+                        lapCount(context.state)
+                    }
                 }
                 lapProgress(context)
             }
@@ -40,7 +44,8 @@ struct RaceWidget: Widget {
                     if let kart = context.state.kart { metric("Kart", "#" + kart).foregroundStyle(raceAccent) }
                 }
                 DynamicIslandExpandedRegion(.center) {
-                    if let best = context.state.best { metric("Best lap", best) }
+                    if context.state.waiting == true { waiting }
+                    else if let best = context.state.best { metric("Best lap", best) }
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     if let place = context.state.position { metric("Position", "P\(place)") }
@@ -57,7 +62,9 @@ struct RaceWidget: Widget {
             } compactLeading: {
                 badge(context)
             } compactTrailing: {
-                if let place = context.state.position {
+                if context.state.waiting == true {
+                    Image(systemName: "hourglass")
+                } else if let place = context.state.position {
                     Text("P\(place)").monospacedDigit()
                 } else if let best = context.state.best {
                     Text(best).font(.caption.monospacedDigit())
@@ -67,6 +74,10 @@ struct RaceWidget: Widget {
             }
             .keylineTint(raceAccent)
         }
+    }
+
+    private var waiting: some View {
+        Text("Waiting for race").font(.headline).lineLimit(1).minimumScaleFactor(0.7)
     }
 
     @ViewBuilder private func lapProgress(_ context: Context) -> some View {
@@ -86,6 +97,8 @@ struct RaceWidget: Widget {
         Group {
             if context.isStale {
                 Image(systemName: "clock")
+            } else if context.state.waiting == true {
+                Image(systemName: "headphones")
             } else if let kart = context.state.kart {
                 Text("#" + kart).bold().minimumScaleFactor(0.55)
             } else {
@@ -98,8 +111,16 @@ struct RaceWidget: Widget {
 
     private func heading(_ context: Context) -> some View {
         HStack(spacing: 6) {
-            Image(systemName: context.isStale ? "clock" : "flag.checkered").foregroundStyle(raceAccent)
-            Text(context.attributes.club).lineLimit(1)
+            let symbol = context.state.waiting == true ? "headphones" : "flag.checkered"
+            Image(systemName: context.isStale ? "clock" : symbol).foregroundStyle(raceAccent)
+            if let name = context.state.driverName {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(verbatim: name).lineLimit(1)
+                    Text(context.attributes.club).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+            } else {
+                Text(context.attributes.club).lineLimit(1)
+            }
             Spacer(minLength: 0)
             if context.state.finished { Text("Finish") }
             if context.isStale {

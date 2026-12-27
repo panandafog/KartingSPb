@@ -1051,6 +1051,8 @@ struct PersonalRaceTests {
         board.simulate(original)
         monitor.waitForNextHeat(in: original.scope)
         #expect(engineer.waitingFor?.waitsForNextHeat == true)
+        let waiting = try #require(monitor.liveActivity)
+        #expect(waiting.state.waiting == true && waiting.state.kart == nil)
         #expect(engineer.requestedRace(in: [original], profile: nil) == nil)
         for flag in [LiveRace.Phase.running, .paused, .running, .finished, .waiting] {
             board.simulate(sample(driver, flag: flag))
@@ -1070,6 +1072,9 @@ struct PersonalRaceTests {
         #expect(monitor.startWaitingRace(nil, profile: nil))
         let picked = try #require(engineer.selectedEntry)
         #expect([driver.id, rival.id].contains(picked.driver.id))
+        let following = try #require(monitor.liveActivity)
+        #expect(following.canUpdate(waiting.attributes, previous: waiting.state))
+        #expect(following.state.driverName == picked.driver.name && following.state.kart == picked.driver.kart)
         #expect(engineer.waitingFor == nil && monitor.current == nil)
         #expect(opened == 1 && closed == 0)
         board.simulate(packet([driver, rival]))
@@ -1228,6 +1233,47 @@ struct PersonalRaceTests {
         engineer.waitForMe(request)
         engineer.cancelWait()
         #expect(engineer.shouldAutoStart(other))
+    }
+
+    @MainActor @Test func activityFollowsSelectedDriverThroughFinishWithNoPersonalMatch() throws {
+        let monitor = PersonalRaceMonitor(engineer: RaceEngineer(settings: .init(), audio: .stub { [.headphones] }))
+        let board = monitor.board(.premium)
+        var row = driver
+        row.lapStartedAt = .now
+        row.averageLap = 32_000
+        board.simulate(sample(row))
+        #expect(monitor.startSelectedEngineer(sample(row)))
+        let first = try #require(monitor.liveActivity)
+        #expect(first.state.driverName == "Alex" && first.state.kart == "9")
+        #expect(first.state.lapInterval?.lowerBound == row.lapStartedAt)
+        row.position = 1
+        row.laps = 7
+        board.simulate(sample(row))
+        _ = monitor.updateForegroundEngineer()
+        #expect(monitor.liveActivity?.state.position == 1 && monitor.liveActivity?.state.laps == 7)
+        board.simulate(sample(row, flag: .finished))
+        let final = try #require(monitor.updateForegroundEngineer())
+        #expect(final.state.finished && final.state.driverName == "Alex")
+        #expect(final.state.lapInterval == nil && monitor.current == nil && monitor.engineer.entry == nil)
+    }
+
+    @MainActor @Test func activityCanTransitionFromWaitingOnlyWithinItsClubAndThenOnlyUpdateThatHeat() throws {
+        let engineer = RaceEngineer(settings: .init(), audio: .stub { [.headphones] })
+        let monitor = PersonalRaceMonitor(engineer: engineer)
+        engineer.waitForMe(.init(scope: sample(driver).scope, profile: .activityBox("456")))
+        let waiting = try #require(monitor.liveActivity)
+        #expect(waiting.state.waiting == true && waiting.state.kart == nil && waiting.state.driverName == nil)
+        let other = RaceActivitySnapshot(waitingAt: .revo)
+        let running = RaceActivitySnapshot(sample(driver), showName: true)
+        #expect(!running.canUpdate(other.attributes, previous: other.state))
+        #expect(running.canUpdate(waiting.attributes, previous: waiting.state))
+        #expect(running.canUpdate(waiting.attributes, previous: running.state))
+        let next = RaceActivitySnapshot(sample(driver, heat: "next"))
+        #expect(!next.canUpdate(waiting.attributes, previous: running.state))
+        let data = try JSONEncoder().encode(running.state)
+        #expect(try JSONDecoder().decode(RaceActivityAttributes.ContentState.self, from: data) == running.state)
+        engineer.cancelWait()
+        #expect(monitor.liveActivity == nil)
     }
 
     @MainActor @Test func manualEngineerFollowsOnlyTheChosenDriverWithoutClaimingTheirProfile() throws {
