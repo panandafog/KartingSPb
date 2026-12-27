@@ -41,6 +41,7 @@ struct RaceWidget: Widget {
             .activityBackgroundTint(.black)
             .foregroundStyle(.white)
             .activitySystemActionForegroundColor(raceAccent)
+            .widgetURL(context.attributes.liveURL)
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
@@ -75,6 +76,7 @@ struct RaceWidget: Widget {
             } minimal: {
                 badge(context)
             }
+            .widgetURL(context.attributes.liveURL)
             .keylineTint(raceAccent)
         }
     }
@@ -84,7 +86,7 @@ struct RaceWidget: Widget {
     }
 
     @ViewBuilder private func lapProgress(_ context: Context) -> some View {
-        if !context.isStale, !context.state.finished, let interval = context.state.lapInterval {
+        if context.state.status(stale: context.isStale) == .live, let interval = context.state.lapInterval {
             ProgressView(timerInterval: interval, countsDown: false) {
                 EmptyView()
             } currentValueLabel: {
@@ -98,14 +100,17 @@ struct RaceWidget: Widget {
 
     private func badge(_ context: Context) -> some View {
         Group {
-            if context.isStale {
-                Image(systemName: "clock")
-            } else if context.state.waiting == true {
-                Image(systemName: "headphones")
-            } else if let kart = context.state.kart {
-                Text("#" + kart).bold().minimumScaleFactor(0.55)
-            } else {
-                Image(systemName: "flag.checkered")
+            switch context.state.status(stale: context.isStale) {
+            case .disconnected: Image(systemName: "wifi.slash")
+            case .stale: Image(systemName: "clock")
+            case .waiting: Image(systemName: "headphones")
+            case .finished: Image(systemName: "flag.checkered")
+            case .live:
+                if let kart = context.state.kart {
+                    Text("#" + kart).bold().minimumScaleFactor(0.55)
+                } else {
+                    Image(systemName: "flag")
+                }
             }
         }
         .lineLimit(1)
@@ -114,8 +119,9 @@ struct RaceWidget: Widget {
 
     private func heading(_ context: Context) -> some View {
         HStack(spacing: 6) {
-            let symbol = context.state.waiting == true ? "headphones" : "flag.checkered"
-            Image(systemName: context.isStale ? "clock" : symbol).foregroundStyle(raceAccent)
+            let status = context.state.status(stale: context.isStale)
+            let symbol = status == .waiting ? "headphones" : "flag.checkered"
+            Image(systemName: symbol).foregroundStyle(raceAccent)
             if let name = context.state.driverName {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(verbatim: name).lineLimit(1)
@@ -125,10 +131,20 @@ struct RaceWidget: Widget {
                 Text(context.attributes.club).lineLimit(1)
             }
             Spacer(minLength: 0)
-            if context.state.finished { Text("Finish") }
-            if context.isStale {
-                Text("Last update")
-                Text(context.state.updatedAt, style: .time)
+            switch status {
+            case .live, .waiting: EmptyView()
+            case .finished: Text("Finish")
+            case .disconnected, .stale:
+                VStack(alignment: .trailing, spacing: 1) {
+                    if status == .disconnected {
+                        Label("Disconnected", systemImage: "wifi.slash").foregroundStyle(.red)
+                    } else {
+                        Label("Outdated", systemImage: "clock").foregroundStyle(raceAccent)
+                    }
+                    if context.state.waiting != true {
+                        Text(context.state.updatedAt, style: .time).font(.caption).foregroundStyle(.secondary)
+                    }
+                }.lineLimit(1)
             }
         }
         .font(.subheadline.weight(.semibold))

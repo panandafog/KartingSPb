@@ -4,6 +4,7 @@ import Foundation
 
 struct PersonalRace: Identifiable {
     static let bannerSetting = "showsPersonalRaceBanner"
+    static let activitySetting = "automaticRaceActivity"
 
     var id: RaceTrack { scope.track }
     let scope: LiveTimingModel.Scope
@@ -16,11 +17,10 @@ struct PersonalRace: Identifiable {
     struct BannerID: Equatable {
         let track: RaceTrack
         let race: String
-        let start: Date?
     }
 
     var bannerID: BannerID {
-        BannerID(track: id, race: race.id ?? race.name, start: race.id == nil ? race.startedAt : nil)
+        BannerID(track: id, race: race.sessionKey)
     }
 
     func shouldShowBanner(visibleTrack: RaceTrack?, dismissed: BannerID?) -> Bool {
@@ -30,7 +30,7 @@ struct PersonalRace: Identifiable {
     var target: DriverDisplayTarget { DriverDisplayTarget(driver: driver, race: race, origin: origin) }
 
     var attributes: RaceActivityAttributes {
-        .init(club: scope.track.clubName, track: scope.track.rawValue, race: race.id ?? race.name)
+        .init(club: scope.track.clubName, track: scope.track.rawValue, race: race.sessionKey)
     }
 
     var state: RaceActivityAttributes.ContentState {
@@ -71,11 +71,19 @@ struct PersonalRace: Identifiable {
     }
 }
 
+extension RaceTrack {
+    static func liveDestination(_ url: URL) -> RaceTrack? {
+        guard let club = RaceTrack(rawValue: url.lastPathComponent),
+              url.absoluteString == "kartingspb://live/" + club.rawValue else { return nil }
+        return club
+    }
+}
+
 /// Only the Live Activity follows a manually chosen driver. Personal banners,
 /// and profile shortcuts still require an identity match.
 struct RaceActivitySnapshot {
     let attributes: RaceActivityAttributes
-    let state: RaceActivityAttributes.ContentState
+    private(set) var state: RaceActivityAttributes.ContentState
 
     init(_ race: PersonalRace, showName: Bool = false) {
         attributes = race.attributes
@@ -91,6 +99,14 @@ struct RaceActivitySnapshot {
     init(waitingAt track: RaceTrack) {
         attributes = .init(club: track.clubName, track: track.rawValue, race: "waiting")
         state = .init(kart: nil, position: nil, best: nil, remaining: nil, laps: nil, finished: false, waiting: true)
+    }
+
+    func reporting(_ signal: RaceActivityAttributes.ContentState.Status) -> Self {
+        guard !state.finished else { return self }
+        var result = self
+        result.state.disconnected = signal == .disconnected ? true : nil
+        result.state.outdated = signal == .stale ? true : nil
+        return result
     }
 
     func canUpdate(_ existing: RaceActivityAttributes, previous: RaceActivityAttributes.ContentState) -> Bool {

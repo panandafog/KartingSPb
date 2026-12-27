@@ -8,6 +8,7 @@ struct KartChronoLiveState {
     private var drivers: [String: LiveDriver] = [:]
     private var lastNewLap: Date?
     private var lastPassingAt: Date?
+    private var yellowLapAt: Date?
     private var lastSessionAt: Date?
     private var startsByDriver: [String: Date] = [:]
     private var ranking: LiveRace.Ranking?
@@ -114,9 +115,10 @@ struct KartChronoLiveState {
     mutating func applyLaps(_ data: Data) -> LiveRace? {
         let header = Data("BINLAPS:".utf8)
         guard heatID != nil || !drivers.isEmpty, data.starts(with: header) else { return nil }
-        let laps = KartChronoParser.decodeLaps(data.dropFirst(header.count))
-        if let latest = laps.filter({ $0.countsForRace && $0.number != nil && $0.time != nil }).compactMap(\.recordedAt).max() {
-            lastPassingAt = max(lastPassingAt ?? latest, latest)
+        if let latest = KartChronoParser.latestPassing(data.dropFirst(header.count)),
+           latest.date > (lastPassingAt ?? .distantPast) {
+            lastPassingAt = latest.date
+            yellowLapAt = latest.underYellow ? latest.date : nil
         }
         return snapshot
     }
@@ -126,7 +128,7 @@ struct KartChronoLiveState {
         let start = starts.count == 1 && startsByDriver.count > 1 ? starts.first : nil
         return LiveRace(id: heatID, name: name, drivers: sortLiveDrivers(Array(drivers.values)),
                         flag: flag, lastNewLap: lastNewLap, progress: progress, startedAt: start,
-                        lastPassingAt: lastPassingAt, lastSessionAt: lastSessionAt, ranking: ranking,
+                        lastPassingAt: lastPassingAt, yellowLapAt: yellowLapAt, lastSessionAt: lastSessionAt, ranking: ranking,
                         configuration: configuration)
     }
 

@@ -8,6 +8,9 @@ struct EngineerAudioSession {
     let activate: () throws -> Void
     let deactivate: () -> Void
     var preparesSpeech = false
+    var bluetoothIDs: () -> [String] = {
+        AVAudioSession.sharedInstance().currentRoute.outputs.filter { EngineerSettings.isBluetooth($0.portType) }.map(\.uid)
+    }
     var makeUtterance: (EngineerSettings, String) -> AVSpeechUtterance? = { $0.utterance($1) }
 
     static let live = Self(outputPorts: {
@@ -64,7 +67,8 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
             if let data = try? JSONEncoder().encode(settings) {
                 UserDefaults.standard.set(data, forKey: EngineerSettings.key)
             }
-            if settings.requiresHeadphones != oldValue.requiresHeadphones { refreshAudioRoute() }
+            if settings.requiresHeadphones != oldValue.requiresHeadphones ||
+                settings.trustedBluetoothID != oldValue.trustedBluetoothID { refreshAudioRoute() }
             if hasSession { prepareVoice() }
         }
     }
@@ -120,12 +124,9 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
         center.addObserver(self, selector: #selector(mediaReset), name: AVAudioSession.mediaServicesWereResetNotification, object: nil)
     }
 
-    private var allowedRoute: Bool {
+    var allowedRoute: Bool {
         guard settings.requiresHeadphones else { return true }
-        let outputs = audio.outputPorts()
-        return !outputs.isEmpty && outputs.allSatisfy {
-            [AVAudioSession.Port.headphones, .bluetoothA2DP, .bluetoothHFP, .bluetoothLE].contains($0)
-        }
+        return settings.permits(audio.outputPorts(), bluetoothIDs: audio.bluetoothIDs())
     }
 
     func waitForMe(_ request: EngineerRequest) {
@@ -154,8 +155,7 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
     }
 
     private func ready(_ race: PersonalRace, now: Date) -> Bool {
-        guard race.canStartEngineer, now.timeIntervalSince(race.received) < 90,
-              !race.race.timingIsStale(at: now) else { return false }
+        guard race.canStartEngineer, race.race.hasFreshStandings(receivedAt: race.received, at: now) else { return false }
         return race.race.phase(at: now) != .snapshot || race.race.supportsLapProgress(at: now)
     }
 

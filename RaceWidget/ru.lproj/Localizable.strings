@@ -5,6 +5,8 @@
 "Laps" = "Круги";
 "Estimated lap progress" = "Оценка прогресса круга";
 "Finish" = "Финиш";
+"Disconnected" = "Нет связи";
+"Outdated" = "Данные устарели";
 "Last update" = "Обновлено";
 "Waiting for race" = "Ожидание заезда";
 "My statistics" = "Моя статистика";

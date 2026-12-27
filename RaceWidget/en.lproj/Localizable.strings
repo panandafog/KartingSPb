@@ -5,6 +5,8 @@
 "Laps" = "Laps";
 "Estimated lap progress" = "Estimated lap progress";
 "Finish" = "Finish";
+"Disconnected" = "Offline";
+"Outdated" = "Out of date";
 "Last update" = "Last update";
 "Waiting for race" = "Waiting for race";
 "My statistics" = "My statistics";

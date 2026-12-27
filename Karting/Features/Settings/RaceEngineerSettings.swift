@@ -8,6 +8,12 @@ struct RaceEngineerSettings: View {
     @State private var sampleSpeaker: AVSpeechSynthesizer?
     @State private var voices: [AVSpeechSynthesisVoice] = []
 
+    private func call(_ title: LocalizedStringKey, _ item: EngineerSettings.Call) -> some View {
+        Toggle(title, isOn: Binding(get: { engineer.settings.calls.contains(item) }, set: { enabled in
+            if enabled { engineer.settings.calls.insert(item) } else { engineer.settings.calls.remove(item) }
+        }))
+    }
+
     var body: some View {
         @Bindable var engineer = engineer
         Form {
@@ -17,8 +23,10 @@ struct RaceEngineerSettings: View {
                     Toggle("Автоматический запуск", isOn: $engineer.settings.automaticStart)
                     if engineer.settings.automaticStart {
                         Toggle("Только в наушниках", isOn: $engineer.settings.headphonesOnly)
+                        if engineer.settings.requiresHeadphones { EngineerBluetoothChoice() }
                     }
                 }
+                EngineerStatus()
             } footer: {
                 if !engineer.settings.enabled {
                     Text("Кнопка инженера на вкладке «Сейчас» скрыта.")
@@ -37,11 +45,16 @@ struct RaceEngineerSettings: View {
                 Toggle("Место", isOn: $engineer.settings.position)
                 Toggle("Время круга", isOn: $engineer.settings.lapTime)
                 Toggle("К предыдущему", isOn: $engineer.settings.delta)
+                call("К лучшему кругу заезда", .bestDelta)
+                call("Изменение позиции", .positionChange)
+                call("Отставание от пилота впереди", .ahead)
+                call("Отрыв от следующего пилота", .behind)
             }
             .disabled(!engineer.settings.enabled)
             Section("Вне очереди") {
                 Toggle("Личный рекорд заезда", isOn: $engineer.settings.records)
                 Toggle("Последние два круга", isOn: $engineer.settings.remaining)
+                call("Жёлтый флаг на пройденном круге", .yellow)
                 Toggle("Финиш", isOn: $engineer.settings.finish)
             }
             .disabled(!engineer.settings.enabled)
@@ -124,7 +137,7 @@ struct RaceVoiceControls: View {
         if active {
             VStack(alignment: .leading, spacing: 4) {
                 if let driver = monitor.engineer.selectedEntry?.driver, let name = driver.name { Text(name).bold() }
-                if let issue = monitor.engineer.issue { Text(issue) }
+                EngineerStatus()
                 backgroundStatus
             }
             .font(.footnote)
@@ -185,9 +198,8 @@ struct EngineerWaitingSection: View {
             }
             Button("Отменить ожидание", action: cancel)
         } footer: {
-            if let issue = engineer.issue {
-                Text(issue)
-            } else if engineer.outputRunning {
+            EngineerStatus()
+            if engineer.outputRunning {
                 Text("Фоновое сопровождение включено")
             } else {
                 Text("Для голосовых объявлений оставьте приложение открытым.")

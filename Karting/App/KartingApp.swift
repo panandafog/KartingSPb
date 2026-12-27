@@ -74,7 +74,7 @@ struct KartingApp: App {
             #if DEBUG
             EngineerJournal.shared.clear()
             #endif
-            for key in [EngineerSettings.key, PersonalRace.bannerSetting, LoadingStyle.key, "raceTrack", "archiveAPI",
+            for key in [EngineerSettings.key, PersonalRace.bannerSetting, PersonalRace.activitySetting, LoadingStyle.key, "raceTrack", "archiveAPI",
                         "showsDataSources", PilotIndexSchedule.setting,
                         "showsDebugOptions", "kartRankingSort", "rankingCategory", "kartRankingPeriod", "pilotRankingPeriod"]
                 + DriverPreferences.keys {
@@ -144,9 +144,12 @@ private struct MainTabs: View {
                                   liveRootVisible: $liveRootVisible, openLive: openLive)
             }
             .environment(monitor.engineer)
-            #if DEBUG
             .environment(monitor)
-            #endif
+            .onOpenURL { url in
+                guard !demo.active, let club = RaceTrack.liveDestination(url) else { return }
+                primoSignInDraft = nil
+                openLive(club)
+            }
             .environment(portraits)
             .environment(snapshots)
             .onChange(of: library.accountCacheSession) { _, _ in

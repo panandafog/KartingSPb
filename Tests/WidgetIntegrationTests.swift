@@ -149,9 +149,10 @@ final class WidgetIntegrationTests: XCTestCase {
             func delivered(_ expected: RaceActivitySnapshot) async throws -> RaceActivityAttributes.ContentState {
                 let deadline = ContinuousClock.now.advanced(by: .seconds(5))
                 repeat {
-                    if let state = Live.activities.first(where: { $0.id == first.id })?.content.state,
-                       state.driverName == expected.state.driverName, state.finished == expected.state.finished,
-                       state.heat == expected.state.heat { return state }
+                    let state = first.content.state
+                    if state.driverName == expected.state.driverName, state.finished == expected.state.finished,
+                       state.disconnected == expected.state.disconnected, state.outdated == expected.state.outdated,
+                       state.heat == expected.state.heat, !state.finished || first.activityState == .ended { return state }
                     try await Task.sleep(for: .milliseconds(50))
                 } while ContinuousClock.now < deadline
                 enum DeliveryError: Error { case activityUpdateTimedOut }
@@ -161,13 +162,23 @@ final class WidgetIntegrationTests: XCTestCase {
             XCTAssertEqual(current.driverName, "Alex")
             XCTAssertEqual(current.position, 2)
             XCTAssertEqual(current.kart, "17")
+            for signal in [RaceActivityAttributes.ContentState.Status.disconnected, .stale, .live] {
+                let changed = update.reporting(signal)
+                let refreshed = await publisher.updateInBackground(changed)
+                XCTAssertTrue(refreshed)
+                let state = try await delivered(changed)
+                XCTAssertEqual(state.status(stale: false), signal)
+                XCTAssertEqual(state.updatedAt, current.updatedAt)
+            }
             board.simulate(sample(.finished))
             let finish = try XCTUnwrap(monitor.updateForegroundEngineer())
             await publisher.refresh(finish)
             let result = try await delivered(finish)
             XCTAssertTrue(result.finished)
             XCTAssertEqual(result.driverName, "Alex")
-            XCTAssertEqual(Live.activities.count, 1)
+            XCTAssertEqual(first.activityState, .ended)
+            await publisher.refresh(finish)
+            XCTAssertFalse(Live.activities.contains { $0.activityState == .active })
         } catch {
             await publisher.refresh(nil, immediately: true)
             throw error

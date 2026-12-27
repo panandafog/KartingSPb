@@ -1,0 +1,183 @@
+import AVFoundation
+import KartingCore
+import Foundation
+import Testing
+@testable import Karting
+
+struct RaceReliabilityTests {
+    private struct Heartbeats: LiveTimingSource {
+        let start: Date
+        let race: LiveRace
+        let reconnect: Bool
+
+        func listen(to track: RaceTrack, onEvent: @escaping @Sendable (LiveTimingEvent) async throws -> Void) async throws {
+            try await onEvent(.connected(.activityBox))
+            try await onEvent(.update(receivedAt: start, race: race))
+            if reconnect { try await onEvent(.connected(.activityBox)) }
+            try await onEvent(.update(receivedAt: start.addingTimeInterval(95), race: nil))
+            try await onEvent(.update(receivedAt: start.addingTimeInterval(90), race: LiveRace(id: "old", name: "", drivers: [])))
+            try await Task.sleep(for: .seconds(30))
+        }
+    }
+
+    @MainActor @Test(arguments: [false, true])
+    func heartbeatCannotRestoreOldStandings(reconnect: Bool) async throws {
+        let model = LiveTimingModel()
+        let now = Date.now
+        let entry = sample(driver)
+        let source = Heartbeats(start: now.addingTimeInterval(-95), race: entry.race, reconnect: reconnect)
+        let audio = EngineerAudioSession(outputPorts: { [.headphones] }, activate: {}, deactivate: {}, makeUtterance: { _, _ in nil })
+        let engineer = RaceEngineer(settings: .init(), audio: audio)
+        let watch = Task { await model.watch(scope: entry.scope, source: source, engineer: engineer) }
+        defer { watch.cancel() }
+        for _ in 0..<150 where model.lastPacketAt != now { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(model.hasRecentTiming)
+        #expect(model.race?.id == "12")
+        #expect(model.lastSnapshotAt == (reconnect ? nil : source.start))
+        #expect(model.signal(at: now) == .stale)
+        #expect(model.follow(entry, now: now) == nil)
+        #expect(model.engineerEntries(now: now).isEmpty)
+    }
+
+    @MainActor @Test func activityCanBeDisabledWithoutDisablingTheEngineer() throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let publisher = RaceActivityPublisher(defaults: defaults)
+        #expect(publisher.enabled)
+        defaults.set(false, forKey: PersonalRace.activitySetting)
+        #expect(!publisher.enabled)
+        publisher.beginWaiting(at: .premium)
+        #expect(publisher.requestedTrack == nil)
+        #expect(EngineerSettings().enabled)
+        defaults.removeObject(forKey: PersonalRace.activitySetting)
+        #expect(publisher.enabled)
+    }
+
+    @Test func legacyMixAndOptionalBluetoothRestriction() throws {
+        var settings = EngineerSettings()
+        settings.rate = 0.41
+        let encoded = try JSONEncoder().encode(settings)
+        let legacy = try JSONDecoder().decode(EngineerSettings.self, from: encoded)
+        #expect(legacy.rate == 0.41 && legacy.calls.isEmpty && !legacy.delta && !legacy.records)
+        #expect(legacy.permits([.bluetoothA2DP], bluetoothIDs: ["earbuds"]))
+        settings.trustedBluetoothID = "earbuds"
+        #expect(settings.permits([.headphones], bluetoothIDs: []))
+        #expect(settings.permits([.bluetoothA2DP], bluetoothIDs: ["earbuds"]))
+        #expect(!settings.permits([.bluetoothA2DP], bluetoothIDs: ["car"]))
+        #expect(!settings.permits([.bluetoothLE], bluetoothIDs: []))
+        #expect(!settings.permits([.headphones, .builtInSpeaker], bluetoothIDs: []))
+        #expect(!settings.permits([], bluetoothIDs: []))
+        settings.headphonesOnly = false
+        #expect(settings.permits([.builtInSpeaker], bluetoothIDs: []))
+    }
+
+    @Test(arguments: ["en", "ru"])
+    func preparedClipsCoverOptionalCallsAndPassesSinceLastCue(language: String) throws {
+        var settings = EngineerSettings()
+        settings.language = language
+        settings.frequency = 2
+        settings.calls = [.positionChange, .ahead, .behind, .bestDelta, .yellow]
+        var row = driver
+        row.position = 4
+        var events = RaceAnnouncements()
+        events.start(sample(row), settings: settings)
+        row.laps = 7
+        row.position = 3
+        #expect(events.next(sample(row), settings: settings) == nil)
+        row.position = 2
+        row.laps = 8
+        row.lastLap = 32_205
+        let next = events.next(sample(row), settings: settings)
+        let message = try #require(next)
+        #expect(message.contains(language == "en" ? "Plus 2" : "Плюс 2"))
+        let phrases = EngineerPhrases(settings: settings)
+        let clips = Dictionary(uniqueKeysWithValues: phrases.essentialVocabulary.map { ($0, EngineerClip(rate: 1_000, samples: [1])) })
+        let lap = try #require(phrases.lap(row, previous: nil, record: false, remaining: 1, oldPosition: 1, ahead: 700, behind: 1400))
+        #expect(EngineerClip.assemble(phrases.yellow + ". " + lap, from: clips) != nil)
+        #expect(EngineerClip.assemble(message, from: clips) != nil)
+    }
+    private let driver = LiveDriver(id: "71", position: 2, name: "Alex", kart: "9", laps: 6,
+                                    bestLap: 32005, activityBoxPersonID: "123")
+
+    private func sample(_ row: LiveDriver, heat: String = "12", flag: LiveRace.Phase = .running) -> PersonalRace {
+        let board = LiveRace(id: heat, name: "Heat", drivers: [row], flag: flag)
+        return PersonalRace(scope: .init(track: .premium, api: .activityBox, signedIntoActivityBox: true),
+                            driver: row, race: board, origin: .activityBox, received: .now)
+    }
+
+    @Test func activityLinksOpenOnlyKnownClubs() throws {
+        for club in RaceTrack.allCases {
+            let attributes = RaceActivityAttributes(club: club.clubName, track: club.rawValue, race: "12")
+            let url = try #require(attributes.liveURL)
+            #expect(RaceTrack.liveDestination(url) == club)
+        }
+        for path in ["kartingspb://live/missing", "kartingspb://live/drive/extra", "https://live/drive", "kartingspb://login/drive",
+                     "kartingspb://live/drive?club=primo", "kartingspb://live/drive#tab", "kartingspb://x@live/drive",
+                     "kartingspb://live:12/drive", "kartingspb://live/%64rive", "kartingspb://live/drive/"] {
+            let url = try #require(URL(string: path))
+            #expect(RaceTrack.liveDestination(url) == nil)
+        }
+    }
+
+    @Test func finishOutranksNetworkStateAndHasFixedRetention() {
+        var state = sample(driver).state
+        #expect(state.status(stale: false) == .live)
+        #expect(state.status(stale: true) == .stale)
+        state.disconnected = true
+        #expect(state.status(stale: true) == .disconnected)
+        let finish = sample(driver, flag: .finished).state
+        #expect(finish.status(stale: true) == .finished)
+        #expect(finish.staleDate == nil)
+        #expect(finish.dismissalDate.timeIntervalSince(finish.updatedAt) == 300)
+    }
+
+    @Test func optionalSpeechUsesCorrectDirectionAndBestLap() throws {
+        var settings = EngineerSettings()
+        settings.language = "en"
+        settings.calls = [.ahead, .behind, .positionChange, .bestDelta]
+        var row = driver
+        row.lastLap = 32_205
+        let phrase = try #require(EngineerPhrases(settings: settings).lap(row, previous: nil, record: false,
+            remaining: nil, oldPosition: 4, ahead: 700, behind: 1400))
+        #expect(phrase.contains("Plus 2"))
+        #expect(phrase.contains("Gap ahead 0 point 7 0"))
+        #expect(phrase.contains("Gap behind 1 point 4 0"))
+        #expect(phrase.contains("Off your best by 0 point 2 0"))
+        let restored = try JSONDecoder().decode(EngineerSettings.self, from: JSONEncoder().encode(settings))
+        #expect(restored.calls == settings.calls)
+    }
+
+    @Test func yellowLapIsAnnouncedOnceAndNeverReplayedFromHistory() throws {
+        var settings = EngineerSettings()
+        settings.enabled = true
+        settings.calls = [.yellow]
+        settings.language = "ru"
+        var feed = KartChronoLiveState()
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        let firstFrame = feed.apply(#"{"111":"heat","106":0,"results":{"71":{"1":2}}}"#, now: start)
+        let first = try #require(firstFrame)
+        let stamp = Int64(start.timeIntervalSince1970 * 1000)
+        var packet = Data("BINLAPS:".utf8)
+        let record: [Int32] = [-1, 7, 4, 4, 1, 0, 0, 0, 28000, Int32(truncatingIfNeeded: stamp), Int32(stamp >> 32), 4, 0]
+        for word in record {
+            var value = word.littleEndian
+            withUnsafeBytes(of: &value) { packet.append(contentsOf: $0) }
+        }
+        let updatedFrame = feed.applyLaps(packet)
+        let updated = try #require(updatedFrame)
+        #expect(updated.yellowLapAt == start)
+        func entry(_ race: LiveRace) -> PersonalRace {
+            PersonalRace(scope: .init(track: .drive, api: .standard, signedIntoActivityBox: false),
+                         driver: driver, race: race, origin: .standard, received: start)
+        }
+        var events = RaceAnnouncements()
+        #expect(entry(first).canStartEngineer)
+        events.start(entry(first), settings: settings)
+        #expect(events.next(entry(updated), settings: settings, now: start) == "На круге был жёлтый флаг.")
+        #expect(events.next(entry(updated), settings: settings, now: start) == nil)
+        events = RaceAnnouncements()
+        events.start(entry(first), settings: settings)
+        #expect(events.next(entry(updated), settings: settings, now: start.addingTimeInterval(30)) == nil)
+    }
+}
