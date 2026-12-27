@@ -284,3 +284,33 @@ final class PrimoSession {
         recovery = nil
     }
 }
+
+// The dashboard can issue a new QR while the same member remains signed in.
+@MainActor
+@Observable
+final class PrimoCardState {
+    private(set) var payload: String?
+    private(set) var portrait: URL?
+    private(set) var request = 0
+    private(set) var loading = true
+    var failed: Bool { !loading && payload == nil }
+    var expanded = false {
+        didSet { if expanded && !oldValue { refresh() } }
+    }
+
+    func refresh() {
+        payload = nil
+        loading = true
+        request += 1
+    }
+
+    func load(_ fetch: () async throws -> PrimoMemberCard) async {
+        guard loading else { return }
+        let current = request
+        let result = try? await fetch()
+        guard !Task.isCancelled, current == request else { return }
+        if let result { portrait = result.portrait }
+        payload = result?.qrPayload
+        loading = false
+    }
+}

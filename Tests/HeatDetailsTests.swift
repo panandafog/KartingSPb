@@ -1263,6 +1263,35 @@ struct ActivityBoxCachedAccountTests {
     }
 
     @Test @MainActor
+    func primoCardRefreshesOnEachPresentationAndRejectsLateResponses() async {
+        let card = PrimoCardState()
+        func fixture(_ code: String) -> PrimoMemberCard {
+            PrimoCabinet.parseMemberCard("<div class=\"status_card__qr\"><canvas data-code=\"\(code)\"></canvas></div>")
+        }
+        await card.load { fixture("preview") }
+        #expect(card.payload == "preview")
+        card.expanded = true
+        #expect(card.loading && card.payload == nil)
+        await card.load { fixture("fresh") }
+        #expect(card.payload == "fresh" && !card.loading)
+        card.expanded = false
+        card.expanded = true
+        #expect(card.loading && card.payload == nil)
+        await card.load { throw URLError(.notConnectedToInternet) }
+        #expect(card.failed && card.payload == nil)
+        card.refresh()
+        await card.load { fixture("") }
+        #expect(card.failed && card.payload == nil)
+        card.refresh()
+        await card.load {
+            card.refresh()
+            await card.load { fixture("latest") }
+            return fixture("late")
+        }
+        #expect(card.payload == "latest" && !card.failed)
+    }
+
+    @Test @MainActor
     func primoTemporarySessionDoesNotPersistRenewedCookies() async throws {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [PrimoFixture.self]
