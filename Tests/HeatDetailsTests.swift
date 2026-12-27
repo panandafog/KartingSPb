@@ -1019,6 +1019,108 @@ struct ActivityBoxCachedAccountTests {
     }
 
     @Test
+    func renewalKeepsTheLastVerifiedProfileEvenIfTheNextRequestFails() async throws {
+        let sessions = MemoryTrackStorage()
+        let codes = MemoryTrackStorage()
+        let cache = MemoryTrackStorage()
+        let server = SignInTransport()
+        let client = ActivityBoxAccountClient(http: server, keychain: sessions, profileCache: cache, signInCodeStore: codes)
+        try await client.requestCode(email: "pilot@example.com", device: .phone, on: .premium)
+        try await client.confirm(code: "code1234", on: .premium)
+        let first = try await client.account(on: .premium)
+        await server.expireDevice()
+        await server.setProfileUnavailable(true)
+        await #expect(throws: HTTPResponseError.self) { try await client.account(on: .premium) }
+        let restored = ActivityBoxAccountClient(http: server, keychain: sessions, profileCache: cache, signInCodeStore: codes)
+        let preview = try #require(try await restored.cachedAccount(on: .premium))
+        #expect(preview.profile.personId == first?.profile.personId)
+        #expect(preview.historyUnavailable && preview.races.isEmpty)
+        #expect(preview.raceLicenseQR == first?.raceLicenseQR)
+        #expect(await server.deviceKinds.count == 2)
+        await server.setProfileUnavailable(false)
+        #expect(try await restored.account(on: .premium)?.historyUnavailable == false)
+        #expect(await server.deviceKinds.count == 2)
+        try await restored.signOut(on: .premium)
+        #expect(try await restored.cachedAccount(on: .premium) == nil)
+    }
+
+    @Test
+    func profileAndWidgetShareConcurrentReadsButLaterVisitsStillRefresh() async throws {
+        let server = SignInTransport()
+        let client = ActivityBoxAccountClient(http: server, keychain: MemoryTrackStorage(),
+                                              profileCache: MemoryTrackStorage(), signInCodeStore: MemoryTrackStorage())
+        try await client.requestCode(email: "pilot@example.com", device: .phone, on: .premium)
+        try await client.confirm(code: "code1234", on: .premium)
+        await server.setSlowProfile()
+        async let profile = client.account(on: .premium)
+        async let widget = client.account(on: .premium)
+        let (one, two) = try await (profile, widget)
+        #expect(one?.profile.personId == "fixture-pilot" && one?.profile.personId == two?.profile.personId)
+        #expect(await server.profileReads == 1)
+        #expect(await server.historyReads == 1)
+        _ = try await client.account(on: .premium)
+        #expect(await server.profileReads == 2)
+        #expect(await server.historyReads == 2)
+    }
+
+    @Test
+    func legacySignInSurvivesItsFirstTokenRotationWithoutChangingPilot() async throws {
+        let server = SignInTransport()
+        let sessions = MemoryTrackStorage()
+        let codes = MemoryTrackStorage()
+        let cache = MemoryTrackStorage()
+        let client = ActivityBoxAccountClient(http: server, keychain: sessions, profileCache: cache, signInCodeStore: codes)
+        try await client.requestCode(email: "pilot@example.com", device: .phone, on: .premium)
+        try await client.confirm(code: "code1234", on: .premium)
+        let first = try #require(try await client.account(on: .premium))
+        var old = try #require(try await client.savedSession(on: .premium))
+        old.authorizationID = nil
+        sessions.save(try JSONEncoder().encode(old), for: .premium)
+        ActivityBoxProfileCache(storage: cache).save(first.profile, for: old, on: .premium)
+        await server.expireDevice()
+        let restored = ActivityBoxAccountClient(http: server, keychain: sessions, profileCache: cache, signInCodeStore: codes)
+        #expect(try await restored.cachedAccount(on: .premium)?.profile.personId == first.profile.personId)
+        #expect(try await restored.account(on: .premium)?.profile.personId == first.profile.personId)
+        #expect(try await restored.savedSession(on: .premium)?.authorizationID != nil)
+        #expect(await server.deviceKinds.count == 2)
+    }
+
+    @Test
+    func signingOutDuringProfileLoadCannotRestoreTheAccountOrItsPreview() async throws {
+        let server = SignInTransport()
+        let cache = MemoryTrackStorage()
+        let client = ActivityBoxAccountClient(http: server, keychain: MemoryTrackStorage(),
+                                              profileCache: cache, signInCodeStore: MemoryTrackStorage())
+        try await client.requestCode(email: "pilot@example.com", device: .phone, on: .premium)
+        try await client.confirm(code: "code1234", on: .premium)
+        await server.setSlowProfile()
+        let read = Task { try await client.account(on: .premium) }
+        try await server.waitForProfile()
+        try await client.signOut(on: .premium)
+        await #expect(throws: CancellationError.self) { try await read.value }
+        #expect(try await client.cachedAccount(on: .premium) == nil)
+        #expect(try await !client.hasSavedSession(on: .premium))
+        #expect(cache.load(for: .premium) == nil)
+    }
+
+    @Test
+    func cancellingOneProfileReaderAllowsTheOtherToFinish() async throws {
+        let server = SignInTransport()
+        let client = ActivityBoxAccountClient(http: server, keychain: MemoryTrackStorage(),
+                                              profileCache: MemoryTrackStorage(), signInCodeStore: MemoryTrackStorage())
+        try await client.requestCode(email: "pilot@example.com", device: .phone, on: .premium)
+        try await client.confirm(code: "code1234", on: .premium)
+        await server.setSlowProfile()
+        let widget = Task { try await client.account(on: .premium) }
+        try await server.waitForProfile()
+        widget.cancel()
+        #expect(try await client.account(on: .premium)?.profile.personId == "fixture-pilot")
+        await #expect(throws: CancellationError.self) { try await widget.value }
+        #expect(await server.profileReads == 1)
+        #expect(await server.historyReads == 1)
+    }
+
+    @Test
     func cachedProfileDoesNotFollowAReplacedAuthorizationWithTheSameDeviceToken() async throws {
         let sessions = try makeSessions()
         let cache = MemoryTrackStorage()
@@ -1341,77 +1443,6 @@ struct ActivityBoxCachedAccountTests {
         #expect(try await !client.hasSavedSession(on: .premium))
     }
 
-    private final class PrimoFixture: URLProtocol, @unchecked Sendable {
-        override class func canInit(with request: URLRequest) -> Bool { true }
-        override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-        override func stopLoading() {}
-        override func startLoading() {
-            let url = request.url!
-            let text: String
-            switch url.lastPathComponent {
-            case "request_login.php": text = "ok"
-            case "results.php": text = "var results_config = {\nmember_log_id: 1,\ncount: 10\n};"
-            case "photo.php": text = "image"
-            default: text = ""
-            }
-            let headers = ["Set-Cookie": "session=\(url.lastPathComponent); Path=/; Secure", "Content-Type": "image/png"]
-            let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: headers)!
-            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-            client?.urlProtocol(self, didLoad: Data(text.utf8))
-            client?.urlProtocolDidFinishLoading(self)
-        }
-    }
-
-    @Test @MainActor
-    func primoCardRefreshesOnEachPresentationAndRejectsLateResponses() async {
-        let card = PrimoCardState()
-        func fixture(_ code: String) -> PrimoMemberCard {
-            PrimoCabinet.parseMemberCard("<div class=\"status_card__qr\"><canvas data-code=\"\(code)\"></canvas></div>")
-        }
-        await card.load { fixture("preview") }
-        #expect(card.payload == "preview")
-        card.expanded = true
-        #expect(card.loading && card.payload == nil)
-        await card.load { fixture("fresh") }
-        #expect(card.payload == "fresh" && !card.loading)
-        card.expanded = false
-        card.expanded = true
-        #expect(card.loading && card.payload == nil)
-        await card.load { throw URLError(.notConnectedToInternet) }
-        #expect(card.failed && card.payload == nil)
-        card.refresh()
-        await card.load { fixture("") }
-        #expect(card.failed && card.payload == nil)
-        card.refresh()
-        await card.load {
-            card.refresh()
-            await card.load { fixture("latest") }
-            return fixture("late")
-        }
-        #expect(card.payload == "latest" && !card.failed)
-    }
-
-    @Test @MainActor
-    func primoTemporarySessionDoesNotPersistRenewedCookies() async throws {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [PrimoFixture.self]
-        let transport = URLSessionHTTPTransport(session: URLSession(configuration: config))
-        let keychain = MemoryTrackStorage()
-        let client = PrimoBestTimesClient(http: transport, keychain: keychain)
-        let session = PrimoSession(client: client)
-        try await session.signIn(login: "rider", password: "fixture", remember: true)
-        #expect(try client.savedLogin()?.credentials?.login == "rider")
-        try await session.signIn(login: "rider", password: "fixture", remember: false)
-        _ = try await session.portrait(at: PrimoBestTimesClient.cabinet.appendingPathComponent("photo.php"))
-        #expect(try client.savedLogin() == nil)
-        guard case .signedIn = session.status else { Issue.record("Missing Primo session"); return }
-        let reopened = PrimoSession(client: client)
-        await reopened.restore()
-        guard case .signedOut = reopened.status else { Issue.record("Unexpected saved Primo login"); return }
-        try session.signOut()
-        guard case .signedOut = session.status else { Issue.record("Unexpected active Primo session"); return }
-    }
-
     private func makeSessions(includesLegacyProfile: Bool = false, includesRaceLicenseStatus: Bool = false) throws -> MemoryTrackStorage {
         let storage = MemoryTrackStorage()
         var actions = ["person.profileV2": "profile", "activity-history.list": "history"]
@@ -1477,6 +1508,10 @@ struct ActivityBoxCachedAccountTests {
     private actor SignInTransport: HTTPTransport {
         private(set) var loginInputs: [String] = []
         private(set) var deviceKinds: [String] = []
+        private(set) var profileReads = 0
+        private(set) var historyReads = 0
+        private var profileUnavailable = false
+        private var slowProfile = false
         private var acceptedCode = "code1234"
         private var acceptedDevice: String?
         private var confirmationUnavailable = false
@@ -1490,6 +1525,15 @@ struct ActivityBoxCachedAccountTests {
 
         func setAcceptedCode(_ code: String) { acceptedCode = code }
         func expireDevice() { acceptedDevice = nil }
+        func setSlowProfile() { slowProfile = true }
+        func waitForProfile() async throws {
+            let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+            while profileReads == 0 && ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(1))
+            }
+            try #require(profileReads > 0)
+        }
+        func setProfileUnavailable(_ value: Bool) { profileUnavailable = value }
         func setConfirmationUnavailable(_ value: Bool) { confirmationUnavailable = value }
 
         func data(for request: URLRequest, retry: Bool) async throws -> Data {
@@ -1513,11 +1557,15 @@ struct ActivityBoxCachedAccountTests {
                 guard let acceptedDevice, request.value(forHTTPHeaderField: "X-Fast-DeviceToken") == acceptedDevice else {
                     throw HTTPResponseError(status: 401)
                 }
+                profileReads += 1
+                if slowProfile { try await Task.sleep(for: .milliseconds(100)) }
+                if profileUnavailable { throw HTTPResponseError(status: 503) }
                 return Data(#"{"personId":"fixture-pilot","name":"Пилот"}"#.utf8)
             case "/api/history/\(venue)":
                 guard let acceptedDevice, request.value(forHTTPHeaderField: "X-Fast-DeviceToken") == acceptedDevice else {
                     throw HTTPResponseError(status: 401)
                 }
+                historyReads += 1
                 return Data("[]".utf8)
             case "/api/login/\(venue)":
                 guard request.httpMethod == "POST", let body = request.httpBody,

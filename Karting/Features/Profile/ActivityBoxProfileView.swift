@@ -247,7 +247,9 @@ extension ActivityBoxProfileView {
             if showingSavedProfile && loading && !pilot.races.isEmpty {
                 Section { LoadingIndicator("Обновление профиля…") }
             }
-            if pilot.historyUnavailable && !loading {
+            if showingSavedProfile && !loading && error != nil {
+                Button("Повторить") { action = .reload }
+            } else if pilot.historyUnavailable && !loading {
                 Button("Повторить загрузку заездов") { action = .reload }
             }
             ActivityBoxClubLinks(track: track, memberships: pilot.memberships, saved: showingSavedProfile)
@@ -320,7 +322,9 @@ extension ActivityBoxProfileView {
             }
             try await refreshAccount(using: accounts)
         } catch {
-            if !Task.isCancelled { self.error = error.localizedDescription }
+            guard !Task.isCancelled else { return }
+            showingSavedProfile = personalPilot != nil
+            self.error = error.localizedDescription
         }
     }
 

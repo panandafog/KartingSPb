@@ -81,12 +81,15 @@ struct ActivityBoxLiveTimingSource: LiveTimingSource {
         while !Task.isCancelled {
             let receivedAt = Date.now
             var race = next.race(at: receivedAt, previous: previous)
-            if let previousSnapshot, let observations = next.kartSamples(after: previousSnapshot) {
-                await kartLaps.record(observations, on: track, at: receivedAt)
+            if let previousSnapshot, let previous, LiveHeat(race) == LiveHeat(previous),
+               let observations = next.kartSamples(after: previousSnapshot) {
+                let localKey = race.sessionKey == race.id ? nil : race.sessionKey
+                await kartLaps.record(observations, on: track, at: receivedAt, localHeatKey: localKey)
             }
             race.startReceivedAt = await raceArchive.observe(race, on: track, at: receivedAt)
-            if race.startReceivedAt == nil, race.flag == .finished, previous?.flag == .finished, race.id == previous?.id {
-                race.startReceivedAt = previous?.startReceivedAt
+            if race.startReceivedAt == nil, race.flag == .finished, let previous,
+               previous.flag == .finished, LiveHeat(race) == LiveHeat(previous) {
+                race.startReceivedAt = previous.startReceivedAt
             }
             try await onEvent(.update(receivedAt: receivedAt, race: race == previous ? nil : race))
             let diagnostic = next.identityDiagnostic(owner: owner)

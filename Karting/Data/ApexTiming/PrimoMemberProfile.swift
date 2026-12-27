@@ -4,7 +4,7 @@ import Foundation
 extension PrimoBestTimesClient {
     func memberProfile(account: Account, linkedMemberID: String? = nil) async throws -> (PrimoMemberProfile, PrimoCookies) {
         let memberID = linkedMemberID ?? account.ranking.memberID
-        let result = try await request(PrimoCabinet.memberURL(memberID, own: linkedMemberID == nil), cookies: account.cookies)
+        let result = try await request(PrimoCabinet.memberURL(memberID, own: linkedMemberID == nil), cookies: account.cookies, retry: true)
         let profile = try Self.decode {
             try PrimoCabinet.parseMemberProfile(result.text, memberID: memberID, own: linkedMemberID == nil)
         }

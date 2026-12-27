@@ -7,7 +7,7 @@ extension LiveDriver {
     }
 
     func pilotDestination(
-        on track: RaceTrack, origin: LiveTimingOrigin?, raceName: String = "", observedAt: Date? = nil, raceID: String? = nil
+        on track: RaceTrack, origin: LiveTimingOrigin?, raceName: String = "", observedAt: Date? = nil, sessionKey: String? = nil
     ) -> LivePilotDestination? {
         switch origin {
         case .standard:
@@ -16,7 +16,7 @@ extension LiveDriver {
             guard let name = name?.trimmingCharacters(in: .whitespacesAndNewlines),
                   !name.isEmpty, name != "-", name != "—" else { return nil }
             return .activityBoxPilot(ActivityBoxLivePilot(track: track, name: name, raceName: raceName, observedAt: observedAt,
-                                                        driver: self, raceID: raceID))
+                                                        driver: self, sessionKey: sessionKey))
         case nil:
             return nil
         }
@@ -34,9 +34,25 @@ struct ActivityBoxLivePilot: Hashable, Identifiable, Sendable {
     let raceName: String
     let observedAt: Date?
     let driver: LiveDriver
-    var raceID: String?
+    var sessionKey: String?
 
     var id: String { driver.id }
+
+    func belongs(to race: LiveRace?, on track: RaceTrack) -> Bool {
+        guard let race else { return false }
+        return self.track == track && sessionKey == race.sessionKey
+    }
+
+    struct FavoriteKey: Hashable {
+        let track: RaceTrack
+        let sessionKey: String?
+        let driverID: String
+        let name: String
+    }
+
+    var favoriteKey: FavoriteKey {
+        .init(track: track, sessionKey: sessionKey, driverID: driver.id, name: name)
+    }
 }
 
 extension LiveGap {

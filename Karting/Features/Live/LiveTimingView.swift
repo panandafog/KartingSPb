@@ -12,7 +12,7 @@ struct LiveTimingView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.appServices) private var services
     @Environment(PilotLibrary.self) private var library
-    @State private var liveFavorites: [LiveFavoriteKey: ActivityBoxFavoritePilot] = [:]
+    @State private var liveFavorites: [ActivityBoxLivePilot.FavoriteKey: ActivityBoxFavoritePilot] = [:]
     private var racePortraits: ActivityBoxRacePortraits? { model.racePortraits }
     @State private var display: DriverDisplay.Request?
     @State private var choosingFavorite: ActivityBoxLivePilot?
@@ -193,10 +193,10 @@ struct LiveTimingView: View {
             }
         }
         .sheet(item: $choosingFavorite) { pilot in
-            LivePilotFavoritePicker(pilot: pilot) { liveFavorites[LiveFavoriteKey(pilot)] = $0 }
+            LivePilotFavoritePicker(pilot: pilot) { liveFavorites[pilot.favoriteKey] = $0 }
         }
-        .onChange(of: race?.id) { _, id in
-            liveFavorites = liveFavorites.filter { $0.key.raceID == id }
+        .onChange(of: race?.sessionKey) { _, key in
+            liveFavorites = liveFavorites.filter { $0.key.track == track && $0.key.sessionKey == key }
         }
         .task(id: archiveHeatID) { [heatID = archiveHeatID] in
             if let heatID { await model.loadArchiveStart(heatID: heatID, track: track, archive: services.archive) }
@@ -209,7 +209,7 @@ struct LiveTimingView: View {
     @ViewBuilder
     private func pilotRow(_ driver: LiveDriver, race: LiveRace, showsLapProgress: Bool, scales: LiveLapScales) -> some View {
         let destination = driver.pilotDestination(on: track, origin: model.origin, raceName: race.name,
-                                                  observedAt: model.lastSnapshotAt, raceID: race.id)
+                                                  observedAt: model.lastSnapshotAt, sessionKey: race.sessionKey)
         let name = driver.name.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "Без имени")
         let pilot: PilotPresentation = switch destination {
         case .timingProfile(let reference, _):
@@ -276,17 +276,17 @@ struct LiveTimingView: View {
     }
 
     private func presentation(for pilot: ActivityBoxLivePilot) -> PilotPresentation {
-        let current = pilot.track == track && race?.id == pilot.raceID && model.scope == scope
+        let current = model.origin == .activityBox && pilot.belongs(to: race, on: track)
         let matchingRace = current && racePortraits?.track == pilot.track
-        let archive = current ? model.links.pilot(for: pilot.driver, in: pilot.raceID) : nil
+        let archive = current ? model.links.pilot(for: pilot.driver, in: race?.id) : nil
         return .resolve(name: pilot.name, on: pilot.track, library: library, archive: archive,
                         personID: pilot.driver.activityBoxPersonID,
-                        confirmed: liveFavorites[LiveFavoriteKey(pilot)], racePortraits: matchingRace ? racePortraits : nil,
+                        confirmed: liveFavorites[pilot.favoriteKey], racePortraits: matchingRace ? racePortraits : nil,
                         kart: pilot.driver.kart, bestLap: pilot.driver.bestLap)
     }
 
     private func favoriteBinding(for pilot: ActivityBoxLivePilot) -> Binding<ActivityBoxFavoritePilot?> {
-        let key = LiveFavoriteKey(pilot)
+        let key = pilot.favoriteKey
         return Binding(get: { liveFavorites[key] }, set: { liveFavorites[key] = $0 })
     }
 }
@@ -392,18 +392,6 @@ private struct ActivityBoxLivePilotView: View {
     @ViewBuilder
     private func lap(_ label: String, _ time: Int?) -> some View {
         if let time { LabeledContent(label, value: liveLapTime(time)).monospacedDigit() }
-    }
-}
-
-private struct LiveFavoriteKey: Hashable {
-    let raceID: String?
-    let driverID: String
-    let name: String
-
-    init(_ pilot: ActivityBoxLivePilot) {
-        raceID = pilot.raceID
-        driverID = pilot.driver.id
-        name = pilot.name
     }
 }
 

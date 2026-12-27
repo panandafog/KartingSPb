@@ -57,30 +57,34 @@ struct URLSessionHTTPTransport: HTTPTransport {
     }
 
     func data(for request: URLRequest, retry: Bool) async throws -> Data {
-        do {
-            return try await perform(request)
-        } catch let error where retry && request.httpMethod == "GET" && Self.canRetry(error) {
-            try await Task.sleep(for: .seconds(ReadPolicy.retryDelaySeconds))
-            return try await perform(request)
+        let (data, response) = try await self.response(for: request, retry: retry)
+        guard (200..<300).contains(response.statusCode) else {
+            let delay = response.value(forHTTPHeaderField: "Retry-After").flatMap(TimeInterval.init)
+            throw HTTPResponseError(status: response.statusCode, retryDelay: delay)
         }
+        return data
     }
 
-    func response(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+    func response(for request: URLRequest, retry: Bool = false) async throws -> (Data, HTTPURLResponse) {
+        guard retry, request.httpMethod == "GET" else { return try await perform(request) }
+        do {
+            let result = try await perform(request)
+            guard ReadPolicy.action(status: result.1.statusCode) == .retry,
+                  result.1.value(forHTTPHeaderField: "Retry-After") == nil else { return result }
+        } catch {
+            guard Self.canRetry(error) else { throw error }
+        }
+        try await Task.sleep(for: .seconds(ReadPolicy.retryDelaySeconds))
+        return try await perform(request)
+    }
+
+    private func perform(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         try Task.checkCancellation()
         try await HTTPRequestBudget.current?.consume()
         let (data, response) = try await session.data(for: request)
         try Task.checkCancellation()
         guard let response = response as? HTTPURLResponse else { throw HTTPResponseError(status: nil) }
         return (data, response)
-    }
-
-    private func perform(_ request: URLRequest) async throws -> Data {
-        let (data, response) = try await self.response(for: request)
-        guard (200..<300).contains(response.statusCode) else {
-            let delay = response.value(forHTTPHeaderField: "Retry-After").flatMap(TimeInterval.init)
-            throw HTTPResponseError(status: response.statusCode, retryDelay: delay)
-        }
-        return data
     }
 
     private static func canRetry(_ error: Error) -> Bool {

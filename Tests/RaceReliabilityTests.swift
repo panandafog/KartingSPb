@@ -5,6 +5,64 @@ import Testing
 @testable import Karting
 
 struct RaceReliabilityTests {
+    @MainActor @Test func repeatedHeatNamesCannotReusePilotSelectionsOrPendingPortraits() throws {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        func entry(lap: Int, after previous: LiveRace?) -> PersonalRace {
+            let row = LiveDriver(id: "1", name: "Pilot", kart: "5", laps: lap, bestLap: 32_000)
+            let received = start.addingTimeInterval(previous == nil ? 0 : 30)
+            var race = LiveRace(id: "0:Rental", name: "Rental", drivers: [row], flag: .running, rankingSlot: start)
+            race.identifySession(after: previous, at: received)
+            return PersonalRace(scope: sample(row).scope, driver: row, race: race, origin: .activityBox, received: received)
+        }
+        func pilot(_ entry: PersonalRace, track: RaceTrack = .premium) throws -> ActivityBoxLivePilot {
+            let destination = entry.driver.pilotDestination(on: track, origin: .activityBox, sessionKey: entry.race.sessionKey)
+            guard case .activityBoxPilot(let pilot) = destination else { throw ArchiveError.format }
+            return pilot
+        }
+        let first = entry(lap: 4, after: nil)
+        let second = entry(lap: 1, after: first.race)
+        let selected = try pilot(first)
+        #expect(selected.belongs(to: first.race, on: .premium))
+        #expect(!selected.belongs(to: second.race, on: .premium))
+        #expect(!selected.belongs(to: first.race, on: .revo))
+        #expect(try selected.favoriteKey != pilot(second).favoriteKey)
+        #expect(try selected.favoriteKey != pilot(first, track: .revo).favoriteKey)
+        #if DEBUG
+        let model = LiveTimingModel()
+        model.simulate(first)
+        let prior = try #require(model.portraitRequest)
+        model.simulate(second)
+        #expect(model.portraitRequest != prior)
+        #endif
+    }
+
+    private struct PollOnly: HTTPTransport, WebSocketTransport, WebSocketConnection {
+        let response: String
+        func data(for request: URLRequest, retry: Bool) async throws -> Data { Data(response.utf8) }
+        func connect(to request: URLRequest) -> any WebSocketConnection { self }
+        func send(_ text: String) async throws {}
+        func receive() async throws -> SocketMessage { throw URLError(.cannotConnectToHost) }
+        func keepAlive() async throws { try await Task.sleep(for: .seconds(30)) }
+        func close() {}
+    }
+
+    @MainActor @Test(arguments: ["", "1@42@"])
+    func emptyPollingResponseConfirmsTransportButNotStandings(_ response: String) async throws {
+        let transport = PollOnly(response: response)
+        let source = LiveTimingClient(http: transport, webSocket: transport)
+        let model = LiveTimingModel()
+        let scope = LiveTimingModel.Scope(track: .primo, api: .standard, signedIntoActivityBox: false)
+        let audio = EngineerAudioSession(outputPorts: { [] }, activate: {}, deactivate: {}, makeUtterance: { _, _ in nil })
+        let engineer = RaceEngineer(settings: .init(), audio: audio)
+        let watch = Task { await model.watch(scope: scope, source: source, engineer: engineer) }
+        defer { watch.cancel() }
+        for _ in 0..<150 where model.lastPacketAt == nil { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(model.hasRecentTiming)
+        #expect(model.lastSnapshotAt == nil && model.race == nil)
+        #expect(model.signal() == .waiting)
+        #expect(model.engineerEntries().isEmpty)
+    }
+
     private struct Heartbeats: LiveTimingSource {
         let start: Date
         let race: LiveRace
@@ -41,6 +99,103 @@ struct RaceReliabilityTests {
         #expect(model.displayedProgress(at: now) == (reconnect ? nil : .remainingTime(seconds: 300)))
         #expect(model.follow(entry, now: now) == nil)
         #expect(model.engineerEntries(now: now).isEmpty)
+    }
+
+    @MainActor @Test(arguments: [LiveRace.Phase.running, .waiting, .paused, .finished, .stopped])
+    func onlyARunningBoardRetriesWhenStandingsStopChanging(_ phase: LiveRace.Phase) async throws {
+        let model = LiveTimingModel()
+        let time = Date.now.addingTimeInterval(1)
+        let entry = sample(driver, flag: phase)
+        let source = Heartbeats(start: time, race: entry.race, reconnect: false)
+        let audio = EngineerAudioSession(outputPorts: { [] }, activate: {}, deactivate: {}, makeUtterance: { _, _ in nil })
+        let engineer = RaceEngineer(settings: .init(), audio: audio)
+        let watch = Task { await model.watch(scope: entry.scope, source: source, engineer: engineer) }
+        defer { watch.cancel() }
+        let packet = time.addingTimeInterval(95)
+        for _ in 0..<150 where model.lastPacketAt != packet { try await Task.sleep(for: .milliseconds(10)) }
+        try #require(model.lastPacketAt == packet)
+        model.recoverSilentFeed(now: packet)
+        #expect(model.connection == (phase == .running ? .reconnecting : .connected))
+    }
+
+    private struct ReconnectingFeed: LiveTimingSource {
+        let start: Date
+        let race: LiveRace
+
+        func listen(to track: RaceTrack, onEvent: @escaping @Sendable (LiveTimingEvent) async throws -> Void) async throws {
+            for offset in [0.0, 35, 70] {
+                try await onEvent(.connected(.activityBox))
+                try await onEvent(.update(receivedAt: start.addingTimeInterval(offset), race: race))
+            }
+            try await Task.sleep(for: .seconds(30))
+        }
+    }
+
+    @MainActor @Test func repeatedShortReconnectsCannotRenewAnOldLap() async throws {
+        let model = LiveTimingModel()
+        let entry = sample(driver)
+        let start = Date.now.addingTimeInterval(-70)
+        let source = ReconnectingFeed(start: start, race: entry.race)
+        let audio = EngineerAudioSession(outputPorts: { [] }, activate: {}, deactivate: {}, makeUtterance: { _, _ in nil })
+        let engineer = RaceEngineer(settings: .init(), audio: audio)
+        let watch = Task { await model.watch(scope: entry.scope, source: source, engineer: engineer) }
+        defer { watch.cancel() }
+        let latest = start.addingTimeInterval(70)
+        for _ in 0..<150 where model.lastPacketAt != latest { try await Task.sleep(for: .milliseconds(10)) }
+        try #require(model.lastPacketAt == latest)
+        #expect(model.signal(at: latest) == .live)
+        #expect(model.signal(at: start.addingTimeInterval(95)) == .stale)
+        #expect(model.engineerEntries(now: start.addingTimeInterval(95)).isEmpty)
+    }
+
+    private actor FrozenFeed: LiveTimingSource {
+        let start = Date.now.addingTimeInterval(1)
+        private(set) var attempts = 0
+        private var publishLap = false
+
+        func advance() { publishLap = true }
+
+        func listen(to track: RaceTrack, onEvent: @escaping @Sendable (LiveTimingEvent) async throws -> Void) async throws {
+            attempts += 1
+            try await onEvent(.connected(.activityBox))
+            let first = attempts == 1
+            let stamp = start.addingTimeInterval(first ? 0 : 96)
+            // Locally estimated timestamps disappear on a new socket even when
+            // the actual standings have not moved.
+            var row = LiveDriver(id: "1", kart: "5", laps: 3, lastLap: 32_000, lapStartedAt: first ? start : nil)
+            let race = LiveRace(id: "12", name: "Heat", drivers: [row], flag: .running, lastNewLap: first ? start : nil)
+            try await onEvent(.update(receivedAt: stamp, race: race))
+            try await onEvent(.update(receivedAt: stamp.addingTimeInterval(95), race: nil))
+            while !publishLap { try await Task.sleep(for: .milliseconds(10)) }
+            row.laps = 4
+            let next = LiveRace(id: "12", name: "Heat", drivers: [row], flag: .running)
+            try await onEvent(.update(receivedAt: stamp.addingTimeInterval(96), race: next))
+            try await Task.sleep(for: .seconds(30))
+        }
+    }
+
+    @MainActor @Test func reconnectingCannotRefreshAnIdenticalRaceOrKeepRetryingIt() async throws {
+        let model = LiveTimingModel()
+        let source = FrozenFeed()
+        let entry = sample(driver)
+        let audio = EngineerAudioSession(outputPorts: { [] }, activate: {}, deactivate: {}, makeUtterance: { _, _ in nil })
+        let engineer = RaceEngineer(settings: .init(), audio: audio)
+        let watch = Task { await model.watch(scope: entry.scope, source: source, engineer: engineer) }
+        defer { watch.cancel() }
+        let initial = source.start.addingTimeInterval(95)
+        for _ in 0..<150 where model.lastPacketAt != initial { try await Task.sleep(for: .milliseconds(10)) }
+        model.recoverSilentFeed(now: initial, runningOnly: true)
+        let repeated = source.start.addingTimeInterval(191)
+        for _ in 0..<250 where model.lastPacketAt != repeated { try await Task.sleep(for: .milliseconds(20)) }
+        try #require(model.lastPacketAt == repeated)
+        #expect(model.lastSnapshotAt == nil)
+        model.recoverSilentFeed(now: repeated, runningOnly: true)
+        try #require(model.connection == .connected)
+        await source.advance()
+        for _ in 0..<150 where model.race?.drivers.first?.laps != 4 { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(model.race?.drivers.first?.laps == 4)
+        #expect(model.signal(at: repeated.addingTimeInterval(1)) == .live)
+        #expect(await source.attempts == 2)
     }
 
     @Test func legacyActivityDecodingAndSignalPriority() throws {

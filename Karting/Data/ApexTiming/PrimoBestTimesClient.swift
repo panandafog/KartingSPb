@@ -58,7 +58,9 @@ struct PrimoBestTimesClient {
         if let login = try? decoder.decode(SavedLogin.self, from: saved), login.cookies != nil || login.credentials != nil {
             return login
         }
-        let legacyCookies = try? decoder.decode(PrimoCookies.self, from: saved)
+        guard let legacyCookies = try? decoder.decode(PrimoCookies.self, from: saved) else {
+            throw PrimoAccountError.storage
+        }
         return SavedLogin(cookies: legacyCookies, credentials: nil)
     }
 
@@ -100,13 +102,14 @@ struct PrimoBestTimesClient {
     }
 
     private func account(cookies: PrimoCookies) async throws -> Account {
-        let result = try await request(Self.resultsURL, cookies: cookies)
+        let result = try await request(Self.resultsURL, cookies: cookies, retry: true)
         let ranking = try Self.decode { try PrimoCabinet.parseRanking(result.text) }
+        guard !result.cookies.isEmpty else { throw PrimoAccountError.expired }
         return Account(ranking: ranking, cookies: result.cookies)
     }
 
     func request(_ url: URL, cookies: PrimoCookies, form: [String: String]? = nil,
-                 referer: URL? = nil) async throws -> (text: String, cookies: PrimoCookies) {
+                 referer: URL? = nil, retry: Bool = false) async throws -> (text: String, cookies: PrimoCookies) {
         guard let host = url.host, Self.isCabinetURL(url) || Self.isMobileURL(url) else { throw PrimoAccountError.format }
         let mobile = Self.isMobileURL(url)
         let loginPath = mobile ? "/gokarts/app/login.php" : Self.loginURL.path
@@ -124,14 +127,13 @@ struct PrimoBestTimesClient {
             request.setValue("https://" + host, forHTTPHeaderField: "Origin")
             request.setValue(referer?.absoluteString, forHTTPHeaderField: "Referer")
         }
-        let (data, response) = try await http.response(for: request)
-        let redirect = response.value(forHTTPHeaderField: "Location").flatMap { URL(string: $0, relativeTo: url) }
-        if response.statusCode == 401 || ((300..<400).contains(response.statusCode) && redirect?.path == loginPath) {
-            throw PrimoAccountError.expired
-        }
+        let (data, response) = try await http.response(for: request, retry: retry)
+        try checkSession(response, for: url, loginPath: loginPath)
         guard (200..<300).contains(response.statusCode) else { throw HTTPResponseError(status: response.statusCode) }
         guard let text = String(data: data, encoding: .utf8) else { throw PrimoAccountError.format }
-        if url.path != loginPath, text.contains("class=\"login_form ax-form\"") { throw PrimoAccountError.expired }
+        if url.path != loginPath, text.contains("class=\"login_form ax-form\"") || text.trimmingCharacters(in: .whitespacesAndNewlines) == "not_log" {
+            throw PrimoAccountError.expired
+        }
         var updated = cookies
         updated.accept(response: response, from: url)
         return (text, updated)
@@ -143,16 +145,23 @@ struct PrimoBestTimesClient {
         request.setValue(cookies.header(for: url), forHTTPHeaderField: "Cookie")
         request.setValue("image/*", forHTTPHeaderField: "Accept")
         let (data, response) = try await http.response(for: request)
-        let redirect = response.value(forHTTPHeaderField: "Location").flatMap { URL(string: $0, relativeTo: url) }
-        if response.statusCode == 401 || ((300..<400).contains(response.statusCode) && redirect?.path == Self.loginURL.path) {
-            throw PrimoAccountError.expired
-        }
+        try checkSession(response, for: url, loginPath: Self.loginURL.path)
         guard response.statusCode == 200, response.mimeType?.hasPrefix("image/") == true, (1...5_000_000).contains(data.count) else {
             throw PrimoAccountError.format
         }
         var updated = cookies
         updated.accept(response: response, from: url)
         return (data, updated)
+    }
+
+    private func checkSession(_ response: HTTPURLResponse, for url: URL, loginPath: String) throws {
+        if response.statusCode == 401 { throw PrimoAccountError.expired }
+        guard (300..<400).contains(response.statusCode),
+              let location = response.value(forHTTPHeaderField: "Location"),
+              let redirect = URL(string: location, relativeTo: url)?.absoluteURL,
+              redirect.host == url.host, redirect.path == loginPath,
+              Self.isCabinetURL(redirect) || Self.isMobileURL(redirect) else { return }
+        throw PrimoAccountError.expired
     }
 
     static func isCabinetURL(_ url: URL) -> Bool { PrimoCabinet.isCabinetURL(url) }

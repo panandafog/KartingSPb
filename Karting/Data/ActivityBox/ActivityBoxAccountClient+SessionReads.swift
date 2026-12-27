@@ -2,6 +2,59 @@ import Foundation
 import KartingCore
 
 extension ActivityBoxAccountClient {
+    // Older builds identified a login by its device token. Assign a stable
+    // identity before parallel reads can rotate that token for the first time.
+    func decodeStoredSession(_ data: Data, on track: RaceTrack) throws -> ActivityBoxSession {
+        let prior = try JSONDecoder().decode(ActivityBoxSession.self, from: data)
+        guard prior.authorizationID == nil, prior.deviceToken != nil else { return prior }
+        var upgraded = prior
+        upgraded.authorizationID = UUID()
+        do {
+            try storeSession(upgraded, on: track)
+        } catch { return prior }
+        if let preview = profileCache.profile(for: prior, on: track) {
+            profileCache.save(preview, for: upgraded, on: track)
+        }
+        return upgraded
+    }
+
+    struct AccountRead {
+        let id: UUID
+        let session: ActivityBoxSession
+        let task: Task<ActivityBoxAccount?, Error>
+    }
+
+    // The widget and the profile tab frequently request the same pair of reads.
+    // Share only overlapping work for this account, never a completed response.
+    func account(on track: RaceTrack) async throws -> ActivityBoxAccount? {
+        try Task.checkCancellation()
+        guard let session = try savedSession(on: track), session.deviceToken != nil else { return nil }
+        guard !Self.timingRead, HTTPRequestBudget.current == nil else {
+            return try await loadAccount(session, on: track)
+        }
+        let request: AccountRead
+        if let current = accountReads[track], current.session.matchesAuthorization(session) {
+            request = current
+        } else {
+            accountReads[track]?.task.cancel()
+            let id = UUID()
+            let task = Task {
+                defer { if accountReads[track]?.id == id { accountReads[track] = nil } }
+                return try await loadAccount(session, on: track)
+            }
+            request = AccountRead(id: id, session: session, task: task)
+            accountReads[track] = request
+        }
+        let result = try await request.task.value
+        try Task.checkCancellation()
+        if let active = try savedSession(on: track) {
+            guard active.matchesAuthorization(session) else { throw CancellationError() }
+        } else if result != nil {
+            throw CancellationError()
+        }
+        return result
+    }
+
     func hasSavedSession(on track: RaceTrack) throws -> Bool {
         try savedSession(on: track)?.deviceToken != nil
     }
