@@ -79,8 +79,7 @@ struct LiveTimingView: View {
                 }
                 if let race, race.progress != nil {
                     LiveClock(interval: 1) { date in
-                        let clock = model.connection == .connected ? date : model.lastPacketAt ?? date
-                        if let progress = race.progress(at: clock) { Text(progress.formatted).monospacedDigit() }
+                        if let progress = model.displayedProgress(at: date) { Text(progress.formatted).monospacedDigit() }
                     }
                 }
                 LiveClock(interval: 1) { date in
@@ -116,7 +115,7 @@ struct LiveTimingView: View {
             }
 
             if let race, !race.drivers.isEmpty {
-                let showsLapProgress = isWatching && model.connection == .connected && race.supportsLapProgress(at: .now)
+                let showsLapProgress = isWatching && model.signal() == .live && race.supportsLapProgress(at: .now)
                 Section("Результаты") {
                     let scales = LiveLapScales(race.drivers)
                     ForEach(race.drivers) { driver in
@@ -152,7 +151,7 @@ struct LiveTimingView: View {
                             } else if !race.drivers.isEmpty {
                                 LabeledContent("Время отсечки", value: String(localized: "Нет данных"))
                             }
-                            if let lastPacket = model.lastPacketAt, let age = age(of: lastPacket, at: date) {
+                            if let lastPacket = model.lastSnapshotAt, let age = age(of: lastPacket, at: date) {
                                 VStack(alignment: .leading, spacing: 4) {
                                     LabeledContent("Пакет получен", value: age)
                                     DataSourceNotice(.onDevice)
@@ -210,7 +209,7 @@ struct LiveTimingView: View {
     @ViewBuilder
     private func pilotRow(_ driver: LiveDriver, race: LiveRace, showsLapProgress: Bool, scales: LiveLapScales) -> some View {
         let destination = driver.pilotDestination(on: track, origin: model.origin, raceName: race.name,
-                                                  observedAt: model.lastPacketAt, raceID: race.id)
+                                                  observedAt: model.lastSnapshotAt, raceID: race.id)
         let name = driver.name.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "Без имени")
         let pilot: PilotPresentation = switch destination {
         case .timingProfile(let reference, _):
@@ -295,6 +294,7 @@ struct LiveTimingView: View {
 private extension LiveTimingView {
     func status(at date: Date) -> String {
         guard model.scope == scope else { return String(localized: "Подключаемся…") }
+        if model.signal(at: date) == .stale { return String(localized: "Нет свежих данных") }
         return switch model.connection {
         case .connecting: String(localized: "Подключаемся…")
         case .reconnecting: String(localized: "Переподключаемся…")

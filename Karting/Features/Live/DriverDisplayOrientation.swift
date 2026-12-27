@@ -4,6 +4,15 @@ import SwiftUI
 final class KartingOrientationDelegate: NSObject, UIApplicationDelegate {
     static weak var landscapeWindow: UIWindow?
 
+    #if DEBUG
+    func application(_ application: UIApplication,
+                     didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        // The optional background experiment must register before app launch completes.
+        if #available(iOS 26.0, *) { _ = RaceContinuation.shared }
+        return true
+    }
+    #endif
+
     func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
         if let window, window === Self.landscapeWindow { return .landscape }
         return UIDevice.current.userInterfaceIdiom == .pad ? .all : .allButUpsideDown

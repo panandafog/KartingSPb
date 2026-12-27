@@ -72,11 +72,13 @@ final class EngineerSpeechPlayer {
         let language: String
         let identifier: String
         let rate: Float
+        let calls: Set<EngineerSettings.Call>
 
         init(_ settings: EngineerSettings) {
             language = settings.language == "ru" ? "ru-RU" : "en-US"
             identifier = settings.voiceID
             rate = Float(settings.rate)
+            calls = settings.calls
         }
     }
 

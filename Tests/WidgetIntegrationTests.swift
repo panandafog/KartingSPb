@@ -111,12 +111,53 @@ final class WidgetIntegrationTests: XCTestCase {
     }
 
     #if DEBUG && targetEnvironment(simulator)
+    // ActivityKit can retain ended results while the lock screen displays the finish.
+    private var running: [Activity<RaceActivityAttributes>] {
+        Activity<RaceActivityAttributes>.activities.filter { $0.activityState != .ended && $0.activityState != .dismissed }
+    }
+
+    @MainActor
+    func testActivityKitPauseRecoveryAndOptOut() async throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["KARTING_ACTIVITY_TEST"] == "1")
+        try XCTSkipUnless(running.isEmpty, "Run on an idle simulator")
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let publisher = RaceActivityPublisher(defaults: defaults)
+        let scope = LiveTimingModel.Scope(track: .premium, api: .activityBox, signedIntoActivityBox: true)
+        let driver = LiveDriver(id: "test", position: 2, kart: "17", laps: 6)
+        let heat = LiveRace(id: "retry", name: "Test", drivers: [driver], flag: .running)
+        let race = PersonalRace(scope: scope, driver: driver, race: heat, origin: .activityBox, received: .now)
+        let snapshot = RaceActivitySnapshot(race)
+        await publisher.refresh(snapshot)
+        do {
+            let first = try XCTUnwrap(running.first)
+            for signal in [RaceActivityAttributes.ContentState.Status.disconnected, .stale, .live] {
+                if signal == .live { await publisher.refresh(snapshot) } else { await publisher.refresh(nil, signal: signal) }
+                for _ in 0..<100 where first.content.state.status(stale: false) != signal {
+                    try await Task.sleep(for: .milliseconds(50))
+                }
+                XCTAssertEqual(first.content.state.status(stale: false), signal)
+                XCTAssertEqual(first.content.state.updatedAt, snapshot.state.updatedAt)
+                XCTAssertEqual(running.map(\.id), [first.id])
+            }
+            defaults.set(false, forKey: PersonalRace.activitySetting)
+            await publisher.refresh(snapshot)
+            for _ in 0..<100 where !running.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
+            await publisher.refresh(snapshot)
+            XCTAssertTrue(running.isEmpty)
+        } catch {
+            await publisher.refresh(nil, immediately: true)
+            throw error
+        }
+    }
+
     // Opt in on a dedicated simulator. Never replace a user's existing Live Activity.
     @MainActor
     func testActivityKitFollowsSelectedDriver() async throws {
         typealias Live = Activity<RaceActivityAttributes>
         try XCTSkipUnless(ProcessInfo.processInfo.environment["KARTING_ACTIVITY_TEST"] == "1")
-        try XCTSkipUnless(Live.activities.isEmpty, "Run on an idle simulator")
+        try XCTSkipUnless(running.isEmpty, "Run on an idle simulator")
         XCTAssertTrue(ActivityAuthorizationInfo().areActivitiesEnabled)
         let publisher = RaceActivityPublisher()
         let audio = EngineerAudioSession(outputPorts: { [.headphones] }, activate: {}, deactivate: {},
@@ -133,7 +174,7 @@ final class WidgetIntegrationTests: XCTestCase {
         monitor.waitForNextHeat(in: scope)
         monitor.waitingActivityChanged()
         do {
-            let first = try XCTUnwrap(Live.activities.first)
+            let first = try XCTUnwrap(running.first)
             XCTAssertEqual(first.content.state.waiting, true)
             XCTAssertNil(first.content.state.kart)
             XCTAssertFalse(monitor.startNextHeatIfReady())
@@ -149,9 +190,10 @@ final class WidgetIntegrationTests: XCTestCase {
             func delivered(_ expected: RaceActivitySnapshot) async throws -> RaceActivityAttributes.ContentState {
                 let deadline = ContinuousClock.now.advanced(by: .seconds(5))
                 repeat {
-                    if let state = Live.activities.first(where: { $0.id == first.id })?.content.state,
-                       state.driverName == expected.state.driverName, state.finished == expected.state.finished,
-                       state.heat == expected.state.heat { return state }
+                    let state = first.content.state
+                    if state.driverName == expected.state.driverName, state.finished == expected.state.finished,
+                       state.disconnected == expected.state.disconnected, state.outdated == expected.state.outdated,
+                       state.heat == expected.state.heat, !state.finished || first.activityState == .ended { return state }
                     try await Task.sleep(for: .milliseconds(50))
                 } while ContinuousClock.now < deadline
                 enum DeliveryError: Error { case activityUpdateTimedOut }
@@ -161,13 +203,23 @@ final class WidgetIntegrationTests: XCTestCase {
             XCTAssertEqual(current.driverName, "Alex")
             XCTAssertEqual(current.position, 2)
             XCTAssertEqual(current.kart, "17")
+            for signal in [RaceActivityAttributes.ContentState.Status.disconnected, .stale, .live] {
+                let changed = update.reporting(signal)
+                let refreshed = await publisher.updateInBackground(changed)
+                XCTAssertTrue(refreshed)
+                let state = try await delivered(changed)
+                XCTAssertEqual(state.status(stale: false), signal)
+                XCTAssertEqual(state.updatedAt, current.updatedAt)
+            }
             board.simulate(sample(.finished))
             let finish = try XCTUnwrap(monitor.updateForegroundEngineer())
             await publisher.refresh(finish)
             let result = try await delivered(finish)
             XCTAssertTrue(result.finished)
             XCTAssertEqual(result.driverName, "Alex")
-            XCTAssertEqual(Live.activities.count, 1)
+            XCTAssertEqual(first.activityState, .ended)
+            await publisher.refresh(finish)
+            XCTAssertFalse(Live.activities.contains { $0.activityState == .active })
         } catch {
             await publisher.refresh(nil, immediately: true)
             throw error

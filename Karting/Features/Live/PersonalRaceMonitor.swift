@@ -86,8 +86,8 @@ final class PersonalRaceMonitor {
         }
         #endif
         guard let scope = model.scope, let origin = model.origin, let race = model.race,
-              model.connection == .connected, let received = model.lastPacketAt,
-              Date.now.timeIntervalSince(received) < 90 else { return nil }
+              model.connection == .connected, let received = model.lastSnapshotAt,
+              race.hasFreshStandings(receivedAt: received, at: .now) else { return nil }
         #if DEBUG
         if let testPilot {
             guard var entry = testPilot.selectedUpdate(scope: scope, race: race, origin: origin, received: received) else { return nil }
@@ -142,7 +142,7 @@ final class PersonalRaceMonitor {
 
     func startEngineer(for race: PersonalRace, automatically: Bool = false) {
         guard engineer.settings.enabled, let current, current.continuesEngineer(for: race), current.canStartEngineer,
-              board(current.id).connection == .connected, Date.now.timeIntervalSince(current.received) < 90 else { return }
+              board(current.id).follow(current) != nil else { return }
         engineer.start(current, automatically: automatically)
         #if DEBUG
         if simulation?.audioOnly == false, #available(iOS 26.0, *) {
@@ -220,6 +220,9 @@ final class PersonalRaceMonitor {
                     if self.engineer.selectedEntry == nil { self.current = sample }
                     _ = await self.publisher.updateInBackground(self.activityForDriver(sample))
                     guard !Task.isCancelled else { return }
+                } else if sample == nil {
+                    _ = await self.publisher.updateInBackground(self.activityForDriver(active))
+                    guard !Task.isCancelled else { return }
                 }
                 self.updateEngineer(sample)
                 do { try await Task.sleep(for: .seconds(3)) } catch { return }
@@ -260,7 +263,7 @@ final class PersonalRaceMonitor {
                 }
                 self.engineer.reportWaiting(connected: model.hasRecentTiming)
                 if self.engineer.waitingFor == request {
-                    _ = await self.publisher.updateInBackground(.init(waitingAt: track))
+                    _ = await self.publisher.updateInBackground(self.waitingActivity(at: track))
                 } else {
                     self.publisher.cancelWaiting()
                     break
@@ -407,7 +410,8 @@ extension PersonalRaceMonitor {
             if let current, UIApplication.shared.applicationState == .active, requested != nil || engineer.shouldAutoStart(current) {
                 startEngineer(for: current, automatically: requested == nil)
             }
-            await publisher.refresh(finish ?? liveActivity)
+            let signal = publisher.requestedTrack.map { board($0).signal() } ?? .waiting
+            await publisher.refresh(finish ?? liveActivity, signal: signal)
             do { try await Task.sleep(for: .seconds(3)) } catch { return }
         }
     }

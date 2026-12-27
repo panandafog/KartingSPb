@@ -6,6 +6,8 @@ struct RaceActivityAttributes: ActivityAttributes {
     let track: String
     let race: String
 
+    var liveURL: URL? { URL(string: "kartingspb://live/" + track) }
+
     struct ContentState: Codable, Hashable {
         let kart: String?
         let position: Int?
@@ -20,5 +22,19 @@ struct RaceActivityAttributes: ActivityAttributes {
         var heat: String?
         var waiting: Bool?
         var driverName: String?
+        var disconnected: Bool?
+        var outdated: Bool?
+
+        enum Status { case live, waiting, stale, disconnected, finished }
+
+        func status(stale: Bool) -> Status {
+            if finished { return .finished }
+            if disconnected == true { return .disconnected }
+            if stale || outdated == true { return .stale }
+            return waiting == true ? .waiting : .live
+        }
+
+        var staleDate: Date? { finished ? nil : updatedAt.addingTimeInterval(90) }
+        var dismissalDate: Date { updatedAt.addingTimeInterval(300) }
     }
 }

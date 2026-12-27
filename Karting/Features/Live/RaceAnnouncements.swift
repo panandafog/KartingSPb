@@ -26,6 +26,14 @@ struct EngineerSettings: Codable, Equatable {
     var records = false
     var remaining = true
     var finish = true
+    // Missing in preferences saved by earlier releases. Keep the existing announcement mix.
+    enum Call: String, Codable { case ahead, behind, positionChange, bestDelta, yellow }
+    private var selectedCalls: Set<Call>?
+    var calls: Set<Call> {
+        get { selectedCalls ?? [] }
+        set { selectedCalls = newValue }
+    }
+    var trustedBluetoothID: String?
 
     static func load() -> Self {
         guard let data = UserDefaults.standard.data(forKey: key),
@@ -59,11 +67,15 @@ struct RaceAnnouncements {
     private(set) var entry: PersonalRace?
     private var radio = RaceRadio()
     private var continuity: EngineerContinuity?
+    private var lastPosition: Int?
+    private var lastPassing: Date?
 
     mutating func start(_ race: PersonalRace, settings: EngineerSettings) {
         self = Self()
         guard race.canStartEngineer else { return }
         entry = race
+        lastPosition = race.driver.position
+        lastPassing = race.race.lastPassingAt
         // Establish a baseline without announcing a lap completed before activation.
         _ = next(race, settings: settings)
     }
@@ -87,12 +99,27 @@ struct RaceAnnouncements {
         let speech = EngineerPhrases(settings: settings)
         // Lap comparisons expire before the reconnect grace period does.
         if phase == .finished { return settings.finish ? speech.finish(sample.driver) : nil }
+        let reset = age >= 90 || !sample.canStartEngineer || !previous.canStartEngineer
+        if reset { lastPosition = sample.driver.position }
+        var caution: String?
+        if let passing = sample.race.lastPassingAt, passing > (lastPassing ?? .distantPast) {
+            lastPassing = passing
+            if !reset, settings.calls.contains(.yellow), sample.race.yellowLapAt == passing,
+               previous.race.yellowLapAt == nil, (-3...15).contains(now.timeIntervalSince(passing)) {
+                caution = speech.yellow + "."
+            }
+        }
         var remaining: Int?
         if case .remainingLaps(let count, _) = sample.race.progress { remaining = count }
         guard let cue = radio.next(driver: sample.driver, phase: phase,
                                    remaining: remaining, at: sample.received, frequency: settings.frequency,
-                                   records: settings.records, warnings: settings.remaining) else { return nil }
-        return speech.lap(sample.driver, previous: cue.previous, record: cue.record, remaining: cue.remaining)
+                                   records: settings.records, warnings: settings.remaining) else { return caution }
+        let gaps = sample.race.intervals(for: sample.driver)
+        let lap = speech.lap(sample.driver, previous: cue.previous, record: cue.record, remaining: cue.remaining,
+                             oldPosition: lastPosition, ahead: gaps.ahead, behind: gaps.behind)
+        lastPosition = sample.driver.position
+        if let caution, let lap { return caution + " " + lap }
+        return caution ?? lap
     }
 }
 
@@ -129,12 +156,19 @@ struct EngineerPhrases {
     var listening: String { phrase("Жду появления на табло") }
     var disconnected: String { phrase("Нет связи с табло") }
     var introduction: String { phrase("Гоночный инженер на связи") }
+    var yellow: String { phrase("На круге был жёлтый флаг") }
 
     // Keep multi-word cues together. Whole seconds beyond the cache can be read digit by digit.
     var essentialVocabulary: [String] {
-        [introduction] + ["Позиция", "точка"].map(phrase) + (0...9).map(String.init)
+        var words = [introduction] + ["Позиция", "точка"].map(phrase) + (0...9).map(String.init)
             + ["Финиш", "Лучший круг", "Личный рекорд заезда", "Быстрее на", "Медленнее на",
                "Последний круг", "Осталось два круга"].map(phrase)
+        if settings.calls.contains(.positionChange) { words += ["Плюс", "Минус"].map(phrase) }
+        if settings.calls.contains(.ahead) { words.append(phrase("До пилота впереди")) }
+        if settings.calls.contains(.behind) { words.append(phrase("Отрыв от следующего")) }
+        if settings.calls.contains(.bestDelta) { words.append(phrase("От лучшего")) }
+        if settings.calls.contains(.yellow) { words.append(yellow) }
+        return words
     }
 
     private func phrase(_ key: String) -> String {
@@ -154,8 +188,14 @@ struct EngineerPhrases {
         return phrase("Позиция") + " \(place)"
     }
 
-    func lap(_ row: LiveDriver, previous: Int?, record: Bool, remaining: Int?) -> String? {
+    func lap(_ row: LiveDriver, previous: Int?, record: Bool, remaining: Int?,
+             oldPosition: Int? = nil, ahead: Int? = nil, behind: Int? = nil) -> String? {
         var parts = [position(row)].compactMap { $0 }
+        if settings.calls.contains(.positionChange), let oldPosition, oldPosition > 0,
+           let place = row.position, place > 0, oldPosition != place {
+            let change = place < oldPosition ? phrase("Плюс") : phrase("Минус")
+            parts.append(change + " " + String(abs(place - oldPosition)))
+        }
         if record { parts.append(phrase("Личный рекорд заезда")) }
         if let last = row.lastLap, last > 0 {
             if settings.lapTime { parts.append(time(last)) }
@@ -163,7 +203,12 @@ struct EngineerPhrases {
                 let change = last < previous ? phrase("Быстрее на") : phrase("Медленнее на")
                 parts.append(change + " " + time(abs(last - previous)))
             }
+            if settings.calls.contains(.bestDelta), let best = row.bestLap, best > 0, last - best >= 5 {
+                parts.append(phrase("От лучшего") + " " + time(last - best))
+            }
         }
+        if settings.calls.contains(.ahead), let ahead { parts.append(phrase("До пилота впереди") + " " + time(ahead)) }
+        if settings.calls.contains(.behind), let behind { parts.append(phrase("Отрыв от следующего") + " " + time(behind)) }
         if let remaining {
             parts.append(remaining == 1 ? phrase("Последний круг") : phrase("Осталось два круга"))
         }

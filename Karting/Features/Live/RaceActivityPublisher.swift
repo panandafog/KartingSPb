@@ -1,0 +1,201 @@
+import ActivityKit
+import KartingCore
+import UIKit
+
+extension LiveTimingModel {
+    func signal(at now: Date = .now) -> RaceActivityAttributes.ContentState.Status {
+        if connection == .reconnecting { return .disconnected }
+        guard connection == .connected else { return race == nil ? .waiting : .disconnected }
+        guard let race else { return .waiting }
+        if race.drivers.isEmpty, race.phase(at: now) == .waiting { return .waiting }
+        guard race.hasFreshStandings(receivedAt: lastSnapshotAt, at: now) else { return .stale }
+        switch race.phase(at: now) {
+        case .finished: return .finished
+        case .waiting, .stopped, .paused: return .waiting
+        default: return .live
+        }
+    }
+}
+
+extension PersonalRaceMonitor {
+    var liveActivity: RaceActivitySnapshot? {
+        if let wait = engineer.waitingFor { return waitingActivity(at: wait.scope.track) }
+        return (engineer.entry ?? current).map(activityForDriver)
+    }
+
+    func waitingActivity(at track: RaceTrack) -> RaceActivitySnapshot {
+        RaceActivitySnapshot(waitingAt: track).reporting(board(track).signal())
+    }
+
+    func activityForDriver(_ sample: PersonalRace) -> RaceActivitySnapshot {
+        let personal = current.map { sample.continuesEngineer(for: $0) } == true
+        var showName = engineer.selectedEntry != nil && !personal
+        #if DEBUG
+        if testPilot != nil && simulation == nil { showName = true }
+        #endif
+        let model = board(sample.id)
+        var signal = model.signal()
+        if signal == .live, model.follow(sample) == nil { signal = .stale }
+        return RaceActivitySnapshot(sample, showName: showName).reporting(signal)
+    }
+}
+
+@MainActor
+final class RaceActivityPublisher {
+    typealias Live = Activity<RaceActivityAttributes>
+    private var lastMatch: Date? = .now
+    private var requested: RaceActivityAttributes?
+    private var dismissed: RaceActivityAttributes?
+    private var finished: [String: String] = [:]
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+
+    var enabled: Bool { defaults.object(forKey: PersonalRace.activitySetting) as? Bool ?? true }
+    var requestedTrack: RaceTrack? { requested.flatMap { RaceTrack(rawValue: $0.track) } }
+
+    // Request immediately while the app is active. The phone may lock before the next timing poll.
+    func beginWaiting(at track: RaceTrack) {
+        guard enabled else { return }
+        let snapshot = RaceActivitySnapshot(waitingAt: track)
+        guard !Live.activities.contains(where: {
+            snapshot.canUpdate($0.attributes, previous: $0.content.state)
+        }) else { return }
+        dismissed = nil
+        requested = nil
+        _ = request(snapshot)
+    }
+
+    func cancelWaiting() {
+        Task {
+            for item in Live.activities where item.content.state.waiting == true {
+                if requested?.matches(item.attributes) == true { requested = nil }
+                await item.end(nil, dismissalPolicy: .immediate)
+            }
+        }
+    }
+
+    func isActive(_ race: PersonalRace) -> Bool {
+        guard enabled else { return false }
+        let snapshot = RaceActivitySnapshot(race)
+        return Live.activities.contains { snapshot.canUpdate($0.attributes, previous: $0.content.state) && Self.running($0) }
+    }
+
+    func updateInBackground(_ snapshot: RaceActivitySnapshot) async -> Bool {
+        guard enabled, !Task.isCancelled, !alreadyFinished(snapshot), await Self.updateExisting(snapshot) else { return false }
+        remember(snapshot)
+        return true
+    }
+
+    private func alreadyFinished(_ snapshot: RaceActivitySnapshot) -> Bool {
+        finished[snapshot.attributes.track] == snapshot.attributes.race && snapshot.state.waiting != true
+    }
+
+    private func remember(_ snapshot: RaceActivitySnapshot) {
+        requested = snapshot.attributes
+        if snapshot.state.disconnected != true, snapshot.state.outdated != true { lastMatch = .now }
+        if snapshot.state.finished { finished[snapshot.attributes.track] = snapshot.attributes.race }
+    }
+
+    func refresh(_ snapshot: RaceActivitySnapshot?, signal: RaceActivityAttributes.ContentState.Status = .waiting,
+                 immediately: Bool = false) async {
+        if immediately || !enabled {
+            for item in Live.activities where Self.running(item) { await item.end(nil, dismissalPolicy: .immediate) }
+            requested = nil
+            lastMatch = nil
+            dismissed = nil
+            return
+        }
+        guard let snapshot else { await missing(signal); return }
+        guard !alreadyFinished(snapshot) else { return }
+        let attributes = snapshot.attributes
+        for item in Live.activities where Self.running(item) && !snapshot.canUpdate(item.attributes, previous: item.content.state) {
+            await item.end(nil, dismissalPolicy: .immediate)
+        }
+        guard !Task.isCancelled, ActivityAuthorizationInfo().areActivitiesEnabled,
+              dismissed?.matches(attributes) != true else { return }
+        if await Self.updateExisting(snapshot) {
+            remember(snapshot)
+        } else if let item = request(snapshot) {
+            remember(snapshot)
+            if snapshot.state.finished { await Self.finish(item, state: snapshot.state) }
+        }
+    }
+
+    private func missing(_ signal: RaceActivityAttributes.ContentState.Status) async {
+        let age = lastMatch.map { Date.now.timeIntervalSince($0) } ?? .infinity
+        let outage = signal == .stale || signal == .disconnected
+        for item in Live.activities where Self.running(item) {
+            var state = item.content.state
+            if state.waiting != true, state.driverName == nil {
+                if outage, age < RaceAnnouncements.reconnectGrace {
+                    state.disconnected = signal == .disconnected ? true : nil
+                    state.outdated = signal == .stale ? true : nil
+                    if state != item.content.state {
+                        await item.update(ActivityContent(state: state, staleDate: state.staleDate))
+                    }
+                    continue
+                }
+                if !outage, age <= 20 { continue }
+            }
+            await item.end(nil, dismissalPolicy: .immediate)
+            requested = nil
+        }
+    }
+
+    private func request(_ snapshot: RaceActivitySnapshot) -> sending Live? {
+        guard !Task.isCancelled, enabled, UIApplication.shared.applicationState == .active else { return nil }
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else {
+            EngineerJournal.shared.record("Live Activity: disabled in system settings")
+            return nil
+        }
+        let attributes = snapshot.attributes
+        if requested?.matches(attributes) == true {
+            // A user-dismissed activity disappears from Activity.activities.
+            dismissed = attributes
+            return nil
+        }
+        do {
+            let content = ActivityContent(state: snapshot.state, staleDate: snapshot.state.staleDate)
+            let item = try Live.request(attributes: attributes, content: content, pushType: nil)
+            requested = attributes
+            EngineerJournal.shared.record("Live Activity: started, waiting=\(snapshot.state.waiting == true)")
+            return item
+        } catch {
+            EngineerJournal.shared.record("Live Activity: request failed \((error as NSError).domain)/\((error as NSError).code)")
+            dismissed = attributes
+            return nil
+        }
+    }
+
+    private nonisolated static func running(_ item: Live) -> Bool {
+        item.activityState == .active || item.activityState == .stale
+    }
+
+    private nonisolated static func finish(_ item: Live, state: RaceActivityAttributes.ContentState) async {
+        await item.end(ActivityContent(state: state, staleDate: nil), dismissalPolicy: .after(state.dismissalDate))
+    }
+
+    // Keep ActivityKit handles on the executor that performs the asynchronous update.
+    nonisolated private static func updateExisting(_ snapshot: RaceActivitySnapshot) async -> Bool {
+        guard let item = Live.activities.first(where: {
+            running($0) && snapshot.canUpdate($0.attributes, previous: $0.content.state)
+        }) else { return false }
+        let state = snapshot.state
+        if state.finished {
+            await finish(item, state: state)
+            return true
+        }
+        var previous = item.content.state
+        let age = state.updatedAt.timeIntervalSince(previous.updatedAt)
+        previous.updatedAt = state.updatedAt
+        if previous != state || age >= 30 {
+            await item.update(ActivityContent(state: state, staleDate: state.staleDate))
+        }
+        return true
+    }
+}
+
+extension RaceActivityAttributes {
+    func matches(_ other: Self) -> Bool { track == other.track && race == other.race }
+}
