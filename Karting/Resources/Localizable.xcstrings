@@ -9338,6 +9338,28 @@
         }
       }
     },
+    "Закрыто" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed"
+          }
+        }
+      }
+    },
+    "Показать расписание" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show opening hours"
+          }
+        }
+      }
+    },
     "Часы работы" : {
       "extractionState" : "manual",
       "localizations" : {

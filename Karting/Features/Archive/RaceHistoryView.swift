@@ -110,33 +110,13 @@ private struct ClubView: View {
             }
             .buttonStyle(.borderless)
             if showsHours {
-                DisclosureGroup {
-                    DataSourceNotice(.activityBoxClub)
-                    if failedHours {
-                        Text("Не удалось загрузить часы работы.")
-                    } else if let hours {
-                        if hours.days.isEmpty { Text("Нет расписания") }
-                        ForEach(Array(hours.days.enumerated()), id: \.offset) { _, day in
-                            LabeledContent(day.day, value: day.value ?? hours.closed ?? "—")
-                                .fontWeight(day.isCurrent == true ? .bold : .regular)
-                        }
-                    } else {
-                        LoadingIndicator("Загрузка…")
-                    }
-                } label: {
-                    LabeledContent("Часы работы", value: todayHours)
-                }
+                ClubHoursView(hours: hours, failedHours: failedHours)
             }
         }
     }
 
     private var showsHours: Bool {
         !demo.active && api.effective(on: track) == .activityBox && library.hasActivityBoxSession(on: track)
-    }
-
-    private var todayHours: String {
-        guard !failedHours, let hours, let today = hours.days.first(where: { $0.isCurrent == true }) else { return "" }
-        return today.value ?? hours.closed ?? "—"
     }
 
     private func loadHours() async {

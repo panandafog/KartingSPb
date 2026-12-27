@@ -1870,6 +1870,21 @@ struct ActivityBoxExtrasTests {
         #expect(stats.best == 31_000)
     }
 
+    @Test func openingHoursUseTheAppLanguageWithoutAssumingDayOrder() throws {
+        let hours = try JSONDecoder().decode(ClubDashboardItem.Schedule.self, from: Data("""
+        {"closed":"Выходной","days":[
+          {"day":"ВОСКРЕСЕНЬЕ","isCurrent":true},{"day":" Пн. ","value":"12:00–23:00"},
+          {"day":"Fri","value":"Closed"},{"day":"Wednesday"},{"day":"31.12","value":"10:00–16:00"}]}
+        """.utf8))
+        let days = hours.days
+        #expect(days.map { $0.weekdayName(in: Locale(identifier: "en_US")) } == ["Sunday", "Monday", "Friday", "Wednesday", "31.12"])
+        #expect(days.map { $0.weekdayName(in: Locale(identifier: "ru_RU")) } == ["Воскресенье", "Понедельник", "Пятница", "Среда", "31.12"])
+        #expect(days[0].displayHours(closed: hours.closed) == String(localized: "Закрыто"))
+        #expect(days[1].displayHours(closed: hours.closed) == "12:00–23:00")
+        #expect(days[2].displayHours(closed: nil) == String(localized: "Закрыто"))
+        #expect(days[3].displayHours(closed: nil) == "—")
+    }
+
     @Test func dashboardIgnoresUnrelatedWidgets() throws {
         let items = try JSONDecoder().decode([ClubDashboardItem].self, from: Data("""
         [{"kind":17,"data":"other"},{"kind":3,"data":{"days":[{"day":"Monday","value":"12:00 - 23:00"}]}}]
