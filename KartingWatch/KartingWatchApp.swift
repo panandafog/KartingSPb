@@ -118,13 +118,11 @@ private struct WatchPanel: View {
 
     @ViewBuilder private var status: some View {
         Group {
-            if snapshot.signalLost && snapshot.audio != .headphones && snapshot.audio != .interrupted {
-                if snapshot.audio == .waiting && snapshot.race == nil {
-                    Label("Жду заезд", systemImage: "waveform").foregroundStyle(raceAccent)
-                }
-                Label("Нет связи с табло", systemImage: "exclamationmark.triangle").foregroundStyle(.yellow)
+            if snapshot.preparingAudio == true {
+                Label("Подготовка звука", systemImage: "speaker.wave.1").foregroundStyle(.yellow)
             } else {
                 switch snapshot.audio {
+                case .off where snapshot.signalLost, .running where snapshot.signalLost: EmptyView()
                 case .off:
                     switch snapshot.availability {
                     case .ready:
@@ -141,7 +139,7 @@ private struct WatchPanel: View {
                     case .unsupported: Text("Выберите клуб с авторизацией на iPhone")
                     }
                 case .waiting:
-                    if snapshot.race == nil {
+                    if snapshot.race == nil || snapshot.signalLost {
                         Label("Жду заезд", systemImage: "waveform").foregroundStyle(raceAccent)
                     } else {
                         Label("Заезд найден", systemImage: "flag").foregroundStyle(raceAccent)
@@ -150,6 +148,9 @@ private struct WatchPanel: View {
                 case .headphones: Text("Подключите наушники к iPhone")
                 case .interrupted: Text("Проверьте звук на iPhone")
                 }
+            }
+            if snapshot.signalLost {
+                Label("Нет связи с табло", systemImage: "exclamationmark.triangle").foregroundStyle(.yellow)
             }
         }
         .font(.footnote)

@@ -50,10 +50,12 @@ The `Karting` scheme embeds a watchOS 10+ companion. Install the iPhone app firs
 
 Before a race starts, the watch follows the club selected on iPhone. A wait started from the watch moves to the new club if a signed-in profile is available there. Otherwise the wait ends. A race already in progress stays with its original club. Changing clubs does not redirect a wait started on the phone.
 
+To start both the engineer and a new Live Activity with iPhone locked, add **Start race engineer** to Control Center on Apple Watch (watchOS 26+) or iPhone (iOS 18+). The system runs this control on iPhone. Tapping again keeps the same session. Direct starts in the watch app can update an existing Live Activity while iPhone is locked. If there is no card yet, use the control or bring the iPhone app to the foreground.
+
 To test a race offline on a physical pair, use Debug builds and disconnect the Xcode debugger before locking the phone.
 
 1. Enable the race engineer and **Show debug options** on iPhone. Open **Test race detection**, leave **Background audio only** enabled and choose **Apple Watch test**.
-2. Connect headphones to the iPhone, lock it, then tap **Start** on the watch. The countdown waits for that command even when automatic start is enabled.
+2. Connect headphones to the iPhone, lock it, then tap **Start** on the watch. Repeat with **Start race engineer** in Control Center to verify the waiting Live Activity on the locked iPhone. The countdown waits for that command even when automatic start is enabled.
 3. Listen for the waiting announcement, the start after 15 seconds and the two laps of 29 and 31 seconds. Lower your wrist during the race. Check the finish on the watch and stop the test on the phone.
 
 For the same fixture on paired simulators, launch the Debug phone app with `--watch-test -raceTrack premium`. The longer `--simulate-grid -raceTrack premium` fixture starts a race after one minute. Adding `--watch-start` to that fixture skips the initial wait command but still respects the automatic start setting at race time.

@@ -35,6 +35,8 @@ struct WatchSnapshot: Codable, Equatable, Sendable {
     var audio: Audio = .off
     var race: Race?
     var signalLost = false
+    // Optional for watches and phones updated independently.
+    var preparingAudio: Bool?
     var acknowledged: WatchCommand.Action?
     var clubChangedAt: Date?
     #if DEBUG && targetEnvironment(simulator)
@@ -58,6 +60,7 @@ struct WatchSnapshot: Codable, Equatable, Sendable {
 struct WatchExchange {
     private var pending: (id: UUID, command: WatchCommand)?
     private var received: Date?
+    private var lastKnown: WatchSnapshot?
     private var lastChange = Date.distantPast
     private(set) var snapshot: WatchSnapshot?
     private(set) var disconnected = false
@@ -70,8 +73,16 @@ struct WatchExchange {
         if sending { unconfirmed = true }
         pending = nil
         snapshot = nil
+        lastKnown = nil
         received = nil
         return true
+    }
+
+    // Expiry applies even when a reply arrives late or a retry is still in flight.
+    mutating func expireResult(at now: Date) {
+        guard let expiry = lastKnown?.race?.expiresAt, now >= expiry else { return }
+        lastKnown = nil
+        if disconnected { snapshot = nil } else { snapshot?.race = nil }
     }
 
     mutating func begin(_ command: WatchCommand) -> UUID? {
@@ -87,6 +98,8 @@ struct WatchExchange {
         return id
     }
 
+    func isPending(_ id: UUID) -> Bool { pending?.id == id }
+
     enum Feedback { case confirmed, failed }
 
     @discardableResult
@@ -95,10 +108,20 @@ struct WatchExchange {
         self.pending = nil
         let timely = (0..<10).contains(now.timeIntervalSince(pending.command.sentAt))
         if let status, timely {
-            if let date = status.clubChangedAt { lastChange = max(lastChange, date) }
+            if let date = status.clubChangedAt {
+                // A poll issued after a club change can still reach a stale phone session.
+                guard date >= lastChange else {
+                    if pending.command.action == .status { return nil }
+                    unconfirmed = true
+                    return .failed
+                }
+                lastChange = date
+            }
             snapshot = status
+            lastKnown = status.race?.expiresAt != nil ? status : nil
             received = now
             disconnected = false
+            expireResult(at: now)
             unconfirmed = pending.command.action != .status && status.acknowledged != pending.command.action
             guard pending.command.action != .status else { return nil }
             return unconfirmed ? .failed : .confirmed
@@ -112,19 +135,43 @@ struct WatchExchange {
         disconnected = true
         if sending || attemptedAction { unconfirmed = true }
         pending = nil
-        if let expires = snapshot?.race?.expiresAt {
-            if now >= expires { snapshot = nil }
-        } else if let received, now.timeIntervalSince(received) >= 90 {
-            snapshot = nil
-        }
+        expireResult(at: now)
+        snapshot = lastKnown
     }
 
     mutating func resume(now: Date = .now) {
+        expireResult(at: now)
         if let pending, now.timeIntervalSince(pending.command.sentAt) >= 10 { disconnect(now: now) }
         if disconnected {
             disconnect(now: now)
         } else if let received, now.timeIntervalSince(received) >= 10 {
+            // Hide stale controls while revalidating. If the poll fails,
+            // disconnect() can still show the last result until its original expiry.
             snapshot = nil
         }
+    }
+}
+
+/// A missing activation callback must not block subsequent foreground polls.
+/// Never retry a race command. Only reconnect the transport.
+struct WatchActivation {
+    // Limit automatic attempts on iPhone. The next foreground launch can try again.
+    static let phoneRetryDelays = [10, 20, 40]
+    private var started: Date?
+    private var retryDelay: TimeInterval = 10
+
+    mutating func begin(now: Date, manual: Bool = false) -> Bool {
+        if let started {
+            let elapsed = now.timeIntervalSince(started)
+            guard elapsed < 0 || elapsed >= (manual ? 10 : retryDelay) else { return false }
+            retryDelay = min(60, retryDelay * 2)
+        }
+        started = now
+        return true
+    }
+
+    func timedOut(at now: Date) -> Bool {
+        guard let started else { return false }
+        return now.timeIntervalSince(started) >= 10
     }
 }

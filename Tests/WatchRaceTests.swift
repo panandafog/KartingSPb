@@ -274,6 +274,132 @@ struct WatchRaceTests {
         #expect(!link.disconnected && link.snapshot?.action == .stop && link.begin(start) == nil)
     }
 
+    @Test func wakeWithoutPhoneKeepsOnlyUnexpiredResultsAndNoControls() throws {
+        for phase in [WatchSnapshot.Phase.racing, .finished] {
+            var link = WatchExchange()
+            let now = status.sentAt
+            let expiry = now.addingTimeInterval(phase == .finished ? 300 : 90)
+            let race = WatchSnapshot.Race(phase: phase, kart: "17", position: 2, laps: 3,
+                                          last: "32.004", best: "31.623", expiresAt: expiry)
+            let result = WatchSnapshot(club: "Test", selection: UUID(), race: race)
+            let poll = link.begin(status)
+            link.receive(result, id: try #require(poll), now: now)
+            let wake = now.addingTimeInterval(15)
+            link.resume(now: wake)
+            #expect(link.snapshot == nil)
+            link.disconnect(now: wake)
+            #expect(link.disconnected && link.snapshot?.race == race)
+            let tap = WatchCommand(action: .start, selection: result.selection, sentAt: wake)
+            #expect(link.begin(tap) == nil)
+            link.resume(now: expiry)
+            #expect(link.snapshot == nil)
+        }
+    }
+
+    @Test func reconnectCannotRestoreAnOldClubsCachedResult() throws {
+        var link = WatchExchange()
+        let now = status.sentAt
+        let result = WatchSnapshot.Race(phase: .finished, kart: "17", position: 2, laps: 3,
+                                        last: nil, best: nil, expiresAt: now.addingTimeInterval(300))
+        let poll = link.begin(status)
+        link.receive(.init(club: "A", race: result), id: try #require(poll), now: now)
+        let changed = link.clubChanged(.init(date: now.addingTimeInterval(1)))
+        link.disconnect(now: now.addingTimeInterval(2))
+        #expect(changed && link.snapshot == nil)
+    }
+
+    @Test func replyFromPreviousClubCannotOverrideNewSelectionOrConfirmATap() throws {
+        var link = WatchExchange()
+        let changed = status.sentAt
+        let didChange = link.clubChanged(.init(date: changed))
+        #expect(didChange)
+        let old = WatchSnapshot(club: "A", selection: UUID(), acknowledged: .start,
+                                clubChangedAt: changed.addingTimeInterval(-5))
+        let first = link.begin(status)
+        link.receive(old, id: try #require(first))
+        #expect(link.snapshot == nil)
+        let current = WatchSnapshot(club: "B", selection: UUID(), clubChangedAt: changed)
+        let second = link.begin(status)
+        link.receive(current, id: try #require(second))
+        let tap = link.begin(.init(action: .start, selection: current.selection))
+        let feedback = link.receive(old, id: try #require(tap))
+        #expect(feedback == .failed && link.unconfirmed && !link.sending)
+        #expect(link.snapshot == current)
+        link.disconnect()
+        #expect(link.snapshot == nil)
+    }
+
+    @Test func expiredFinishIsRemovedEvenDuringAnOutstandingRetry() throws {
+        var link = WatchExchange()
+        let now = status.sentAt
+        let expiry = now.addingTimeInterval(3)
+        let race = WatchSnapshot.Race(phase: .finished, kart: "5", position: 1, laps: 9,
+                                      last: nil, best: "31.777", expiresAt: expiry)
+        let result = WatchSnapshot(club: "Test", selection: UUID(), race: race)
+        let poll = link.begin(status)
+        link.receive(result, id: try #require(poll), now: now)
+        link.disconnect(now: now)
+        let retry = link.begin(status)
+        link.expireResult(at: expiry)
+        #expect(link.disconnected && link.snapshot == nil)
+        link.receive(result, id: try #require(retry), now: expiry)
+        #expect(!link.disconnected && link.snapshot?.race == nil && link.snapshot?.action == .start)
+        link.disconnect(now: expiry)
+        #expect(link.snapshot == nil)
+    }
+
+    @Test func stalledAudioShowsAnErrorAndRecoversWithoutASecondStart() {
+        var progress = WatchAudioStatus()
+        let now = Date.now
+        let running = WatchSnapshot(club: "Test", selection: UUID(), audio: .running)
+        var snapshot = running
+        progress.update(&snapshot, ready: false, now: now)
+        #expect(snapshot.preparingAudio == true && snapshot.action == .stop)
+        snapshot = running
+        progress.update(&snapshot, ready: false, now: now.addingTimeInterval(15))
+        #expect(snapshot.preparingAudio == false && snapshot.audio == .interrupted && snapshot.action == .stop)
+        snapshot = running
+        progress.update(&snapshot, ready: true, now: now.addingTimeInterval(20))
+        #expect(snapshot.preparingAudio == false && snapshot.audio == .running)
+        snapshot = running
+        progress.update(&snapshot, ready: false, now: now.addingTimeInterval(25))
+        #expect(snapshot.preparingAudio == true)
+        snapshot.audio = .headphones
+        progress.update(&snapshot, ready: false, now: now.addingTimeInterval(45))
+        #expect(snapshot.preparingAudio == false && snapshot.audio == .headphones)
+    }
+
+    @Test func stalledActivationRetriesWithBackoffAndSupportsManualRetry() {
+        var activation = WatchActivation()
+        let now = Date.now
+        func attempt(_ delay: TimeInterval, manual: Bool = false) -> Bool {
+            activation.begin(now: now.addingTimeInterval(delay), manual: manual)
+        }
+        #expect(attempt(0))
+        #expect(!attempt(5))
+        #expect(activation.timedOut(at: now.addingTimeInterval(10)))
+        #expect(attempt(10))
+        #expect(!attempt(20))
+        #expect(attempt(30))
+        #expect(!attempt(31, manual: true))
+        #expect(attempt(40, manual: true))
+    }
+
+    @Test func interruptsAndAudioRecoveryAreReflectedOnWatch() {
+        let phone = monitor()
+        var controls = WatchRaceControls()
+        let sample = race()
+        phone.board(.premium).simulate(sample)
+        phone.startFromWatch(sample)
+        phone.engineer.handleInterruption(began: true, resume: false)
+        let blocked = controls.respond(to: status, request: request, monitor: phone, sample: sample)
+        #expect(blocked.audio == .interrupted && !phone.engineer.audioOutputReady)
+        phone.engineer.handleInterruption(began: false, resume: true)
+        let playing = controls.respond(to: status, request: request, monitor: phone, sample: sample)
+        #expect(playing.audio == .running && playing.preparingAudio == false)
+        phone.stopEngineer()
+    }
+
     @Test func expiredRepliesAndStaleButtonsAreRejected() throws {
         var link = WatchExchange()
         let initial = WatchSnapshot(club: "Test", selection: UUID())

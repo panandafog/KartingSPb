@@ -164,8 +164,24 @@ final class RaceActivityPublisher {
         }
     }
 
-    private func request(_ snapshot: RaceActivitySnapshot) -> sending Live? {
-        guard !Task.isCancelled, enabled, UIApplication.shared.applicationState == .active else { return nil }
+    // Only the system-invoked LiveActivityIntent can start a card from the background.
+    // WatchConnectivity may refresh an existing activity.
+    func startFromControl(_ snapshot: RaceActivitySnapshot) async {
+        guard enabled, !Task.isCancelled, !alreadyFinished(snapshot) else { return }
+        let obsolete = Set(Live.activities.filter {
+            Self.running($0) && !snapshot.canUpdate($0.attributes, previous: $0.content.state)
+        }.map(\.id))
+        if !(await updateInBackground(snapshot)) {
+            dismissed = nil
+            requested = nil
+            guard request(snapshot, fromControl: true) != nil else { return }
+            remember(snapshot)
+        }
+        for item in Live.activities where obsolete.contains(item.id) { await item.end(nil, dismissalPolicy: .immediate) }
+    }
+
+    private func request(_ snapshot: RaceActivitySnapshot, fromControl: Bool = false) -> sending Live? {
+        guard !Task.isCancelled, enabled, fromControl || UIApplication.shared.applicationState == .active else { return nil }
         guard ActivityAuthorizationInfo().areActivitiesEnabled else {
             EngineerJournal.shared.record("Live Activity: disabled in system settings")
             return nil
@@ -184,7 +200,8 @@ final class RaceActivityPublisher {
             return item
         } catch {
             EngineerJournal.shared.record("Live Activity: request failed \((error as NSError).domain)/\((error as NSError).code)")
-            dismissed = attributes
+            // A transient background refusal should allow a foreground retry.
+            if !fromControl { dismissed = attributes }
             return nil
         }
     }

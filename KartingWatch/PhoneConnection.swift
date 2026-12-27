@@ -13,7 +13,7 @@ final class PhoneConnection: NSObject, WCSessionDelegate {
     var unconfirmed: Bool { exchange.unconfirmed }
     @ObservationIgnored private var foreground: UUID?
     @ObservationIgnored private var timeout: Task<Void, Never>?
-    @ObservationIgnored private var activationStarted: Date?
+    @ObservationIgnored private var activation = WatchActivation()
 
     func follow() async {
         let run = UUID()
@@ -30,29 +30,24 @@ final class PhoneConnection: NSObject, WCSessionDelegate {
         }
     }
 
-    func refresh() {
+    func refresh(manual: Bool = false) {
         guard foreground != nil else { return }
+        exchange.expireResult(at: .now)
         let session = WCSession.default
         if session.delegate !== self { session.delegate = self }
         guard session.activationState == .activated else {
-            if let activationStarted {
-                if Date.now.timeIntervalSince(activationStarted) >= 10 { exchange.disconnect() }
-                return
-            }
-            activationStarted = .now
+            let now = Date.now
+            if activation.timedOut(at: now) { exchange.disconnect(now: now) }
+            guard activation.begin(now: now, manual: manual) else { return }
             session.activate()
             return
         }
-        activationStarted = nil
+        activation = WatchActivation()
         send(WatchCommand(action: .status))
     }
 
     func retry() {
-        guard foreground != nil else { return }
-        if let activationStarted, Date.now.timeIntervalSince(activationStarted) >= 10 {
-            self.activationStarted = nil
-        }
-        refresh()
+        refresh(manual: true)
     }
 
     nonisolated func session(_ session: WCSession, didReceiveMessageData data: Data) {
@@ -113,6 +108,9 @@ final class PhoneConnection: NSObject, WCSessionDelegate {
     #endif
 
     private func receive(_ status: WatchSnapshot?, id: UUID) {
+        guard exchange.isPending(id) else { return }
+        timeout?.cancel()
+        timeout = nil
         let feedback = exchange.receive(status, id: id)
         #if DEBUG
         if foreground != nil, !recordedContact, let status, !disconnected, snapshot == status {
@@ -143,8 +141,12 @@ final class PhoneConnection: NSObject, WCSessionDelegate {
 
     nonisolated func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
         Task { @MainActor in
-            self.activationStarted = nil
-            if state == .activated { self.refresh() } else { self.exchange.disconnect() }
+            if state == .activated {
+                self.activation = WatchActivation()
+                self.refresh()
+            } else {
+                self.exchange.disconnect()
+            }
         }
     }
 

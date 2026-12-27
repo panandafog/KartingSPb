@@ -10592,6 +10592,50 @@
         }
       }
     },
+    "Запустить голосового инженера" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start race engineer"
+          }
+        }
+      }
+    },
+    "Проверьте выбранный клуб, вход и настройки инженера на iPhone." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check your club, sign-in and race engineer settings on iPhone."
+          }
+        }
+      }
+    },
+    "Подключите наушники к iPhone." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect headphones to your iPhone."
+          }
+        }
+      }
+    },
+    "Проверьте звук на iPhone." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check audio on your iPhone."
+          }
+        }
+      }
+    },
     "Тест" : {
       "extractionState" : "manual",
       "localizations" : {

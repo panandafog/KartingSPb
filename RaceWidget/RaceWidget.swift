@@ -12,6 +12,7 @@ struct KartingWidgets: WidgetBundle {
         ClubLatestWidget()
         ClubConsistencyWidget()
         ClubTopWidget()
+        if #available(iOS 18.0, *) { RaceEngineerControl() }
     }
 }
 
@@ -167,5 +168,19 @@ struct RaceWidget: Widget {
         .lineLimit(1)
         .minimumScaleFactor(0.65)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+@available(iOS 18.0, *)
+struct RaceEngineerControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "com.panandafog.karting.start-engineer") {
+            ControlWidgetButton(action: StartRaceEngineerIntent()) {
+                Label("Start race engineer", systemImage: "headphones")
+            }
+            .tint(Color(.accent))
+        }
+        .displayName("Start race engineer")
+        .description("Follow your race at the club selected on iPhone.")
     }
 }

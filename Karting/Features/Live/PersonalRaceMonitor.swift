@@ -365,7 +365,7 @@ extension PersonalRaceMonitor {
                 self.updateEngineer(sample)
                 let updated = await self.publisher.updateInBackground(activity)
                 guard !Task.isCancelled, updated || self.engineer.entry != nil else { break }
-                // Locking during voice preparation can put us here before the greeting starts.
+                // A watch launch can reach this window before the greeting has opened the output.
                 if !self.backgroundReady { self.engineer.recoverOutput() }
                 if self.backgroundReady {
                     self.endBackgroundWork(resuming: true)

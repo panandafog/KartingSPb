@@ -10,6 +10,7 @@ struct WatchRaceControls {
     private var sessionID: UUID?
     private var offeredAction: WatchCommand.Action?
     private var watchWait: UUID?
+    private var audioStatus = WatchAudioStatus()
 
     /// Only a wait armed on the watch follows the club picker. Never move a running
     /// race, a manually selected driver or a wait started on the phone.
@@ -33,6 +34,7 @@ struct WatchRaceControls {
         sessionID = engineer.sessionID
         selection = UUID()
         offeredAction = nil
+        audioStatus = WatchAudioStatus()
     }
 
     mutating func respond(to command: WatchCommand, request: EngineerRequest, monitor: PersonalRaceMonitor,
@@ -79,6 +81,7 @@ struct WatchRaceControls {
         let board = monitor.board(track)
         let connected = board.hasRecentTiming && board.signal(at: now) != .stale
         if result.availability == .ready, engineer.monitoredTrack == track {
+            if command.action == .status, !engineer.outputRunning { engineer.recoverOutput() }
             if !engineer.allowedRoute {
                 result.audio = .headphones
             } else if engineer.issue != nil {
@@ -86,6 +89,7 @@ struct WatchRaceControls {
             } else {
                 result.audio = engineer.waitingFor != nil ? .waiting : .running
             }
+            audioStatus.update(&result, ready: engineer.audioOutputReady, now: now)
             result.signalLost = !connected
         }
         result.selection = selection
@@ -102,6 +106,24 @@ struct WatchRaceControls {
             if current == nil || !connected { result.signalLost = true }
         }
         return result
+    }
+}
+
+/// Allow time for the first output retry. A stalled graph should not leave
+/// the watch showing "Preparing audio" for the entire race.
+struct WatchAudioStatus {
+    private var preparingSince: Date?
+
+    mutating func update(_ snapshot: inout WatchSnapshot, ready: Bool, now: Date) {
+        snapshot.preparingAudio = false
+        if ready || (snapshot.audio != .running && snapshot.audio != .waiting) {
+            preparingSince = nil
+        } else if let preparingSince, now.timeIntervalSince(preparingSince) >= 15 {
+            snapshot.audio = .interrupted
+        } else {
+            if preparingSince == nil { preparingSince = now }
+            snapshot.preparingAudio = true
+        }
     }
 }
 

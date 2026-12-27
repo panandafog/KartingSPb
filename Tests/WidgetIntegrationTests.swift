@@ -237,6 +237,37 @@ final class WidgetIntegrationTests: XCTestCase {
     }
 
     @MainActor
+    func testControlStartsOneWaitAndReusesItsActivity() async throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["KARTING_ACTIVITY_TEST"] == "1")
+        try XCTSkipUnless(running.isEmpty, "Run on an idle simulator")
+        let audio = EngineerAudioSession(outputPorts: { [.headphones] }, activate: {}, deactivate: {},
+                                         makeUtterance: { _, _ in nil })
+        let monitor = PersonalRaceMonitor(engineer: RaceEngineer(settings: .init(), audio: audio))
+        let session = PhoneRaceSession(monitor: monitor)
+        session.selectClub(.premium)
+        monitor.prepareWatchTest(on: .premium)
+        let original = StartRaceEngineerIntent.start
+        defer { StartRaceEngineerIntent.start = original }
+        StartRaceEngineerIntent.start = { try await session.startFromControl() }
+        do {
+            _ = try await StartRaceEngineerIntent().perform()
+            let id = monitor.engineer.sessionID
+            let first = try XCTUnwrap(running.first)
+            XCTAssertTrue(first.content.state.waiting == true)
+            XCTAssertEqual(monitor.engineer.monitoredTrack, .premium)
+            _ = try await StartRaceEngineerIntent().perform()
+            XCTAssertEqual(monitor.engineer.sessionID, id)
+            XCTAssertEqual(running.map(\.id), [first.id])
+        } catch {
+            await monitor.stop()
+            throw error
+        }
+        await monitor.stop()
+        for _ in 0..<100 where !running.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
+        XCTAssertTrue(running.isEmpty)
+    }
+
+    @MainActor
     func testActivityKitFollowsSelectedDriver() async throws {
         typealias Live = Activity<RaceActivityAttributes>
         try XCTSkipUnless(ProcessInfo.processInfo.environment["KARTING_ACTIVITY_TEST"] == "1")

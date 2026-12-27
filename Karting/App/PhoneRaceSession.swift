@@ -8,13 +8,12 @@ final class PhoneRaceSession: NSObject, WCSessionDelegate {
     let services = AppServices.live
     let library = PilotLibrary()
     let primo = PrimoSession()
-    let monitor = PersonalRaceMonitor()
+    let monitor: PersonalRaceMonitor
     private var controls = WatchRaceControls()
     // A cold launch from the watch may precede the first SwiftUI scene.
     private var selected = RaceTrack(rawValue: UserDefaults.standard.string(forKey: "raceTrack") ?? "") ?? .drive
     private var clubChange = WatchClubChange(date: .now)
-    private var activationPending = false
-    private var activationFailures = 0
+    private var activationRetry: Task<Void, Never>?
     private var previewTimeout: Task<Void, Never>?
     private var headlessFeed: Task<Void, Never>?
     private var headlessScope: LiveTimingModel.Scope?
@@ -32,8 +31,17 @@ final class PhoneRaceSession: NSObject, WCSessionDelegate {
         }
     }
 
-    override init() {
+    init(monitor: PersonalRaceMonitor) {
+        self.monitor = monitor
         super.init()
+    }
+
+    override convenience init() {
+        self.init(monitor: PersonalRaceMonitor())
+        StartRaceEngineerIntent.start = { [weak self] in
+            guard let self else { throw StartRaceEngineerIntent.StartError.unavailable }
+            try await self.startFromControl()
+        }
         activateWatchLink()
     }
 
@@ -43,29 +51,33 @@ final class PhoneRaceSession: NSObject, WCSessionDelegate {
         guard WCSession.isSupported() else { return }
         let session = WCSession.default
         if session.delegate !== self { session.delegate = self }
-        guard session.activationState == .notActivated, !activationPending else { return }
-        activationPending = true
+        guard session.activationState == .notActivated, activationRetry == nil else { return }
+        // Schedule retries before activating. A missing delegate callback should
+        // behave like a failed activation, not block every future foreground launch.
+        activationRetry = Task { [weak self] in
+            for delay in WatchActivation.phoneRetryDelays {
+                do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+                guard let self, !Task.isCancelled, WCSession.default.delegate === self else { return }
+                guard WCSession.default.activationState == .notActivated else { break }
+                EngineerJournal.shared.record("Watch: retrying activation")
+                WCSession.default.activate()
+            }
+            self?.activationRetry = nil
+        }
         session.activate()
     }
 
     nonisolated func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
         Task { @MainActor in
             guard WCSession.default.delegate === self else { return }
-            self.activationPending = false
-            guard state == .notActivated else {
-                self.activationFailures = 0
-                EngineerJournal.shared.record("Watch: connectivity activated")
-                if state == .activated { self.publishClubChange() }
+            guard state == .activated else {
+                EngineerJournal.shared.record("Watch: activation failed")
                 return
             }
-            self.activationFailures += 1
-            let count = self.activationFailures
-            EngineerJournal.shared.record("Watch: activation failed")
-            guard count <= 3 else { return }
-            try? await Task.sleep(for: .seconds(5 * count))
-            if self.activationFailures == count, WCSession.default.delegate === self {
-                self.activateWatchLink()
-            }
+            self.activationRetry?.cancel()
+            self.activationRetry = nil
+            EngineerJournal.shared.record("Watch: connectivity activated")
+            self.publishClubChange()
         }
     }
 
@@ -74,7 +86,8 @@ final class PhoneRaceSession: NSObject, WCSessionDelegate {
         Task { @MainActor in
             guard WCSession.default.delegate === self else { return }
             self.controls = WatchRaceControls()
-            self.activationPending = false
+            self.activationRetry?.cancel()
+            self.activationRetry = nil
             self.activateWatchLink()
         }
     }
@@ -129,11 +142,11 @@ final class PhoneRaceSession: NSObject, WCSessionDelegate {
         previewTimeout?.cancel()
         monitor.watchPreview = nil
         #if DEBUG
-        let testing = monitor.testPilot != nil
+        let request = monitor.testPilot == nil ? ownRequest(in: scope(for: track)) : nil
         #else
-        let testing = false
+        let request = ownRequest(in: scope(for: track))
         #endif
-        controls.clubChanged(to: testing ? nil : ownRequest(in: scope(for: track)), monitor: monitor)
+        controls.clubChanged(to: request, monitor: monitor)
         publishClubChange()
     }
 
@@ -194,7 +207,8 @@ final class PhoneRaceSession: NSObject, WCSessionDelegate {
         let sample = monitor.candidate(track, library: library, primo: primo)
         let before = monitor.engineer.monitoredTrack
         let response = controls.respond(to: command, request: request, monitor: monitor, sample: sample)
-        if before != monitor.engineer.monitoredTrack, UIApplication.shared.applicationState != .active {
+        let resume = monitor.backgroundFinished && monitor.engineer.monitoredTrack == track && response.action == .stop
+        if UIApplication.shared.applicationState != .active, before != monitor.engineer.monitoredTrack || resume {
             monitor.endBackgroundWork(resuming: true)
             if monitor.engineer.monitoredTrack != nil {
                 monitor.enterBackground(library: library, primo: primo)
@@ -295,5 +309,25 @@ final class PhoneRaceSession: NSObject, WCSessionDelegate {
             }
             do { try await Task.sleep(for: .seconds(3)) } catch { return }
         }
+    }
+}
+
+extension PhoneRaceSession {
+    // Use the watch's selection token and ownership checks. Repeated taps
+    // are idempotent and can attach a Live Activity to an existing wait.
+    func startFromControl() async throws {
+        typealias Failure = StartRaceEngineerIntent.StartError
+        let change = clubChange.date
+        guard enabled, displayTrack == selected else { throw Failure.unavailable }
+        var state = await respond(to: .init(action: .status))
+        guard !Task.isCancelled, change == clubChange.date, state.availability == .ready else { throw Failure.unavailable }
+        if state.action == .start {
+            state = await respond(to: .init(action: .start, selection: state.selection))
+        }
+        guard enabled, change == clubChange.date, state.action == .stop, monitor.engineer.monitoredTrack == selected,
+              let snapshot = monitor.liveActivity else { throw Failure.unavailable }
+        await monitor.publisher.startFromControl(snapshot)
+        if state.audio == .headphones { throw Failure.headphones }
+        if state.audio == .interrupted { throw Failure.audio }
     }
 }

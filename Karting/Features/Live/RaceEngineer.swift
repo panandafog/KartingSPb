@@ -35,6 +35,14 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
     private var hasSession: Bool { entry != nil || waitingFor != nil }
     var monitoredTrack: RaceTrack? { entry?.id ?? waitingFor?.scope.track }
     var outputRunning: Bool { player?.outputRunning == true }
+    // A prepared player can lose its audio graph during a Bluetooth handoff
+    // even while the engineer still has the driver and a valid route.
+    var audioOutputReady: Bool {
+        guard active, !interrupted, issue == nil, allowedRoute else { return false }
+        // The confirmation tone opens the graph before the voice has loaded.
+        guard player != nil, usePreparedSpeech else { return true }
+        return !introductionPending && (outputRunning || synthesizer?.isSpeaking == true)
+    }
     private var usePreparedSpeech: Bool {
         #if DEBUG
         if playback != .automatic { return playback == .buffered }
