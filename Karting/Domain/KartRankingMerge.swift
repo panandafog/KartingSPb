@@ -38,6 +38,7 @@ struct CombinedKartRanking: Identifiable, Sendable {
     let missingArchiveSample: Bool
     let sources: [DataSource]
     let trend: KartPaceAdjustment.Trend?
+    let insights: [KartPaceAdjustment.Insight]
     let matches: [KartPaceAdjustment.HeadToHead]
     let adjustments: [KartPaceAdjustment.Method: KartPaceAdjustment.Score]
 
@@ -51,10 +52,22 @@ struct CombinedKartRanking: Identifiable, Sendable {
 }
 
 enum KartRankingMerge {
+    /// When the period changes in an archive profile, the fleet comparison belongs to
+    /// the previous period. Use only results from the newly loaded kart profile.
+    static func profileInsights(_ profile: TimingProfile, for kart: TimingProfileReference, period: TimingPeriod,
+                                now: Date = .now) -> [KartPaceAdjustment.Insight] {
+        guard kart.kind == .kart else { return [] }
+        let number = String(kart.id)
+        let start = now.addingTimeInterval(-Double(period.days * 86_400))
+        let sample = KartSample(archiveDriverResults: profile.results)
+        let evidence = sample.paceSamples(kart: number, track: kart.track, dates: start...now)
+        return KartPaceAdjustment.insights(samples: evidence)[number] ?? []
+    }
+
     static func entries(
         archive: [KartRanking], finishes: [ActivityBoxObservedRace], observed: [ActivityBoxObservedKart],
         published: [ActivityBoxKartRecord], for scope: TimingRankingScope, now: Date = .now,
-        includeTrends: Bool = false
+        includeTrends: Bool = false, includeInsights: Bool = false
     ) -> [CombinedKartRanking] {
         var karts: [String: KartSample] = [:]
         for kart in archive where kart.id.track == scope.track {
@@ -83,6 +96,7 @@ enum KartRankingMerge {
             $0.value.paceSamples(kart: $0.key, track: scope.track, dates: start...now)
         }
         let trends = includeTrends ? KartPaceAdjustment.trends(samples: evidence, period: scope.period, now: now) : [:]
+        let insights = includeInsights ? KartPaceAdjustment.insights(samples: evidence) : [:]
         let matches = KartPaceAdjustment.headToHead(samples: evidence)
         let adjustments = Dictionary(uniqueKeysWithValues: KartPaceAdjustment.Method.allCases.map { method in
             (method, KartPaceAdjustment.scores(samples: evidence, method: method))
@@ -92,7 +106,7 @@ enum KartRankingMerge {
             return CombinedKartRanking(id: number, archive: sample.archive, bestLap: bestLap,
                                        heats: sample.heats.sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) },
                                        missingArchiveSample: sample.missingArchiveSample, sources: sample.sources,
-                                       trend: trends[number], matches: matches[number] ?? [],
+                                       trend: trends[number], insights: insights[number] ?? [], matches: matches[number] ?? [],
                                        adjustments: adjustments.compactMapValues { $0[number] })
         }
     }

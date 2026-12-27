@@ -1,6 +1,380 @@
 {
   "sourceLanguage" : "ru",
   "strings" : {
+    "Быстрее · %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Faster · %@"
+          }
+        }
+      }
+    },
+    "%@ · Медленнее" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · Slower"
+          }
+        }
+      }
+    },
+    "Выделена оценка этого карта. Вертикальная черта показывает середину группы." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The highlighted dot is this kart. The vertical line marks the group median."
+          }
+        }
+      }
+    },
+    "На каком карте пилоты были быстрее" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Which kart was faster for each driver?"
+          }
+        }
+      }
+    },
+    "Аналитика картов" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kart insights"
+          }
+        }
+      }
+    },
+    "В рейтинге откройте карт, чтобы увидеть лучшие круги по дням, время трёх пилотов и результаты обменов." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open a kart in Rankings to see daily bests, a three-driver benchmark and results of kart swaps."
+          }
+        }
+      }
+    },
+    "Аналитика карта · Эксперимент" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kart insights · Experimental"
+          }
+        }
+      }
+    },
+    "Выборка" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Results"
+          }
+        }
+      }
+    },
+    "Сохранённые заезды" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved races"
+          }
+        }
+      }
+    },
+    "Архив заездов" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Race archive"
+          }
+        }
+      }
+    },
+    "Учитываются только заезды с известными пилотами. Рекорд в рейтинге может отличаться." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only results with identified drivers count here. The record in Rankings may differ."
+          }
+        }
+      }
+    },
+    "Минимум три пилота проехали за это время или быстрее." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "At least three drivers matched or beat this time."
+          }
+        }
+      }
+    },
+    "Пилотов: %lld · Дней с заездами: %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drivers: %lld · Active days: %lld"
+          }
+        }
+      }
+    },
+    "Как получено время" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How this time is calculated"
+          }
+        }
+      }
+    },
+    "Лучший круг в выборке" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fastest lap in this sample"
+          }
+        }
+      }
+    },
+    "Второй пилот" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Second driver"
+          }
+        }
+      }
+    },
+    "Третий пилот" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Third driver"
+          }
+        }
+      }
+    },
+    "Берём лучший круг каждого пилота и показываем третий результат. Один пилот не может занять несколько мест." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We take each driver’s best lap and show the third-fastest time. Each driver counts once."
+          }
+        }
+      }
+    },
+    "Лучшие круги по дням" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Daily best laps"
+          }
+        }
+      }
+    },
+    "Медиана по дням" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Median daily best"
+          }
+        }
+      }
+    },
+    "Время в секундах. Чем ниже точка, тем быстрее круг. Коснитесь графика, чтобы выбрать день." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Times are in seconds. Lower points mean faster laps. Tap the chart to select a day."
+          }
+        }
+      }
+    },
+    "Обмен картами" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kart swaps"
+          }
+        }
+      }
+    },
+    "Обмен" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swap"
+          }
+        }
+      }
+    },
+    "Средняя разница для №%@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mean gap for #%@"
+          }
+        }
+      }
+    },
+    "Оба пилота быстрее на №%@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Both drivers were faster in #%@."
+          }
+        }
+      }
+    },
+    "Есть совпадение времён на двух картах." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "At least one driver set the same time in both karts."
+          }
+        }
+      }
+    },
+    "Пилоты показали лучшие времена на разных картах." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The two drivers were faster in different karts."
+          }
+        }
+      }
+    },
+    "Между стартами прошло до 45 минут. Стрелки показывают порядок смены картов. Минус означает, что №%@ был быстрее." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The races started within 45 minutes of each other. Arrows show the driving order. Negative gaps mean #%@ was faster."
+          }
+        }
+      }
+    },
+    "Полная смена картов" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Full kart rotation"
+          }
+        }
+      }
+    },
+    "Каждый из %lld пилотов проехал на каждом карте." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All %lld drivers drove every kart."
+          }
+        }
+      }
+    },
+    "Среднее по серии" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Series average"
+          }
+        }
+      }
+    },
+    "Место №%@ при пересчёте" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rank range for #%@"
+          }
+        }
+      }
+    },
+    "Минус означает, что карт быстрее среднего по серии. При пересчёте по очереди исключаем одного пилота или один заезд." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Negative gaps mean faster than the series average. The rank range shows what happens when we omit one driver or one race at a time."
+          }
+        }
+      }
+    },
+    "Медиана" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Median"
+          }
+        }
+      }
+    },
     "Динамика картов" : {
       "extractionState" : "manual",
       "localizations" : {

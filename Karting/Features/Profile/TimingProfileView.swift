@@ -272,14 +272,20 @@ struct PilotArchiveHistorySection: View {
 struct TimingProfileView: View {
     @Environment(\.demo) private var demo
     let reference: TimingProfileReference
+    private let rankingPeriod: TimingPeriod
+    private let rankingInsights: [KartPaceAdjustment.Insight]
+    @AppStorage("experimentalKartInsights") private var showInsights = false
+    @State private var insights: [KartPaceAdjustment.Insight] = []
     @Environment(\.appServices) private var services
     @State private var period: TimingPeriod
     @State private var profile: TimingProfile?
     @State private var error: String?
     @State private var retry = 0
 
-    init(reference: TimingProfileReference, initialPeriod: TimingPeriod = .day) {
+    init(reference: TimingProfileReference, initialPeriod: TimingPeriod = .day, rankingInsights: [KartPaceAdjustment.Insight] = []) {
         self.reference = reference
+        self.rankingPeriod = initialPeriod
+        self.rankingInsights = rankingInsights
         _period = State(initialValue: initialPeriod)
     }
 
@@ -297,6 +303,9 @@ struct TimingProfileView: View {
                         LabeledContent("Среднее по заездам", value: ArchiveTime.formatted(average)).monospacedDigit()
                         LabeledContent("Заездов в выборке", value: String(sample.heatCount))
                     }
+                }
+                if showInsights {
+                    KartInsightSections(number: String(reference.id), groups: insights).id(period)
                 }
                 Section("Результаты карта") {
                     if profile.results.isEmpty { Text("Результатов пока нет").foregroundStyle(.secondary) }
@@ -320,13 +329,25 @@ struct TimingProfileView: View {
         }
         .navigationTitle(String(localized: "Карт №\(reference.id)"))
         .navigationBarTitleDisplayMode(.inline)
-        .task(id: LoadID(period: period, retry: retry)) {
+        .task(id: LoadID(period: period, retry: retry)) { [period] in
             profile = nil
+            insights = []
             error = nil
             do {
                 let value = try await services.pilots.profile(reference, period: period)
                 try Task.checkCancellation()
                 profile = value
+                if showInsights {
+                    if period == rankingPeriod, !rankingInsights.isEmpty {
+                        insights = rankingInsights
+                    } else {
+                        let updated = await Task.detached(priority: .userInitiated) { [reference] in
+                            KartRankingMerge.profileInsights(value, for: reference, period: period)
+                        }.value
+                        try Task.checkCancellation()
+                        insights = updated
+                    }
+                }
             } catch {
                 if !Task.isCancelled { self.error = error.localizedDescription }
             }

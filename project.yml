@@ -12,7 +12,7 @@ settings:
 packages:
   KartingCore:
     url: https://github.com/panandafog/KartingCore.git
-    exactVersion: 0.18.0
+    exactVersion: 0.19.0
 targets:
   Karting:
     type: application

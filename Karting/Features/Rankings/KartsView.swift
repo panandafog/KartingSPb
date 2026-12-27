@@ -9,6 +9,7 @@ struct KartsView: View {
     @Environment(TabSnapshots.self) private var snapshots
     let isSelected: Bool
     var trends = false
+    var insights = false
     @AppStorage("kartRankingSort") private var sort = SortOrder.best
     @AppStorage("kartPaceMethod") private var method = KartPaceAdjustment.Method.balanced
     @AppStorage("kartPaceMinimumDrivers") private var filterDrivers = false
@@ -111,10 +112,11 @@ struct KartsView: View {
         return ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
             NavigationLink {
                 if sort != .adjusted, !usesActivityBox, let archive = entry.archive {
-                    KartDestination.archive(archive, period: scope.period).screen
+                    TimingProfileView(reference: archive, initialPeriod: scope.period, rankingInsights: entry.insights)
                 } else {
                     CombinedKartView(track: scope.track, period: scope.period, entry: entry, method: method,
-                                     showTrends: trends && sort == .adjusted && period != .day)
+                                     fleet: results[scope]?.entries ?? [],
+                                     showTrends: trends && sort == .adjusted && period != .day, showInsights: insights)
                 }
             } label: {
                 kartRow(entry, rank: index + 1, best: best, average: average)
@@ -174,9 +176,9 @@ struct KartsView: View {
         if let rows = publicData.rows, publicData.failure == nil, !publicData.cached {
             snapshots.karts.save(rows, for: scope)
         }
-        let entries = await Task.detached(priority: .userInitiated) { [trends] in
+        let entries = await Task.detached(priority: .userInitiated) { [trends, insights] in
             KartRankingMerge.entries(archive: publicData.rows ?? [], finishes: boxData.finishes, observed: boxData.observations,
-                                     published: boxData.published, for: scope, includeTrends: trends)
+                                     published: boxData.published, for: scope, includeTrends: trends, includeInsights: insights)
         }.value
         guard !Task.isCancelled, activeLoads[scope] == request else { return }
         results[scope] = Snapshot(entries: entries, failure: publicData.failure ?? boxData.failure, signInRequired: boxData.signInRequired)
@@ -251,7 +253,9 @@ private struct CombinedKartView: View {
     let period: TimingPeriod
     let entry: CombinedKartRanking
     let method: KartPaceAdjustment.Method
+    let fleet: [CombinedKartRanking]
     let showTrends: Bool
+    let showInsights: Bool
 
     var body: some View {
         List {
@@ -269,11 +273,16 @@ private struct CombinedKartView: View {
                     LabeledContent("Метод расчёта") { Text(method.label) }
                     LabeledContent("Пилотов в сравнении", value: adjusted.drivers.formatted())
                     LabeledContent("Разница с группой", value: adjusted.formatted).monospacedDigit()
+                    if showInsights {
+                        let scores = fleet.compactMap { $0.adjustments[method] }.filter { $0.group == adjusted.group }
+                        KartGroupPlot(current: adjusted.percent, values: scores.map(\.percent))
+                    }
                     LabeledContent("Сопоставлений", value: adjusted.comparisons.formatted())
                 }
             }
+            if showInsights { KartInsightSections(number: entry.id, groups: entry.insights) }
             if showTrends { KartTrendSection(trend: entry.trend) }
-            KartMatchSection(number: entry.id, matches: entry.matches)
+            KartMatchSection(number: entry.id, matches: entry.matches, showVotes: showInsights)
             Section("Заезды") {
                 if entry.heats.isEmpty { Text("Нет заездов с подтверждённым временем круга.").foregroundStyle(.secondary) }
                 let scale = LapTimeScale(entry.heats.map(\.lapTime))
@@ -341,6 +350,7 @@ private extension KartPaceAdjustment.Trend.Change {
 private struct KartMatchSection: View {
     let number: String
     let matches: [KartPaceAdjustment.HeadToHead]
+    let showVotes: Bool
     @State private var opponent: String?
 
     var body: some View {
@@ -353,9 +363,13 @@ private struct KartMatchSection: View {
                 }
                 .pickerStyle(.menu)
                 LabeledContent("Разница для №\(number)") { gap(match.gapMS) }
-                LabeledContent("Быстрее на №\(number)", value: String(localized: "\(match.wins) из \(match.drivers)"))
-                LabeledContent("Быстрее на №\(match.opponent)", value: String(localized: "\(match.losses) из \(match.drivers)"))
-                if match.ties > 0 { LabeledContent("Одинаковое время", value: String(localized: "\(match.ties) из \(match.drivers)")) }
+                if showVotes {
+                    KartVoteBar(number: number, match: match)
+                } else {
+                    LabeledContent("Быстрее на №\(number)", value: String(localized: "\(match.wins) из \(match.drivers)"))
+                    LabeledContent("Быстрее на №\(match.opponent)", value: String(localized: "\(match.losses) из \(match.drivers)"))
+                    if match.ties > 0 { LabeledContent("Одинаковое время", value: String(localized: "\(match.ties) из \(match.drivers)")) }
+                }
                 if let earlier = match.earlier {
                     LabeledContent("Сначала №\(number) · пилотов \(earlier.drivers)") { gap(earlier.gapMS) }
                 }

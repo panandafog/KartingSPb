@@ -61,6 +61,7 @@
 		6C487A5286F8726F36312EF0 /* ClubLiveFeeds.swift in Sources */ = {isa = PBXBuildFile; fileRef = 085B01295C74C671E8C797E0 /* ClubLiveFeeds.swift */; };
 		6E862A57D22AD670D37C6D0E /* ClubStatsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62B71CE9466E0D9E595C8D81 /* ClubStatsView.swift */; };
 		6EAC466569A90E781A7435D9 /* RaceWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 6F58CF73C1F728783F98AA4C /* RaceWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		70E81C0BC78D87D24076584F /* KartInsights.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD955E4DE1E8225C9BC7F467 /* KartInsights.swift */; };
 		71558E416026798D21E36FA3 /* TrackPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B32BF8938D9B736688734D3 /* TrackPicker.swift */; };
 		73416D33E635F0AAD1CEFE95 /* KartingCore in Frameworks */ = {isa = PBXBuildFile; productRef = 833125DBD775C581F19E0E3B /* KartingCore */; };
 		743282B54ABBE0BC3C04708C /* ActivityBoxAccountClient+ClubData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2341332FEDE8CCD9F8D76AA8 /* ActivityBoxAccountClient+ClubData.swift */; };
@@ -83,6 +84,7 @@
 		9444C7AE309850DB5D2DFB86 /* PrimoBestTimesClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FA1019FA6C90C056515B005 /* PrimoBestTimesClient.swift */; };
 		974E2E2457FD26E10BB566C9 /* PrimoRecords.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4743608B5519D436E580B522 /* PrimoRecords.swift */; };
 		9897D301519C465A73302281 /* DemoSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 089FB69D4AF96C4E4CFB9A9A /* DemoSession.swift */; };
+		9B4782321BAB61BAC5E2EF28 /* KartInsightCharts.swift in Sources */ = {isa = PBXBuildFile; fileRef = A191896219F5AB5733ADE578 /* KartInsightCharts.swift */; };
 		9D79FAD6E444E92FDE3247D7 /* LiveDriverRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 966B1D647A7DA9187F3E88DB /* LiveDriverRow.swift */; };
 		9E8889AFF65253D17F987602 /* TimingProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C15571306EE9956D70742E61 /* TimingProfileView.swift */; };
 		A3D0FC9BCCC341DAE4F4534F /* PrimoPersonalResults.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A99DF83BFA33258DD6625D6 /* PrimoPersonalResults.swift */; };
@@ -245,6 +247,7 @@
 		9EE0AB7A61246828153B09F2 /* TimingProfiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimingProfiles.swift; sourceTree = "<group>"; };
 		9FA1019FA6C90C056515B005 /* PrimoBestTimesClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrimoBestTimesClient.swift; sourceTree = "<group>"; };
 		A091923BB11F7AE548FE5D6F /* EngineerJournal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngineerJournal.swift; sourceTree = "<group>"; };
+		A191896219F5AB5733ADE578 /* KartInsightCharts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KartInsightCharts.swift; sourceTree = "<group>"; };
 		A21817EF59C4415ADB7FEDCF /* LiveTimingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveTimingTests.swift; sourceTree = "<group>"; };
 		A36E6756CAE8946C4B779104 /* DriverResultRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriverResultRow.swift; sourceTree = "<group>"; };
 		A678F719F49B51F991F81711 /* ActivityBoxPilotDirectoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityBoxPilotDirectoryView.swift; sourceTree = "<group>"; };
@@ -269,6 +272,7 @@
 		C51374EACEDF237E18950980 /* PilotModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PilotModels.swift; sourceTree = "<group>"; };
 		C81BA88BAF3D941AB1390479 /* ActivityBoxBootstrap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityBoxBootstrap.swift; sourceTree = "<group>"; };
 		CD2254182822042671A83952 /* PilotLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PilotLibrary.swift; sourceTree = "<group>"; };
+		CD955E4DE1E8225C9BC7F467 /* KartInsights.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KartInsights.swift; sourceTree = "<group>"; };
 		D2B76E70A994BB4279CF0AA0 /* ActivityBoxVenues.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ActivityBoxVenues.json; sourceTree = "<group>"; };
 		D7A173C81126796D93FC7EDE /* ClubStatsSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClubStatsSync.swift; sourceTree = "<group>"; };
 		DAF0794E5DB01D9F08904AC8 /* ActivityBoxObservedRace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityBoxObservedRace.swift; sourceTree = "<group>"; };
@@ -347,6 +351,8 @@
 			children = (
 				77E27709B87C555A993FCBCB /* ActivityBoxKartView.swift */,
 				A678F719F49B51F991F81711 /* ActivityBoxPilotDirectoryView.swift */,
+				A191896219F5AB5733ADE578 /* KartInsightCharts.swift */,
+				CD955E4DE1E8225C9BC7F467 /* KartInsights.swift */,
 				8965FA9FD3A21297A4EFAAEB /* KartsView.swift */,
 				15B83C0582C34AF5AFB6622B /* PilotsView.swift */,
 				6AE362581CF1D8B11B8893CB /* RankingsView.swift */,
@@ -811,6 +817,8 @@
 				5D82E25681A63C8C8E2899B0 /* HeatResultsView.swift in Sources */,
 				1FD73A69E3C823567E76E2E2 /* KartChronoArchive.swift in Sources */,
 				90532DB89B80CF250A4E74CB /* KartChronoLiveState.swift in Sources */,
+				9B4782321BAB61BAC5E2EF28 /* KartInsightCharts.swift in Sources */,
+				70E81C0BC78D87D24076584F /* KartInsights.swift in Sources */,
 				06B5B96E79A53318750C31DD /* KartPresentation.swift in Sources */,
 				AF10393391956C297BDB75A5 /* KartRankingMerge.swift in Sources */,
 				1F3EB1D7475D8F0F1BFAEC72 /* KartingApp.swift in Sources */,
@@ -1201,7 +1209,7 @@
 			repositoryURL = "https://github.com/panandafog/KartingCore.git";
 			requirement = {
 				kind = exactVersion;
-				version = 0.18.0;
+				version = 0.19.0;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */

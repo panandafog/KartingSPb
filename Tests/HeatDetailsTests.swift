@@ -370,6 +370,48 @@ struct HeatDetailsTests {
     }
 
     @Test
+    func kartInsightsAreOptionalAndUseOnlyIdentifiedHeatsInTheSelectedPeriod() throws {
+        let now = try #require(ArchiveTime.date("2026-12-27", format: "yyyy-MM-dd"))
+        var archive = [KartRanking]()
+        for kart in 1...3 {
+            let ref = try #require(TimingProfileReference(track: .premium, kind: .kart, id: kart))
+            var rows = [TimingProfileResult]()
+            for index in 0...5 {
+                let offset = [900_000, 180_000, 90_000, 3_600, 2_400, 1_200][index]
+                let pilot = index == 2 ? nil : TimingProfileReference(track: .premium, kind: .driver, id: (kart + index) % 3 + 1)
+                let heat = HeatSummary(id: index + 10, name: "Heat", date: "", time: "", driverCount: 3)
+                let ms = index == 0 || index == 2 ? 10_000 : 30_000 + 100 * kart + index
+                rows.append(TimingProfileResult(id: heat.id, heat: heat, lapTime: ms,
+                                                date: now.addingTimeInterval(-Double(offset)), when: "",
+                                                counterpart: pilot, counterpartName: nil))
+            }
+            archive.append(KartRanking(id: ref, bestLap: 10_000, sample: KartLapSample(results: rows)))
+        }
+        let scope = TimingRankingScope(track: .premium, period: .week)
+        let off = KartRankingMerge.entries(archive: archive, finishes: [], observed: [], published: [], for: scope, now: now)
+        let on = KartRankingMerge.entries(archive: archive, finishes: [], observed: [], published: [], for: scope,
+                                          now: now, includeInsights: true)
+        #expect(off.allSatisfy { $0.insights.isEmpty })
+        let kart = try #require(on.first { $0.id == "1" })
+        let original = try #require(off.first { $0.id == kart.id })
+        let insight = try #require(kart.insights.first)
+        #expect(kart.bestLap == 10_000 && kart.averageLap == original.averageLap)
+        #expect(kart.adjustments[.balanced]?.percent == original.adjustments[.balanced]?.percent)
+        #expect(kart.trend == nil && insight.benchmark.drivers == 3)
+        #expect(insight.benchmark.threeDriverMS == 30_105)
+        #expect(insight.benchmark.dailyBests.map(\.timeMS) == [30_101, 30_103])
+        #expect(insight.rotations.first?.entries.first?.kart == "1")
+        #expect(insight.swaps.isEmpty)
+
+        let rows = try #require(archive.first?.sample?.driverResults)
+        let profile = TimingProfile(name: "Kart", lapCount: nil, heatCount: nil, results: rows)
+        let dayOnly = try #require(KartRankingMerge.profileInsights(profile, for: archive[0].id, period: .day, now: now).first)
+        #expect(dayOnly.benchmark.dailyBests.map(\.timeMS) == [30_103])
+        #expect(dayOnly.benchmark.threeDriverMS == 30_105)
+        #expect(dayOnly.swaps.isEmpty && dayOnly.rotations.isEmpty)
+    }
+
+    @Test
     func rankingRetainsAllScoringMethodsAndSkipsUnsupportedKarts() throws {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         func kart(_ number: Int, driver: Int, ms: Int) throws -> KartRanking {
