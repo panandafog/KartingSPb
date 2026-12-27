@@ -25,7 +25,10 @@ struct RaceReliabilityTests {
         let model = LiveTimingModel()
         let now = Date.now
         let entry = sample(driver)
-        let source = Heartbeats(start: now.addingTimeInterval(-95), race: entry.race, reconnect: reconnect)
+        var timed = entry.race
+        timed.progress = .remainingTime(seconds: 300)
+        timed.progressObservedAt = now.addingTimeInterval(-95)
+        let source = Heartbeats(start: now.addingTimeInterval(-95), race: timed, reconnect: reconnect)
         let audio = EngineerAudioSession(outputPorts: { [.headphones] }, activate: {}, deactivate: {}, makeUtterance: { _, _ in nil })
         let engineer = RaceEngineer(settings: .init(), audio: audio)
         let watch = Task { await model.watch(scope: entry.scope, source: source, engineer: engineer) }
@@ -35,8 +38,48 @@ struct RaceReliabilityTests {
         #expect(model.race?.id == "12")
         #expect(model.lastSnapshotAt == (reconnect ? nil : source.start))
         #expect(model.signal(at: now) == .stale)
+        #expect(model.displayedProgress(at: now) == (reconnect ? nil : .remainingTime(seconds: 300)))
         #expect(model.follow(entry, now: now) == nil)
         #expect(model.engineerEntries(now: now).isEmpty)
+    }
+
+    @Test func legacyActivityDecodingAndSignalPriority() throws {
+        let old = Data(#"{"kart":"17","position":2,"finished":false,"updatedAt":100}"#.utf8)
+        let state = try JSONDecoder().decode(RaceActivityAttributes.ContentState.self, from: old)
+        #expect(state.status(stale: false) == .live)
+        #expect(state.staleDate == state.updatedAt.addingTimeInterval(90))
+        let wait = RaceActivitySnapshot(waitingAt: .drive)
+        #expect(wait.state.status(stale: false) == .waiting)
+        let lost = wait.reporting(.disconnected)
+        #expect(lost.state.status(stale: true) == .disconnected)
+        #expect(lost.state.updatedAt == wait.state.updatedAt)
+        #expect(lost.reporting(.live).state.status(stale: false) == .waiting)
+        let finish = RaceActivitySnapshot(sample(driver, flag: .finished))
+        #expect(finish.reporting(.stale).state.status(stale: true) == .finished)
+        #expect(!finish.canUpdate(wait.attributes, previous: RaceActivitySnapshot(sample(driver, heat: "other")).state))
+    }
+
+    @Test func silentBaselineAfterAnExtendedGap() {
+        var settings = EngineerSettings()
+        settings.language = "en"
+        settings.calls = [.positionChange, .yellow]
+        let stamp = Date(timeIntervalSinceReferenceDate: 100)
+        func at(_ seconds: Double, laps: Int, position: Int) -> PersonalRace {
+            var row = driver
+            row.laps = laps
+            row.position = position
+            let entry = sample(row)
+            return PersonalRace(scope: entry.scope, driver: row, race: entry.race, origin: entry.origin,
+                                received: stamp.addingTimeInterval(seconds))
+        }
+        var events = RaceAnnouncements()
+        events.start(at(0, laps: 6, position: 5), settings: settings)
+        #expect(events.next(nil, settings: settings, now: stamp.addingTimeInterval(20)) == nil)
+        #expect(events.next(at(95, laps: 9, position: 2), settings: settings) == nil)
+        let next = events.next(at(105, laps: 10, position: 3), settings: settings)
+        #expect(next?.contains("Minus 1") == true)
+        #expect(events.next(nil, settings: settings, now: stamp.addingTimeInterval(225)) == nil)
+        #expect(events.entry == nil)
     }
 
     @MainActor @Test func activityCanBeDisabledWithoutDisablingTheEngineer() throws {

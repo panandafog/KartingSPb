@@ -111,12 +111,53 @@ final class WidgetIntegrationTests: XCTestCase {
     }
 
     #if DEBUG && targetEnvironment(simulator)
+    // ActivityKit can retain ended results while the lock screen displays the finish.
+    private var running: [Activity<RaceActivityAttributes>] {
+        Activity<RaceActivityAttributes>.activities.filter { $0.activityState != .ended && $0.activityState != .dismissed }
+    }
+
+    @MainActor
+    func testActivityKitPauseRecoveryAndOptOut() async throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["KARTING_ACTIVITY_TEST"] == "1")
+        try XCTSkipUnless(running.isEmpty, "Run on an idle simulator")
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let publisher = RaceActivityPublisher(defaults: defaults)
+        let scope = LiveTimingModel.Scope(track: .premium, api: .activityBox, signedIntoActivityBox: true)
+        let driver = LiveDriver(id: "test", position: 2, kart: "17", laps: 6)
+        let heat = LiveRace(id: "retry", name: "Test", drivers: [driver], flag: .running)
+        let race = PersonalRace(scope: scope, driver: driver, race: heat, origin: .activityBox, received: .now)
+        let snapshot = RaceActivitySnapshot(race)
+        await publisher.refresh(snapshot)
+        do {
+            let first = try XCTUnwrap(running.first)
+            for signal in [RaceActivityAttributes.ContentState.Status.disconnected, .stale, .live] {
+                if signal == .live { await publisher.refresh(snapshot) } else { await publisher.refresh(nil, signal: signal) }
+                for _ in 0..<100 where first.content.state.status(stale: false) != signal {
+                    try await Task.sleep(for: .milliseconds(50))
+                }
+                XCTAssertEqual(first.content.state.status(stale: false), signal)
+                XCTAssertEqual(first.content.state.updatedAt, snapshot.state.updatedAt)
+                XCTAssertEqual(running.map(\.id), [first.id])
+            }
+            defaults.set(false, forKey: PersonalRace.activitySetting)
+            await publisher.refresh(snapshot)
+            for _ in 0..<100 where !running.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
+            await publisher.refresh(snapshot)
+            XCTAssertTrue(running.isEmpty)
+        } catch {
+            await publisher.refresh(nil, immediately: true)
+            throw error
+        }
+    }
+
     // Opt in on a dedicated simulator. Never replace a user's existing Live Activity.
     @MainActor
     func testActivityKitFollowsSelectedDriver() async throws {
         typealias Live = Activity<RaceActivityAttributes>
         try XCTSkipUnless(ProcessInfo.processInfo.environment["KARTING_ACTIVITY_TEST"] == "1")
-        try XCTSkipUnless(Live.activities.isEmpty, "Run on an idle simulator")
+        try XCTSkipUnless(running.isEmpty, "Run on an idle simulator")
         XCTAssertTrue(ActivityAuthorizationInfo().areActivitiesEnabled)
         let publisher = RaceActivityPublisher()
         let audio = EngineerAudioSession(outputPorts: { [.headphones] }, activate: {}, deactivate: {},
@@ -133,7 +174,7 @@ final class WidgetIntegrationTests: XCTestCase {
         monitor.waitForNextHeat(in: scope)
         monitor.waitingActivityChanged()
         do {
-            let first = try XCTUnwrap(Live.activities.first)
+            let first = try XCTUnwrap(running.first)
             XCTAssertEqual(first.content.state.waiting, true)
             XCTAssertNil(first.content.state.kart)
             XCTAssertFalse(monitor.startNextHeatIfReady())

@@ -314,6 +314,12 @@ final class LiveTimingModel {
 }
 
 extension LiveTimingModel {
+    func displayedProgress(at date: Date) -> LiveRace.Progress? {
+        let advancing = connection == .connected && signal(at: date) != .stale
+        guard let clock = advancing ? date : lastSnapshotAt else { return nil }
+        return race?.progress(at: clock)
+    }
+
     func follow(_ selected: PersonalRace, now: Date = .now) -> PersonalRace? {
         guard connection == .connected, let scope, let origin, let race, let received = lastSnapshotAt,
               race.hasFreshStandings(receivedAt: received, at: now) else { return nil }

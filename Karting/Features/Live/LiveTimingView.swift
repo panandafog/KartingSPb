@@ -79,10 +79,7 @@ struct LiveTimingView: View {
                 }
                 if let race, race.progress != nil {
                     LiveClock(interval: 1) { date in
-                        let running = model.connection == .connected && model.signal(at: date) != .stale
-                        if let clock = running ? date : model.lastSnapshotAt, let progress = race.progress(at: clock) {
-                            Text(progress.formatted).monospacedDigit()
-                        }
+                        if let progress = model.displayedProgress(at: date) { Text(progress.formatted).monospacedDigit() }
                     }
                 }
                 LiveClock(interval: 1) { date in
