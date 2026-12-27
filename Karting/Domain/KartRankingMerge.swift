@@ -37,6 +37,7 @@ struct CombinedKartRanking: Identifiable, Sendable {
     let heats: [KartRankingHeat]
     let missingArchiveSample: Bool
     let sources: [DataSource]
+    let matches: [KartPaceAdjustment.HeadToHead]
     let adjustments: [KartPaceAdjustment.Method: KartPaceAdjustment.Score]
 
     var heatCount: Int? { heats.isEmpty || missingArchiveSample ? nil : heats.count }
@@ -79,6 +80,7 @@ enum KartRankingMerge {
         let evidence = karts.flatMap {
             $0.value.paceSamples(kart: $0.key, track: scope.track, dates: start...now)
         }
+        let matches = KartPaceAdjustment.headToHead(samples: evidence)
         let adjustments = Dictionary(uniqueKeysWithValues: KartPaceAdjustment.Method.allCases.map { method in
             (method, KartPaceAdjustment.scores(samples: evidence, method: method))
         })
@@ -87,7 +89,7 @@ enum KartRankingMerge {
             return CombinedKartRanking(id: number, archive: sample.archive, bestLap: bestLap,
                                        heats: sample.heats.sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) },
                                        missingArchiveSample: sample.missingArchiveSample, sources: sample.sources,
-                                       adjustments: adjustments.compactMapValues { $0[number] })
+                                       matches: matches[number] ?? [], adjustments: adjustments.compactMapValues { $0[number] })
         }
     }
 

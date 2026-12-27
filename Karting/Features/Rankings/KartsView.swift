@@ -266,6 +266,7 @@ private struct CombinedKartView: View {
                     LabeledContent("Сопоставлений", value: adjusted.comparisons.formatted())
                 }
             }
+            KartMatchSection(number: entry.id, matches: entry.matches)
             Section("Заезды") {
                 if entry.heats.isEmpty { Text("Нет заездов с подтверждённым временем круга.").foregroundStyle(.secondary) }
                 let scale = LapTimeScale(entry.heats.map(\.lapTime))
@@ -281,6 +282,51 @@ private struct CombinedKartView: View {
         }
         .navigationTitle("Карт №\(entry.id) · \(demo.name(for: track))")
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct KartMatchSection: View {
+    let number: String
+    let matches: [KartPaceAdjustment.HeadToHead]
+    @State private var opponent: String?
+
+    var body: some View {
+        if let match = matches.first(where: { $0.opponent == opponent }) ?? matches.first {
+            Section {
+                Picker("Сравнить с", selection: Binding(get: { match.opponent }, set: { opponent = $0 })) {
+                    ForEach(matches, id: \.opponent) { row in
+                        Text("Карт №\(row.opponent)").tag(row.opponent)
+                    }
+                }
+                .pickerStyle(.menu)
+                LabeledContent("Разница для №\(number)") { gap(match.gapMS) }
+                LabeledContent("Быстрее на №\(number)", value: String(localized: "\(match.wins) из \(match.drivers)"))
+                LabeledContent("Быстрее на №\(match.opponent)", value: String(localized: "\(match.losses) из \(match.drivers)"))
+                if match.ties > 0 { LabeledContent("Одинаковое время", value: String(localized: "\(match.ties) из \(match.drivers)")) }
+                if let earlier = match.earlier {
+                    LabeledContent("Сначала №\(number) · пилотов \(earlier.drivers)") { gap(earlier.gapMS) }
+                }
+                if let later = match.later {
+                    LabeledContent("Сначала №\(match.opponent) · пилотов \(later.drivers)") { gap(later.gapMS) }
+                }
+            } header: {
+                Text("Прямое сравнение")
+            } footer: {
+                VStack(alignment: .leading, spacing: 4) {
+                    if match.drivers < 3 { Text("Меньше трёх общих пилотов. Данных мало.").bold() }
+                    if let first = match.earlier?.gapMS, let second = match.later?.gapMS,
+                       min(first, second) < 0, max(first, second) > 0 {
+                        Text("При обратном порядке заездов быстрее оказался другой карт.").bold()
+                    }
+                    Text("Один пилот даёт один голос. Показана медианная разница за один и тот же день. Минус означает, что выбранный карт быстрее.")
+                }
+            }
+        }
+    }
+
+    private func gap(_ ms: Int) -> some View {
+        let seconds = (Double(ms) / 1000).formatted(.number.precision(.fractionLength(3)).sign(strategy: .always(includingZero: false)))
+        return Text("\(seconds) с").monospacedDigit()
     }
 }
 

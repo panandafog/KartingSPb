@@ -1,6 +1,127 @@
 {
   "sourceLanguage" : "ru",
   "strings" : {
+    "%lld из %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld of %lld"
+          }
+        }
+      }
+    },
+    "Прямое сравнение" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Head-to-head"
+          }
+        }
+      }
+    },
+    "Сравнить с" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compare with"
+          }
+        }
+      }
+    },
+    "Быстрее на №%@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Faster in kart %@"
+          }
+        }
+      }
+    },
+    "Одинаковое время" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tied"
+          }
+        }
+      }
+    },
+    "Разница для №%@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gap for kart %@"
+          }
+        }
+      }
+    },
+    "Сначала №%@ · пилотов %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kart %@ first · drivers %lld"
+          }
+        }
+      }
+    },
+    "При обратном порядке заездов быстрее оказался другой карт." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The faster kart changed when the driving order was reversed."
+          }
+        }
+      }
+    },
+    "Меньше трёх общих пилотов. Данных мало." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fewer than three drivers tried both karts. Limited data."
+          }
+        }
+      }
+    },
+    "Один пилот даёт один голос. Показана медианная разница за один и тот же день. Минус означает, что выбранный карт быстрее." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Each driver counts once. The gap is the median of same-day differences. A negative gap favors the selected kart."
+          }
+        }
+      }
+    },
+    "%@ с" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ s"
+          }
+        }
+      }
+    },
     "Сбалансированный" : {
       "extractionState" : "manual",
       "localizations" : {
