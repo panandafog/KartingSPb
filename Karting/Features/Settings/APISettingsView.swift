@@ -14,6 +14,7 @@ extension EnvironmentValues {
 
 struct APISettingsView: View {
     @Environment(\.requestLocalReset) private var requestLocalReset
+    @AppStorage("experimentalKartTrends") private var kartTrends = false
     @State private var confirmingReset = false
     @Binding var api: ArchiveAPI
     let track: RaceTrack
@@ -52,6 +53,10 @@ struct APISettingsView: View {
             #endif
 
             Section("Экспериментальные функции") {
+                Toggle(isOn: $kartTrends) {
+                    Text("Динамика картов")
+                    Text("В рейтинге с поправкой откройте карт за неделю или две. Сравнение темпа и частых соперников не влияет на места.")
+                }
                 Toggle("Баннер моего заезда", isOn: $showsRaceBanner)
                 NavigationLink("Экран пилота") { DriverDisplaySettings() }
                 NavigationLink("Гоночный инженер") { RaceEngineerSettings() }

@@ -37,6 +37,7 @@ struct CombinedKartRanking: Identifiable, Sendable {
     let heats: [KartRankingHeat]
     let missingArchiveSample: Bool
     let sources: [DataSource]
+    let trend: KartPaceAdjustment.Trend?
     let matches: [KartPaceAdjustment.HeadToHead]
     let adjustments: [KartPaceAdjustment.Method: KartPaceAdjustment.Score]
 
@@ -52,7 +53,8 @@ struct CombinedKartRanking: Identifiable, Sendable {
 enum KartRankingMerge {
     static func entries(
         archive: [KartRanking], finishes: [ActivityBoxObservedRace], observed: [ActivityBoxObservedKart],
-        published: [ActivityBoxKartRecord], for scope: TimingRankingScope, now: Date = .now
+        published: [ActivityBoxKartRecord], for scope: TimingRankingScope, now: Date = .now,
+        includeTrends: Bool = false
     ) -> [CombinedKartRanking] {
         var karts: [String: KartSample] = [:]
         for kart in archive where kart.id.track == scope.track {
@@ -80,6 +82,7 @@ enum KartRankingMerge {
         let evidence = karts.flatMap {
             $0.value.paceSamples(kart: $0.key, track: scope.track, dates: start...now)
         }
+        let trends = includeTrends ? KartPaceAdjustment.trends(samples: evidence, period: scope.period, now: now) : [:]
         let matches = KartPaceAdjustment.headToHead(samples: evidence)
         let adjustments = Dictionary(uniqueKeysWithValues: KartPaceAdjustment.Method.allCases.map { method in
             (method, KartPaceAdjustment.scores(samples: evidence, method: method))
@@ -89,7 +92,8 @@ enum KartRankingMerge {
             return CombinedKartRanking(id: number, archive: sample.archive, bestLap: bestLap,
                                        heats: sample.heats.sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) },
                                        missingArchiveSample: sample.missingArchiveSample, sources: sample.sources,
-                                       matches: matches[number] ?? [], adjustments: adjustments.compactMapValues { $0[number] })
+                                       trend: trends[number], matches: matches[number] ?? [],
+                                       adjustments: adjustments.compactMapValues { $0[number] })
         }
     }
 

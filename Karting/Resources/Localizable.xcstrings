@@ -1,6 +1,160 @@
 {
   "sourceLanguage" : "ru",
   "strings" : {
+    "Динамика картов" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kart trends"
+          }
+        }
+      }
+    },
+    "В рейтинге с поправкой откройте карт за неделю или две. Сравнение темпа и частых соперников не влияет на места." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open a kart in the driver-adjusted rankings for one or two weeks. Pace changes and frequent opponents do not affect ranks."
+          }
+        }
+      }
+    },
+    "Динамика карта · Эксперимент" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kart trends · Experimental"
+          }
+        }
+      }
+    },
+    "Последние 3 полных дня к предыдущим 3" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last 3 complete days vs previous 3"
+          }
+        }
+      }
+    },
+    "Последние 6 полных дней к предыдущим 6" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last 6 complete days vs previous 6"
+          }
+        }
+      }
+    },
+    "Изменение времени круга" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lap time change"
+          }
+        }
+      }
+    },
+    "Пилотов раньше и сейчас" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drivers before and after"
+          }
+        }
+      }
+    },
+    "Совпадение по направлению" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peers with the same trend"
+          }
+        }
+      }
+    },
+    "Частые соперники" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frequent opponents"
+          }
+        }
+      }
+    },
+    "Общих заездов: %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shared races: %lld"
+          }
+        }
+      }
+    },
+    "Минус означает ускорение относительно тех же картов. Учитываем порядок заездов. Состав пилотов мог измениться." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Negative means faster relative to the same karts. Driving order is matched. Drivers may differ between periods."
+          }
+        }
+      }
+    },
+    "Минимум три общих заезда в разные дни. Карты могут быть разных классов." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "At least three shared races across multiple days. Kart classes may differ."
+          }
+        }
+      }
+    },
+    "Для оценки изменения темпа мало сопоставимых заездов." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too few comparable races to estimate a pace change."
+          }
+        }
+      }
+    },
+    "Изменение темпа · %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pace change · %@"
+          }
+        }
+      }
+    },
     "%lld из %lld" : {
       "extractionState" : "manual",
       "localizations" : {

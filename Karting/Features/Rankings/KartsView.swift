@@ -8,6 +8,7 @@ struct KartsView: View {
     @Binding var period: TimingPeriod
     @Environment(TabSnapshots.self) private var snapshots
     let isSelected: Bool
+    var trends = false
     @AppStorage("kartRankingSort") private var sort = SortOrder.best
     @AppStorage("kartPaceMethod") private var method = KartPaceAdjustment.Method.balanced
     @AppStorage("kartPaceMinimumDrivers") private var filterDrivers = false
@@ -112,7 +113,8 @@ struct KartsView: View {
                 if sort != .adjusted, !usesActivityBox, let archive = entry.archive {
                     KartDestination.archive(archive, period: scope.period).screen
                 } else {
-                    CombinedKartView(track: scope.track, period: scope.period, entry: entry, method: method)
+                    CombinedKartView(track: scope.track, period: scope.period, entry: entry, method: method,
+                                     showTrends: trends && sort == .adjusted && period != .day)
                 }
             } label: {
                 kartRow(entry, rank: index + 1, best: best, average: average)
@@ -146,6 +148,9 @@ struct KartsView: View {
             .font(.subheadline)
             .monospacedDigit()
             .foregroundStyle(.secondary)
+            if sort == .adjusted, trends, let change = entry.trend?.change {
+                Text("Изменение темпа · \(change.formatted)").font(.caption).foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -169,9 +174,9 @@ struct KartsView: View {
         if let rows = publicData.rows, publicData.failure == nil, !publicData.cached {
             snapshots.karts.save(rows, for: scope)
         }
-        let entries = await Task.detached(priority: .userInitiated) {
+        let entries = await Task.detached(priority: .userInitiated) { [trends] in
             KartRankingMerge.entries(archive: publicData.rows ?? [], finishes: boxData.finishes, observed: boxData.observations,
-                                     published: boxData.published, for: scope)
+                                     published: boxData.published, for: scope, includeTrends: trends)
         }.value
         guard !Task.isCancelled, activeLoads[scope] == request else { return }
         results[scope] = Snapshot(entries: entries, failure: publicData.failure ?? boxData.failure, signInRequired: boxData.signInRequired)
@@ -246,6 +251,7 @@ private struct CombinedKartView: View {
     let period: TimingPeriod
     let entry: CombinedKartRanking
     let method: KartPaceAdjustment.Method
+    let showTrends: Bool
 
     var body: some View {
         List {
@@ -266,6 +272,7 @@ private struct CombinedKartView: View {
                     LabeledContent("Сопоставлений", value: adjusted.comparisons.formatted())
                 }
             }
+            if showTrends { KartTrendSection(trend: entry.trend) }
             KartMatchSection(number: entry.id, matches: entry.matches)
             Section("Заезды") {
                 if entry.heats.isEmpty { Text("Нет заездов с подтверждённым временем круга.").foregroundStyle(.secondary) }
@@ -282,6 +289,52 @@ private struct CombinedKartView: View {
         }
         .navigationTitle("Карт №\(entry.id) · \(demo.name(for: track))")
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct KartTrendSection: View {
+    let trend: KartPaceAdjustment.Trend?
+
+    var body: some View {
+        Section {
+            if let trend, let change = trend.change {
+                Text(trend.daysPerWindow == 6 ? LocalizedStringKey("Последние 6 полных дней к предыдущим 6")
+                     : LocalizedStringKey("Последние 3 полных дня к предыдущим 3"))
+                    .font(.subheadline).foregroundStyle(.secondary)
+                LabeledContent("Изменение времени круга", value: change.formatted).monospacedDigit()
+                LabeledContent("Пилотов раньше и сейчас") {
+                    Text("\(change.earlierDrivers) → \(change.recentDrivers)")
+                }
+                if change.percent != 0 {
+                    LabeledContent("Совпадение по направлению") {
+                        Text("\(change.agreeing) из \(change.opponents)")
+                    }
+                }
+            } else {
+                Text("Для оценки изменения темпа мало сопоставимых заездов.").foregroundStyle(.secondary)
+            }
+            if let trend {
+                DisclosureGroup("Частые соперники") {
+                    Text("Минимум три общих заезда в разные дни. Карты могут быть разных классов.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    ForEach(trend.peers, id: \.kart) { peer in
+                        LabeledContent("Карт №\(peer.kart)") { Text("Общих заездов: \(peer.heats)") }
+                    }
+                }
+            }
+        } header: {
+            Text("Динамика карта · Эксперимент")
+        } footer: {
+            if trend?.change != nil {
+                Text("Минус означает ускорение относительно тех же картов. Учитываем порядок заездов. Состав пилотов мог измениться.")
+            }
+        }
+    }
+}
+
+private extension KartPaceAdjustment.Trend.Change {
+    var formatted: String {
+        (percent / 100).formatted(.percent.precision(.fractionLength(1)).sign(strategy: .always(includingZero: false)))
     }
 }
 

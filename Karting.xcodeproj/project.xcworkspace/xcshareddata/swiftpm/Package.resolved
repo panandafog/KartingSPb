@@ -6,8 +6,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/panandafog/KartingCore.git",
       "state" : {
-        "revision" : "80c37e42f335a69c1e269a0d99887cbdfe35d885",
-        "version" : "0.17.0"
+        "revision" : "7c6c530656ddf0b8e73c56901fa3fff9e74f0c82",
+        "version" : "0.18.0"
       }
     }
   ],

@@ -338,6 +338,38 @@ struct HeatDetailsTests {
     }
 
     @Test
+    func kartTrendsRequireOptInAndPreserveRanking() throws {
+        let now = try #require(ArchiveTime.date("2026-12-27", format: "yyyy-MM-dd"))
+        var archive: [KartRanking] = []
+        for kart in 1...4 {
+            let ref = try #require(TimingProfileReference(track: .premium, kind: .kart, id: kart))
+            var rows: [TimingProfileResult] = []
+            for day in [6, 5, 3, 2] {
+                for pilot in 0..<6 {
+                    let slot = pilot + kart
+                    let driver = TimingProfileReference(track: .premium, kind: .driver, id: pilot + 1)
+                    let heat = HeatSummary(id: day * 10 + slot, name: "Heat", date: "", time: "", driverCount: 4)
+                    let date = now.addingTimeInterval(Double(slot * 1200 - day * 86400))
+                    let ms = kart == 1 && day <= 3 ? 29700 : 30000
+                    rows.append(TimingProfileResult(id: heat.id, heat: heat, lapTime: ms, date: date,
+                                                    when: "", counterpart: driver, counterpartName: nil))
+                }
+            }
+            archive.append(KartRanking(id: ref, bestLap: kart == 1 ? 29700 : 30000, sample: KartLapSample(results: rows)))
+        }
+        let scope = TimingRankingScope(track: .premium, period: .week)
+        let normal = KartRankingMerge.entries(archive: archive, finishes: [], observed: [], published: [], for: scope, now: now)
+        let enabled = KartRankingMerge.entries(archive: archive, finishes: [], observed: [], published: [],
+                                               for: scope, now: now, includeTrends: true)
+        #expect(normal.allSatisfy { $0.trend == nil })
+        let first = try #require(enabled.first { $0.id == "1" })
+        let trend = try #require(first.trend)
+        #expect(trend.change?.percent == -1 && trend.change?.agreeing == 3)
+        #expect(trend.peers.map(\.heats) == [20, 16, 12])
+        #expect(normal.first { $0.id == "1" }?.adjustments[.balanced]?.percent == first.adjustments[.balanced]?.percent)
+    }
+
+    @Test
     func rankingRetainsAllScoringMethodsAndSkipsUnsupportedKarts() throws {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         func kart(_ number: Int, driver: Int, ms: Int) throws -> KartRanking {
