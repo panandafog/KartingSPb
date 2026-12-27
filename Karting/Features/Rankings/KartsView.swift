@@ -9,6 +9,8 @@ struct KartsView: View {
     @Environment(TabSnapshots.self) private var snapshots
     let isSelected: Bool
     @AppStorage("kartRankingSort") private var sort = SortOrder.best
+    @AppStorage("kartPaceMethod") private var method = KartPaceAdjustment.Method.balanced
+    @AppStorage("kartPaceMinimumDrivers") private var filterDrivers = false
     @State private var results: [TimingRankingScope: Snapshot] = [:]
     @State private var activeLoads: [TimingRankingScope: UUID] = [:]
 
@@ -25,6 +27,15 @@ struct KartsView: View {
                     Text("С поправкой").tag(SortOrder.adjusted)
                 }
                 .pickerStyle(.segmented)
+                if sort == .adjusted {
+                    Picker("Метод расчёта", selection: $method) {
+                        ForEach([KartPaceAdjustment.Method.balanced, .recent, .classic], id: \.self) { option in
+                            Text(option.label).tag(option)
+                        }
+                    }
+                    Toggle("От 3 пилотов", isOn: $filterDrivers)
+                    Text(method.hint).font(.footnote).foregroundStyle(.secondary)
+                }
             }
             rankingSection(scope)
         }
@@ -69,17 +80,23 @@ struct KartsView: View {
     }
 
     @ViewBuilder private func adjustedRows(_ entries: [CombinedKartRanking], scope: TimingRankingScope) -> some View {
-        let groups = Dictionary(grouping: entries.filter { $0.adjusted != nil }, by: { $0.adjusted?.group ?? 0 })
+        let ranked = entries.filter { ($0.adjustments[method]?.drivers ?? 0) >= (filterDrivers ? 3 : 1) }
+        let groups = Dictionary(grouping: ranked, by: { $0.adjustments[method]?.group ?? 0 })
         let unranked = entries.count - groups.values.reduce(0) { $0 + $1.count }
         if groups.isEmpty {
-            Text("Нет сопоставимых заездов с подтверждёнными пилотами.").foregroundStyle(.secondary)
+            if filterDrivers {
+                Text("Нет картов со сравнениями от трёх пилотов. Попробуйте увеличить период или снять фильтр.").foregroundStyle(.secondary)
+            } else {
+                Text("Нет сопоставимых заездов с подтверждёнными пилотами.").foregroundStyle(.secondary)
+            }
         }
         ForEach(groups.keys.sorted(), id: \.self) { group in
             let entries = groups[group, default: []].sorted {
-                ($0.adjusted?.percent ?? 0, Int($0.id) ?? Int.max, $0.id) < ($1.adjusted?.percent ?? 0, Int($1.id) ?? Int.max, $1.id)
+                ($0.adjustments[method]?.percent ?? 0, Int($0.id) ?? Int.max, $0.id) <
+                    ($1.adjustments[method]?.percent ?? 0, Int($1.id) ?? Int.max, $1.id)
             }
             if groups.count > 1 { Text("Группа сравнения \(group)").font(.headline) }
-            DataSourceNotice(sources: entries.first?.adjusted?.sources ?? [])
+            DataSourceNotice(sources: entries.first?.adjustments[method]?.sources ?? [])
             rows(entries, scope: scope)
         }
         if !groups.isEmpty, unranked > 0 {
@@ -95,7 +112,7 @@ struct KartsView: View {
                 if sort != .adjusted, !usesActivityBox, let archive = entry.archive {
                     KartDestination.archive(archive, period: scope.period).screen
                 } else {
-                    CombinedKartView(track: scope.track, period: scope.period, entry: entry)
+                    CombinedKartView(track: scope.track, period: scope.period, entry: entry, method: method)
                 }
             } label: {
                 kartRow(entry, rank: index + 1, best: best, average: average)
@@ -110,15 +127,15 @@ struct KartsView: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(ranked ? "\(rank). \(name)" : name).fontWeight(ranked && rank == 1 ? .semibold : .regular)
                 Spacer()
-                if sort == .adjusted, let adjusted = entry.adjusted {
+                if sort == .adjusted, let adjusted = entry.adjustments[method] {
                     Text(adjusted.formatted).monospacedDigit()
                 } else if let count = entry.heatCount {
                     Text("Заездов: \(count)").font(.caption).foregroundStyle(.secondary)
                 }
             }
             HStack {
-                if sort == .adjusted, let adjusted = entry.adjusted {
-                    Text("Сопоставлений: \(adjusted.comparisons)")
+                if sort == .adjusted, let adjusted = entry.adjustments[method] {
+                    Text("Пилотов: \(adjusted.drivers) · Сопоставлений: \(adjusted.comparisons)")
                 } else {
                     Text("Лучший \(ArchiveTime.formatted(entry.bestLap))").lapTint(entry.bestLap, in: best)
                     Spacer()
@@ -152,8 +169,11 @@ struct KartsView: View {
         if let rows = publicData.rows, publicData.failure == nil, !publicData.cached {
             snapshots.karts.save(rows, for: scope)
         }
-        let entries = KartRankingMerge.entries(archive: publicData.rows ?? [], finishes: boxData.finishes, observed: boxData.observations,
-                                               published: boxData.published, for: scope)
+        let entries = await Task.detached(priority: .userInitiated) {
+            KartRankingMerge.entries(archive: publicData.rows ?? [], finishes: boxData.finishes, observed: boxData.observations,
+                                     published: boxData.published, for: scope)
+        }.value
+        guard !Task.isCancelled, activeLoads[scope] == request else { return }
         results[scope] = Snapshot(entries: entries, failure: publicData.failure ?? boxData.failure, signInRequired: boxData.signInRequired)
     }
 
@@ -225,6 +245,7 @@ private struct CombinedKartView: View {
     let track: RaceTrack
     let period: TimingPeriod
     let entry: CombinedKartRanking
+    let method: KartPaceAdjustment.Method
 
     var body: some View {
         List {
@@ -236,9 +257,11 @@ private struct CombinedKartView: View {
                 }
                 if let count = entry.heatCount { LabeledContent("Заездов", value: String(count)) }
             }
-            if let adjusted = entry.adjusted {
+            if let adjusted = entry.adjustments[method] {
                 Section("С поправкой на пилота") {
                     DataSourceNotice(sources: adjusted.sources)
+                    LabeledContent("Метод расчёта") { Text(method.label) }
+                    LabeledContent("Пилотов в сравнении", value: adjusted.drivers.formatted())
                     LabeledContent("Разница с группой", value: adjusted.formatted).monospacedDigit()
                     LabeledContent("Сопоставлений", value: adjusted.comparisons.formatted())
                 }
@@ -277,5 +300,23 @@ struct TimingPeriodPicker: View {
             }
         }
         .pickerStyle(.segmented)
+    }
+}
+
+private extension KartPaceAdjustment.Method {
+    var label: LocalizedStringKey {
+        switch self {
+        case .balanced: "Сбалансированный"
+        case .recent: "Свежие заезды"
+        case .classic: "Классический"
+        }
+    }
+
+    var hint: LocalizedStringKey {
+        switch self {
+        case .balanced: "У больших разрывов меньше вес. При малом числе сравнений оценка ближе к среднему по группе."
+        case .recent: "Как в сбалансированном режиме, но каждые два дня вес старых заездов уменьшается вдвое."
+        case .classic: "Все дни равнозначны. Один необычно медленный заезд может сильно повлиять на оценку."
+        }
     }
 }

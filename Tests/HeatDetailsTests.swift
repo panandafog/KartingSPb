@@ -338,6 +338,28 @@ struct HeatDetailsTests {
     }
 
     @Test
+    func rankingRetainsAllScoringMethodsAndSkipsUnsupportedKarts() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        func kart(_ number: Int, driver: Int, ms: Int) throws -> KartRanking {
+            let ref = try #require(TimingProfileReference(track: .premium, kind: .kart, id: number))
+            let pilot = TimingProfileReference(track: .premium, kind: .driver, id: driver)
+            let heat = HeatSummary(id: number, name: "Heat", date: "", time: "", driverCount: 1)
+            let row = TimingProfileResult(id: 1, heat: heat, lapTime: ms, date: now, when: "", counterpart: pilot, counterpartName: nil)
+            return KartRanking(id: ref, bestLap: ms, sample: KartLapSample(results: [row]))
+        }
+        let archive = try [kart(1, driver: 3, ms: 30000), kart(2, driver: 3, ms: 29000), kart(3, driver: 4, ms: 25000)]
+        let entries = KartRankingMerge.entries(archive: archive, finishes: [], observed: [], published: [],
+                                                for: .init(track: .premium, period: .fortnight), now: now)
+        let first = try #require(entries.first { $0.id == "1" })
+        #expect(first.averageLap == 30000 && first.heatCount == 1)
+        #expect(first.adjustments[.classic]?.percent == 1.7)
+        #expect(first.adjustments[.balanced]?.percent == 1.0)
+        #expect(first.adjustments[.recent]?.percent == 1.0)
+        #expect(first.adjustments[.balanced]?.drivers == 1)
+        #expect(entries.first { $0.id == "3" }?.adjustments.isEmpty == true)
+    }
+
+    @Test
     func kartPaceComparesTheSameDriverAndSeparatesUnconnectedFleets() throws {
         let day = Date(timeIntervalSince1970: 1_796_325_239)
         func sample(_ kart: String, _ driver: String, _ ms: Int, heat: String = "1",

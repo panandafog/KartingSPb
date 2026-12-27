@@ -11,6 +11,7 @@ Karting SPb brings together timing APIs and public race archives from karting cl
 - Live standings, lap times, gaps, and estimated lap progress.
 - Race archives with lap-time and position charts. Sector times and pit stops are available where the timing source publishes them.
 - Driver profiles, favorites, and driver and kart leaderboards.
+- Driver-adjusted kart rankings offer **Balanced**, **Recent form** and **Classic**. Balanced reduces the effect of large time gaps and sparse comparisons. Recent form also halves the weight of older comparisons every two days. Classic preserves the original fit. Enable **3+ drivers** to hide karts with fewer than three distinct drivers contributing comparisons. Compare estimates within one group only.
 - Small and medium **My statistics** Home Screen widgets follow the last club selected in the app. Open the app to refresh results. Primo shows the best lap from the latest race.
 - **My pace** shows the latest time, change from the previous result, and a chart with the average of up to eight results. Faster times appear higher. **Driver overview** adds club totals and the three most recent results. Each point represents a race best, or an individual lap from the latest race at Primo. The charts appear once two results are available.
 - **Latest result** shows the newest time with its race date or lap number. **Consistency** shows the gap between the fastest and slowest of up to eight recent results. Taller bars indicate faster times. **Personal top 3** ranks your three fastest times from the same series.

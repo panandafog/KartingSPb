@@ -37,7 +37,7 @@ struct CombinedKartRanking: Identifiable, Sendable {
     let heats: [KartRankingHeat]
     let missingArchiveSample: Bool
     let sources: [DataSource]
-    var adjusted: KartPaceAdjustment.Score?
+    let adjustments: [KartPaceAdjustment.Method: KartPaceAdjustment.Score]
 
     var heatCount: Int? { heats.isEmpty || missingArchiveSample ? nil : heats.count }
 
@@ -76,14 +76,18 @@ enum KartRankingMerge {
         }
         for result in observed { karts[normalized(result.id), default: KartSample()].record(lap: result.bestLap, source: .activityBoxSaved) }
         for result in published { karts[normalized(result.id), default: KartSample()].record(lap: result.bestLap, source: .activityBoxRanking) }
-        let adjusted = KartPaceAdjustment.scores(samples: karts.flatMap {
+        let evidence = karts.flatMap {
             $0.value.paceSamples(kart: $0.key, track: scope.track, dates: start...now)
+        }
+        let adjustments = Dictionary(uniqueKeysWithValues: KartPaceAdjustment.Method.allCases.map { method in
+            (method, KartPaceAdjustment.scores(samples: evidence, method: method))
         })
         return karts.compactMap { number, sample in
             guard let bestLap = sample.bestLap else { return nil }
             return CombinedKartRanking(id: number, archive: sample.archive, bestLap: bestLap,
                                        heats: sample.heats.sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) },
-                                       missingArchiveSample: sample.missingArchiveSample, sources: sample.sources, adjusted: adjusted[number])
+                                       missingArchiveSample: sample.missingArchiveSample, sources: sample.sources,
+                                       adjustments: adjustments.compactMapValues { $0[number] })
         }
     }
 

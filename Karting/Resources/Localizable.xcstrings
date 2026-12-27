@@ -1,6 +1,116 @@
 {
   "sourceLanguage" : "ru",
   "strings" : {
+    "Сбалансированный" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Balanced"
+          }
+        }
+      }
+    },
+    "Свежие заезды" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recent form"
+          }
+        }
+      }
+    },
+    "У больших разрывов меньше вес. При малом числе сравнений оценка ближе к среднему по группе." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Large gaps carry less weight. With few comparisons, estimates stay closer to the group average."
+          }
+        }
+      }
+    },
+    "Как в сбалансированном режиме, но каждые два дня вес старых заездов уменьшается вдвое." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uses the balanced method and halves the weight of older results every two days."
+          }
+        }
+      }
+    },
+    "Все дни равнозначны. Один необычно медленный заезд может сильно повлиять на оценку." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All days count equally. One unusually slow race can have a large effect."
+          }
+        }
+      }
+    },
+    "От 3 пилотов" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3+ drivers"
+          }
+        }
+      }
+    },
+    "Нет картов со сравнениями от трёх пилотов. Попробуйте увеличить период или снять фильтр." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No karts have comparisons from three drivers. Try a longer period or turn off the filter."
+          }
+        }
+      }
+    },
+    "Пилотов: %lld · Сопоставлений: %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drivers: %lld · Comparisons: %lld"
+          }
+        }
+      }
+    },
+    "Метод расчёта" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scoring method"
+          }
+        }
+      }
+    },
+    "Пилотов в сравнении" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drivers compared"
+          }
+        }
+      }
+    },
     "Вход по QR-коду" : {
       "extractionState" : "manual",
       "localizations" : {
