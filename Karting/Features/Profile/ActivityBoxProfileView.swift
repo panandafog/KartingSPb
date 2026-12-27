@@ -234,7 +234,7 @@ extension ActivityBoxProfileView {
             Section {
                 DataSourceNotice(showingSavedProfile ? .onDevice : .activityBoxProfile)
                 if raceLicenseQR == nil && !loading {
-                    Text("Activity Box пока не вернул QR-код лицензии.").font(.footnote).foregroundStyle(.secondary)
+                    Text("QR-код гоночной лицензии пока недоступен.").font(.footnote).foregroundStyle(.secondary)
                 }
                 if showingSavedProfile && !loading {
                     Text("Показан сохранённый профиль").font(.footnote).foregroundStyle(.secondary)
@@ -257,7 +257,7 @@ extension ActivityBoxProfileView {
                 if demo.active {
                     Button("Выйти из деморежима", action: demo.toggle)
                 } else {
-                    Button("Выйти из Activity Box", role: .destructive) { action = .signOut }
+                    Button("Выйти из аккаунта клуба", role: .destructive) { action = .signOut }
                         .disabled(loading)
                 }
             }

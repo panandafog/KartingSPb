@@ -102,14 +102,14 @@ struct PilotDetailsView: View {
 
     @ViewBuilder private func activitySections(_ pilot: ActivityBoxFavoritePilot) -> some View {
         if let initial, initial.kind == .ranking {
-            Section("Рекорд Activity Box") {
+            Section("Рекорд клуба") {
                 DataSourceNotice(.activityBoxRanking)
                 factRows(initial.facts)
             }
         }
         if let details {
             if details.kind == .directory, !details.facts.isEmpty {
-                Section("Activity Box") {
+                Section("Статистика в клубе") {
                     DataSourceNotice(sources: details.sources)
                     factRows(details.facts)
                 }
@@ -136,10 +136,10 @@ struct PilotDetailsView: View {
 
     private var identifiers: some View {
         Section {
-            if let box { LabeledContent("ID Activity Box", value: box.id).textSelection(.enabled) }
+            if let box { LabeledContent("ID в клубе", value: box.id).textSelection(.enabled) }
             if let archive {
                 let reference = archive.reference
-                LabeledContent("ID пилота", value: String(reference.id))
+                LabeledContent("ID в архиве", value: String(reference.id))
                 if let nickname = archive.nickname, nickname != subtitle, nickname != name {
                     LabeledContent("Никнейм", value: nickname)
                 }
@@ -174,7 +174,7 @@ struct PilotDetailsView: View {
             case .unavailable(let reason): message = reason
             }
         } catch {
-            if !Task.isCancelled { message = String(localized: "Не удалось загрузить каталог Activity Box.") }
+            if !Task.isCancelled { message = String(localized: "Не удалось загрузить каталог пилотов.") }
         }
     }
 }

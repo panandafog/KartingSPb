@@ -32,6 +32,7 @@ struct APISettingsView: View {
 
     var body: some View {
         Form {
+            #if DEBUG
             Section {
                 Picker("Предпочтительный API", selection: $api) {
                     ForEach(ArchiveAPI.allCases) { source in
@@ -43,13 +44,12 @@ struct APISettingsView: View {
                     if api == .activityBox {
                         Text("Войдите во вкладке «Профиль» для доступа к личной истории Activity Box.")
                     }
-                    #if DEBUG
                     Text("Primo — табло, рекорды, профили и история из Apex Timing, прогресс и круги с app.primokarting.ru, архив из Kart-Center.")
                     Text("Драйв: заезды и табло из Kart Chrono, профили и рейтинги из \(DataSource.publicArchiveHost).")
                     Text("Нарвская, Премиум, Пулково и Рево: Activity Box и публичный архив \(DataSource.publicArchiveHost).")
-                    #endif
                 }
             }
+            #endif
 
             Section("Экспериментальные функции") {
                 Toggle("Баннер моего заезда", isOn: $showsRaceBanner)
@@ -60,7 +60,7 @@ struct APISettingsView: View {
             Section {
                 Toggle("Фоновое обновление профилей", isOn: $refreshPilotIndex)
             } footer: {
-                Text("Раз в сутки, пока приложение открыто, сверяем рейтинги Activity Box и ваши заезды, чтобы чаще находить профили пилотов.")
+                Text("Раз в сутки, пока приложение открыто, сверяем рейтинги клуба с вашими заездами, чтобы чаще находить профили пилотов.")
             }
 
             Section {

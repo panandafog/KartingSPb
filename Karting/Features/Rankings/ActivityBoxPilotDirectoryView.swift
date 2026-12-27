@@ -39,7 +39,7 @@ struct ActivityBoxPilotDirectoryView: View {
         List {
             switch state {
             case .loading:
-                LoadingRows("Загрузка пилотов Activity Box…", .pilot, count: 6)
+                LoadingRows("Загрузка каталога пилотов…", .pilot, count: 6)
             case .results(let directory):
                 let unidentified = directory.unidentifiedMatching(search)
                 let matches = directory.matching(search, includesID: !opensFromTiming)
@@ -62,7 +62,7 @@ struct ActivityBoxPilotDirectoryView: View {
                         Text("Пилотов в каталоге: \(directory.pilots.count)")
                     }
                 } footer: {
-                    Text("По опубликованным рейтингам и победителям из ваших протоколов Activity Box.")
+                    Text("В каталог входят пилоты из рейтингов клуба и победители ваших заездов.")
                 }
                 if !unidentified.isEmpty {
                     Section("Записи без ID пилота") {
@@ -75,7 +75,7 @@ struct ActivityBoxPilotDirectoryView: View {
                     Button("Обновить данные") { Task { await loadDirectory() } }.disabled(loading)
                 }
             case .signInRequired:
-                Text("Войдите в Activity Box во вкладке «Профиль».").foregroundStyle(.secondary)
+                Text("Войдите в аккаунт клуба на вкладке «Профиль».").foregroundStyle(.secondary)
             case .failed:
                 Button("Повторить загрузку") { Task { await loadDirectory() } }.disabled(loading)
             }
@@ -236,7 +236,7 @@ struct ActivityBoxPilotSearchSupplement: View {
                             Text(pilot.displayName)
                             if let nickname = pilot.nickname { Text(nickname).font(.subheadline) }
                             if let activityBox {
-                                Text("ID Activity Box \(activityBox.id)").font(.caption).foregroundStyle(.secondary)
+                                Text("ID в клубе \(activityBox.id)").font(.caption).foregroundStyle(.secondary)
                             } else {
                                 Text("ID \(pilot.reference.id)").font(.caption).foregroundStyle(.secondary)
                             }

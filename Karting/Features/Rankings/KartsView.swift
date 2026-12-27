@@ -50,7 +50,7 @@ struct KartsView: View {
                 } else if let failure = snapshot.failure {
                     LoadErrorView(message: failure) { Task { await load(scope, refresh: true) } }
                 } else if snapshot.signInRequired {
-                    Text("Войдите в Activity Box во вкладке «Профиль».").foregroundStyle(.secondary)
+                    Text("Войдите в аккаунт клуба на вкладке «Профиль».").foregroundStyle(.secondary)
                 } else {
                     Text("Результатов за этот период пока нет").foregroundStyle(.secondary)
                 }
@@ -182,7 +182,7 @@ struct KartsView: View {
                 inputs.signInRequired = true
             }
         } catch {
-            inputs.failure = String(localized: "Не удалось загрузить рекорды Activity Box.")
+            inputs.failure = String(localized: "Не удалось загрузить рекорды клуба.")
         }
         inputs.observations = await observations
         inputs.finishes = await finishes

@@ -274,7 +274,7 @@ struct ActivityBoxProtocolSearchLink: View {
     var query = ""
 
     var body: some View {
-        NavigationLink(String(localized: "Поиск по протоколам Activity Box")) {
+        NavigationLink(String(localized: "Поиск по протоколам клуба")) {
             ActivityBoxProtocolSearchView(track: track, query: query)
         }
     }
@@ -332,7 +332,7 @@ private struct ActivityBoxProtocolSearchView: View {
                 }
             }
         }
-        .navigationTitle("Протоколы Activity Box")
+        .navigationTitle("Протоколы клуба")
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $search, prompt: "Заезд или пилот")
         .refreshable { await loadRaces() }
@@ -350,7 +350,7 @@ private struct ActivityBoxProtocolSearchView: View {
             let protocols = try await services.activityBoxAccounts.personalProtocols(on: track)
             try Task.checkCancellation()
             personal = protocols
-            personalStatus = protocols == nil ? String(localized: "Войдите в Activity Box во вкладке «Профиль».") : nil
+            personalStatus = protocols == nil ? String(localized: "Войдите в аккаунт клуба на вкладке «Профиль».") : nil
         } catch {
             if !Task.isCancelled { personalStatus = String(localized: "Не удалось загрузить личные протоколы.") }
         }

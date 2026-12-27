@@ -11,7 +11,7 @@ struct ActivityBoxKartView: View {
     var body: some View {
         List {
             if let published {
-                Section("Рекорды Activity Box") {
+                Section("Рекорды клуба") {
                     DataSourceNotice(.activityBoxRanking)
                     LabeledContent("Период", value: published.period.title)
                     LabeledContent("Лучший опубликованный круг", value: ArchiveTime.formatted(published.bestLap))

@@ -359,7 +359,7 @@ private struct ActivityBoxLivePilotView: View {
                     DataSourceNotice(.onDevice)
                 }
             }
-            Section("Результат по табло Activity Box") {
+            Section("Результат по табло") {
                 DataSourceNotice(.activityBoxLive)
                 if let position = driver.position { LabeledContent("Место", value: String(position)) }
                 if let kart = driver.kart { LabeledContent("Карт", value: kart) }

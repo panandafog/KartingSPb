@@ -18,7 +18,12 @@ enum StoreScene: String {
 struct KartingApp: App {
     @UIApplicationDelegateAdaptor(KartingOrientationDelegate.self) private var orientationDelegate
     @AppStorage("raceTrack") private var track = RaceTrack.drive
-    @AppStorage("archiveAPI") private var archiveAPI = ArchiveAPI.activityBox
+    #if DEBUG
+    @AppStorage("archiveAPI") private var preferredAPI = ArchiveAPI.activityBox
+    private var archiveSelection: Binding<ArchiveAPI> { $preferredAPI }
+    #else
+    private var archiveSelection: Binding<ArchiveAPI> { .constant(.activityBox) }
+    #endif
     @State private var services = AppServices.live
     #if DEBUG && targetEnvironment(simulator)
     @State private var demoSession: DemoSession? = StoreScene.selected == nil ? nil : DemoSession()
@@ -84,10 +89,10 @@ struct KartingApp: App {
     }
 
     private var content: some View {
-        MainTabs(track: $track, archiveAPI: $archiveAPI)
+        MainTabs(track: $track, archiveAPI: archiveSelection)
             .environment(pilots)
             .environment(primoSession)
-            .environment(\.archiveAPI, archiveAPI.effective(on: track))
+            .environment(\.archiveAPI, archiveSelection.wrappedValue.effective(on: track))
             .tint(Color.accentColor)
     }
 }

@@ -39,7 +39,7 @@ struct PilotsView: View {
         return List {
             if usesActivityBox && !searchingByName {
                 Section {
-                    NavigationLink(String(localized: "Каталог пилотов Activity Box")) {
+                    NavigationLink(String(localized: "Каталог пилотов")) {
                         ActivityBoxPilotDirectoryView(track: track)
                     }
                 }
@@ -97,7 +97,7 @@ struct PilotsView: View {
             TimingPeriodPicker(period: $period)
             if let message = activityBoxIssues[scope] {
                 Text(message).foregroundStyle(.secondary)
-                Button("Обновить Activity Box") { Task { await load(scope) } }
+                Button("Обновить рейтинг клуба") { Task { await load(scope) } }
             }
             if showStandard {
                 if rankings[scope] != nil { DataSourceNotice(.publicArchive) }
@@ -109,7 +109,7 @@ struct PilotsView: View {
                 }
                 activityBoxRows(entries, range: period.title)
             } else if activityBoxIssues[scope] == nil {
-                LoadingRows("Загрузка рейтинга Activity Box…", .pilot, count: 6)
+                LoadingRows("Загрузка рейтинга клуба…", .pilot, count: 6)
             }
         }
     }
@@ -118,7 +118,7 @@ struct PilotsView: View {
 
 private extension PilotsView {
     func activityBoxSearch(_ matches: [ActivityBoxDirectoryPilot], unidentified: [ActivityBoxPilotRanking]) -> some View {
-        Section("Пилоты Activity Box") {
+        Section("Пилоты клуба") {
             switch activityBoxSearchState {
             case .loading:
                 LoadingRows("Загрузка каталога…", .pilot, count: 6)
@@ -140,9 +140,9 @@ private extension PilotsView {
                     Button("Обновить каталог") { activityBoxSearchRetry += 1 }
                 }
             case .signInRequired:
-                Text("Войдите в Activity Box во вкладке «Профиль».").foregroundStyle(.secondary)
+                Text("Войдите в аккаунт клуба на вкладке «Профиль».").foregroundStyle(.secondary)
             case .failed:
-                Button("Повторить поиск в Activity Box") { activityBoxSearchRetry += 1 }
+                Button("Повторить поиск по клубу") { activityBoxSearchRetry += 1 }
             }
         }
     }
@@ -289,10 +289,10 @@ private extension PilotsView {
                     return
                 }
                 try Task.checkCancellation()
-                activityBoxIssues[scope] = String(localized: "Войдите в Activity Box во вкладке «Профиль».")
+                activityBoxIssues[scope] = String(localized: "Войдите в аккаунт клуба на вкладке «Профиль».")
             } catch {
                 guard !Task.isCancelled else { return }
-                activityBoxIssues[scope] = String(localized: "Не удалось загрузить рейтинг Activity Box.")
+                activityBoxIssues[scope] = String(localized: "Не удалось загрузить рейтинг клуба.")
             }
             activityBoxRankings[scope] = nil
         }

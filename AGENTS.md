@@ -37,6 +37,10 @@ This repository contains the SwiftUI app for iOS 17 and later. [KartingSPb-Andro
 - Treat provider IDs as scoped to their source and track. Link driver profiles only when the available evidence identifies one match. A matching name or nickname alone is insufficient.
 - Preserve the actual data source in presentation models so source labels remain accurate when a fallback is used or results are combined. Count a race once when it can be matched across sources.
 
+## App Store
+
+- Write public listing text and future release notes in terms of features and clubs. Keep timing provider names and API details out of both localizations.
+
 ## Build and verification
 
 - Open `Karting.xcodeproj` and use the `Karting` scheme. Run `make build` for a simulator build and `make lint` for SwiftLint.

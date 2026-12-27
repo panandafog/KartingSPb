@@ -1651,13 +1651,13 @@
         }
       }
     },
-    "Раз в сутки, пока приложение открыто, сверяем рейтинги Activity Box и ваши заезды, чтобы чаще находить профили пилотов." : {
+    "Раз в сутки, пока приложение открыто, сверяем рейтинги клуба с вашими заездами, чтобы чаще находить профили пилотов." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Once a day while the app is open, we compare Activity Box rankings with your races to find more driver profiles."
+            "value" : "Once a day while the app is open, we compare club rankings with your races to find more driver profiles."
           }
         }
       }
@@ -2167,24 +2167,24 @@
         }
       }
     },
-    "Activity Box не загрузил времена кругов. Потяните вниз, чтобы повторить." : {
+    "Не удалось загрузить времена кругов. Потяните вниз, чтобы повторить." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Activity Box couldn't load lap times. Pull down to retry."
+            "value" : "Couldn’t load lap times. Pull down to retry."
           }
         }
       }
     },
-    "Activity Box пока не вернул QR-код лицензии." : {
+    "QR-код гоночной лицензии пока недоступен." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Activity Box hasn’t provided a race license QR code yet."
+            "value" : "Your race license QR code isn’t available yet."
           }
         }
       }
@@ -2195,7 +2195,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Activity Box is currently unavailable. Try again."
+            "value" : "The club service is unavailable. Try again."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сервис клуба сейчас недоступен. Попробуйте ещё раз."
           }
         }
       }
@@ -2335,24 +2341,24 @@
       }
     },
     "ID %@" : {},
-    "ID Activity Box" : {
+    "ID в клубе" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Activity Box ID"
+            "value" : "Club ID"
           }
         }
       }
     },
-    "ID Activity Box %@" : {
+    "ID в клубе %@" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Activity Box ID %@"
+            "value" : "Club ID %@"
           }
         }
       }
@@ -2375,6 +2381,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Driver ID"
+          }
+        }
+      }
+    },
+    "ID в архиве" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Archive ID"
           }
         }
       }
@@ -2638,13 +2655,13 @@
         }
       }
     },
-    "В Activity Box пока нет заездов." : {
+    "В истории клуба пока нет заездов." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No races in Activity Box yet."
+            "value" : "No races at this club yet."
           }
         }
       }
@@ -2847,13 +2864,13 @@
         }
       }
     },
-    "Войдите в Activity Box во вкладке «Профиль»." : {
+    "Войдите в аккаунт клуба на вкладке «Профиль»." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sign in to Activity Box in the Profile tab."
+            "value" : "Sign in to your club account in the Profile tab."
           }
         }
       }
@@ -2864,7 +2881,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sign in to Activity Box again."
+            "value" : "Sign in to your club account again."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Войдите в аккаунт клуба заново."
           }
         }
       }
@@ -3166,13 +3189,13 @@
         }
       }
     },
-    "Выйти из Activity Box" : {
+    "Выйти из аккаунта клуба" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sign out of Activity Box"
+            "value" : "Sign out of club account"
           }
         }
       }
@@ -3759,13 +3782,13 @@
         }
       }
     },
-    "Загрузка пилотов Activity Box…" : {
+    "Загрузка каталога пилотов…" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Loading Activity Box drivers…"
+            "value" : "Loading driver catalog…"
           }
         }
       }
@@ -3825,13 +3848,13 @@
         }
       }
     },
-    "Загрузка рейтинга Activity Box…" : {
+    "Загрузка рейтинга клуба…" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Loading Activity Box rankings…"
+            "value" : "Loading club rankings…"
           }
         }
       }
@@ -4277,13 +4300,13 @@
         }
       }
     },
-    "Изменения сохранятся в Activity Box для этого клуба." : {
+    "Изменения сохранятся в вашем профиле в этом клубе." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Changes will be saved to your Activity Box profile for this club."
+            "value" : "Changes will be saved to your profile at this club."
           }
         }
       }
@@ -4625,17 +4648,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Driver catalog"
-          }
-        }
-      }
-    },
-    "Каталог пилотов Activity Box" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Activity Box driver catalog"
           }
         }
       }
@@ -5577,13 +5589,13 @@
         }
       }
     },
-    "Не удалось загрузить каталог Activity Box." : {
+    "Не удалось загрузить каталог пилотов." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Couldn't load the Activity Box catalog."
+            "value" : "Couldn’t load the driver catalog."
           }
         }
       }
@@ -5599,24 +5611,24 @@
         }
       }
     },
-    "Не удалось загрузить рейтинг Activity Box." : {
+    "Не удалось загрузить рейтинг клуба." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Couldn't load Activity Box rankings."
+            "value" : "Couldn’t load the club rankings."
           }
         }
       }
     },
-    "Не удалось загрузить рекорды Activity Box." : {
+    "Не удалось загрузить рекорды клуба." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Couldn't load Activity Box records."
+            "value" : "Couldn’t load club records."
           }
         }
       }
@@ -5940,13 +5952,13 @@
         }
       }
     },
-    "Обновить Activity Box" : {
+    "Обновить рейтинг клуба" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Refresh Activity Box"
+            "value" : "Refresh club rankings"
           }
         }
       }
@@ -6502,13 +6514,13 @@
         }
       }
     },
-    "Пилоты Activity Box" : {
+    "Пилоты клуба" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Activity Box drivers"
+            "value" : "Club drivers"
           }
         }
       }
@@ -6634,13 +6646,13 @@
         }
       }
     },
-    "По опубликованным рейтингам и победителям из ваших протоколов Activity Box." : {
+    "В каталог входят пилоты из рейтингов клуба и победители ваших заездов." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Based on published rankings and winners from your Activity Box race results."
+            "value" : "The catalog includes drivers from club rankings and winners of your races."
           }
         }
       }
@@ -6788,13 +6800,13 @@
         }
       }
     },
-    "Повторить поиск в Activity Box" : {
+    "Повторить поиск по клубу" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Retry Activity Box search"
+            "value" : "Retry club search"
           }
         }
       }
@@ -7031,13 +7043,13 @@
         }
       }
     },
-    "Поиск по протоколам Activity Box" : {
+    "Поиск по протоколам клуба" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Search Activity Box race results"
+            "value" : "Search club race results"
           }
         }
       }
@@ -7218,13 +7230,13 @@
         }
       }
     },
-    "Последний результат в Activity Box" : {
+    "Последний результат в клубе" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Latest Activity Box result"
+            "value" : "Latest club result"
           }
         }
       }
@@ -7451,13 +7463,13 @@
         }
       }
     },
-    "Протоколы Activity Box" : {
+    "Протоколы клуба" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Activity Box race results"
+            "value" : "Club race results"
           }
         }
       }
@@ -7490,7 +7502,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Activity Box profile"
+            "value" : "Club profile"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Профиль клуба"
           }
         }
       }
@@ -7693,17 +7711,6 @@
         }
       }
     },
-    "Результат по табло Activity Box" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Activity Box live timing result"
-          }
-        }
-      }
-    },
     "Результатов за этот период пока нет" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7792,13 +7799,13 @@
         }
       }
     },
-    "Рекорд Activity Box" : {
+    "Рекорд клуба" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Activity Box record"
+            "value" : "Club record"
           }
         }
       }
@@ -7836,13 +7843,13 @@
         }
       }
     },
-    "Рекорды Activity Box" : {
+    "Рекорды клуба" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Activity Box records"
+            "value" : "Club records"
           }
         }
       }
@@ -8166,24 +8173,13 @@
         }
       }
     },
-    "Связать с Activity Box" : {
+    "Связать с профилем клуба" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Link to Activity Box"
-          }
-        }
-      }
-    },
-    "Связать с профилем Activity Box" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Link an Activity Box profile"
+            "value" : "Link to club profile"
           }
         }
       }
@@ -9503,6 +9499,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Loading preview"
+          }
+        }
+      }
+    },
+    "Статистика в клубе" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Club statistics"
           }
         }
       }

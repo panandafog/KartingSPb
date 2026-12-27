@@ -82,7 +82,7 @@ struct PilotCardDetails {
             facts.append(ResultFact(label: String(localized: "Лучший опубликованный круг"), value: ArchiveTime.formatted(lap)))
         }
         if let date = directory.lastSeen {
-            facts.append(ResultFact(label: String(localized: "Последний результат в Activity Box"), value: date.formatted(ArchiveTime.displayDate)))
+            facts.append(ResultFact(label: String(localized: "Последний результат в клубе"), value: date.formatted(ArchiveTime.displayDate)))
         }
         self.facts = facts
         periodResults = directory.lapTimes
@@ -127,7 +127,7 @@ struct PilotCardDetails {
     @MainActor
     static func load(_ pilot: ActivityBoxFavoritePilot, using accounts: any ActivityBoxAccounts) async throws -> Load {
         guard let directory = try await accounts.pilotDirectory(on: pilot.track) else {
-            return .unavailable(String(localized: "Войдите в Activity Box во вкладке «Профиль»."))
+            return .unavailable(String(localized: "Войдите в аккаунт клуба на вкладке «Профиль»."))
         }
         guard let match = directory.pilots.first(where: { $0.id == pilot.id }) else {
             if let protocols = try? await accounts.personalProtocols(on: pilot.track, limit: ActivityBoxProtocolPilotMatch.recentProtocolLimit),
