@@ -34,13 +34,13 @@
         }
       }
     },
-    "Не показывайте этот код на ресепшене. Он даёт доступ к вашему аккаунту." : {
+    "Никому не показывайте этот QR-код. Он даёт доступ к вашему аккаунту." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Keep this code private. It grants access to your account. Do not show it at reception."
+            "value" : "Do not share this QR code with anyone. It grants access to your account."
           }
         }
       }

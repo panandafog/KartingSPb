@@ -93,7 +93,7 @@ struct PhoneSignInQRView: View {
                 VStack(spacing: 20) {
                     Label(club, systemImage: "iphone.gen3")
                         .font(.headline)
-                    Text("Не показывайте этот код на ресепшене. Он даёт доступ к вашему аккаунту.")
+                    Text("Никому не показывайте этот QR-код. Он даёт доступ к вашему аккаунту.")
                         .font(.subheadline.weight(.semibold))
                         .padding()
                         .frame(maxWidth: .infinity)
