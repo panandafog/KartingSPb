@@ -25,6 +25,10 @@ final class LiveTimingModel {
     @ObservationIgnored private var listener: Task<Void, Error>?
     @ObservationIgnored private var watchID: UUID?
     @ObservationIgnored private var attemptStarted = Date.distantPast
+    // A reconnect invalidates the displayed snapshot until the source replies,
+    // but repeated short outages must not restart the age of a running board.
+    @ObservationIgnored private var lastRunningChangeAt: Date?
+    @ObservationIgnored private var awaitingChangedStandings = false
     @ObservationIgnored private var lastGridReport = Date.distantPast
     @ObservationIgnored private var lastGridState = ""
     #if DEBUG
@@ -53,6 +57,7 @@ final class LiveTimingModel {
 
     struct PortraitRequest: Equatable {
         let track: RaceTrack
+        let heat: LiveHeat
         let date: Date
         let finished: Bool
     }
@@ -60,7 +65,7 @@ final class LiveTimingModel {
     var portraitRequest: PortraitRequest? {
         guard let scope, origin == .activityBox, scope.signedIntoActivityBox, let race, let date = rankingDate,
               race.drivers.contains(where: { $0.activityBoxPersonID == nil && $0.kart != nil && $0.bestLap != nil }) else { return nil }
-        return .init(track: scope.track, date: date, finished: race.flag == .finished)
+        return .init(track: scope.track, heat: LiveHeat(race), date: date, finished: race.flag == .finished)
     }
 
     func refreshPortraits(_ request: PortraitRequest, accounts: any ActivityBoxAccounts) async {
@@ -140,11 +145,18 @@ final class LiveTimingModel {
         connection == .connected && lastPacketAt.map { Date.now.timeIntervalSince($0) < 45 } == true
     }
 
-    // A socket may answer ping frames without delivering timing data.
-    func recoverSilentFeed(now: Date = .now) {
-        guard let listener, !listener.isCancelled,
-              now.timeIntervalSince(max(attemptStarted, lastPacketAt ?? .distantPast)) >= 45 else { return }
-        EngineerJournal.shared.record("Timing: silent feed, reconnecting")
+    // A healthy socket can keep repeating a frozen running board. Retry it once
+    // and wait for an actual change before treating that board as fresh again.
+    func recoverSilentFeed(now: Date = .now, runningOnly: Bool = false) {
+        guard let listener, !listener.isCancelled else { return }
+        let running = race?.phase(at: now) == .running && race?.drivers.isEmpty == false
+        guard !runningOnly || running else { return }
+        let silent = now.timeIntervalSince(max(attemptStarted, lastPacketAt ?? .distantPast)) >= 45
+        let frozen = running && !awaitingChangedStandings && connection == .connected &&
+            now.timeIntervalSince(max(attemptStarted, lastSnapshotAt ?? .distantPast)) >= 90
+        guard silent || frozen else { return }
+        if frozen { awaitingChangedStandings = true }
+        EngineerJournal.shared.record(frozen ? "Timing: frozen standings, reconnecting" : "Timing: silent feed, reconnecting")
         connection = .reconnecting
         listener.cancel()
     }
@@ -256,8 +268,16 @@ final class LiveTimingModel {
             if let lastPacketAt, receivedAt < lastPacketAt { return }
             lastPacketAt = receivedAt
             if var snapshot {
-                lastSnapshotAt = receivedAt
                 snapshot.identifySession(after: race, at: receivedAt)
+                if lastSnapshotAt == nil, let change = lastRunningChangeAt, snapshot.repeatsStandings(of: race) {
+                    if !awaitingChangedStandings, snapshot.hasFreshStandings(receivedAt: change, at: receivedAt) {
+                        lastSnapshotAt = change
+                    }
+                    return
+                }
+                awaitingChangedStandings = false
+                lastRunningChangeAt = snapshot.phase(at: receivedAt) == .running && !snapshot.drivers.isEmpty ? receivedAt : nil
+                lastSnapshotAt = receivedAt
                 if let race, LiveHeat(race) != LiveHeat(snapshot) {
                     links = LiveBoardLinks()
                     archiveStart = nil
@@ -303,6 +323,8 @@ final class LiveTimingModel {
         lastBoard = nil
         #endif
         race = nil
+        lastRunningChangeAt = nil
+        awaitingChangedStandings = false
         lastPacketAt = nil
         lastSnapshotAt = nil
         archiveStart = nil
@@ -310,6 +332,21 @@ final class LiveTimingModel {
         publicBoard = nil
         links = LiveBoardLinks()
         estimates = LiveLapEstimates()
+    }
+}
+
+private extension LiveRace {
+    // The local lap clock and previous-lap estimates reset with the socket.
+    // They cannot confirm that a provider has resumed publishing results.
+    func repeatsStandings(of old: LiveRace?) -> Bool {
+        guard let old, LiveHeat(self) == LiveHeat(old), flag == old.flag, progress == old.progress,
+              drivers.count == old.drivers.count else { return false }
+        if let startedAt, let prior = old.startedAt, startedAt != prior { return false }
+        return zip(drivers, old.drivers).allSatisfy { row, prior in
+            row.id == prior.id && row.name == prior.name && row.kart == prior.kart && row.position == prior.position &&
+                row.laps == prior.laps && row.lastLap == prior.lastLap && row.bestLap == prior.bestLap &&
+                row.currentLapTime == prior.currentLapTime && row.activityBoxPersonID == prior.activityBoxPersonID
+        }
     }
 }
 
@@ -389,7 +426,7 @@ extension LiveTimingModel {
         let race = board.race
         let header = base + "\nActivity Box M check · board received " + board.received.formatted(.iso8601)
         guard race.drivers.contains(where: { $0.diagnosticWebMemberID != nil }) else { return header + " · no M values" }
-        let actualStart = race.id == self.race?.id ? startedAt : race.startedAt
+        let actualStart = LiveHeat(race) == self.race.map(LiveHeat.init) ? startedAt : race.startedAt
         guard let start = race.rankingSlot ?? actualStart ?? race.startReceivedAt else { return header + " · start unavailable" }
         guard race.drivers.contains(where: { $0.diagnosticWebMemberID != nil && $0.bestLap != nil && $0.kart != nil }) else {
             return header + " · waiting for timed laps"

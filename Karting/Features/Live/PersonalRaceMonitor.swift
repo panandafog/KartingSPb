@@ -377,6 +377,9 @@ extension PersonalRaceMonitor {
 
     func run(library: PilotLibrary, primo: PrimoSession) async {
         while !Task.isCancelled {
+            for (track, model) in boards {
+                model.recoverSilentFeed(runningOnly: engineer.monitoredTrack != track)
+            }
             let candidates = RaceTrack.allCases.compactMap { candidate($0, library: library, primo: primo) }
             let profile = engineer.waitingFor.flatMap {
                 self.profile(for: $0, library: library, primo: primo)

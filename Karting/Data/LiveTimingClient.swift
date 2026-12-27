@@ -130,13 +130,16 @@ struct LiveTimingClient: LiveTimingSource {
                 try await onEvent(.connected(.standard))
                 connected = true
             }
-            if let payload {
+            if let payload, !payload.isEmpty {
                 let race = apex.apply(payload, receivedAt: receivedAt)
                 try await onEvent(.diagnostic("HTTP \(ApexLiveState.diagnosticShape(payload)) parsed=\(race != nil)"))
                 if let race {
                     try await onEvent(.update(receivedAt: receivedAt, race: race == previous ? nil : race))
                     previous = race
                 }
+            } else {
+                // A successful empty poll is a transport heartbeat, not a new grid.
+                try await onEvent(.update(receivedAt: receivedAt, race: nil))
             }
             try await Task.sleep(for: .seconds(10))
         }
