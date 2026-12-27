@@ -2,15 +2,12 @@ import KartingCore
 import Foundation
 
 actor ActivityBoxAccountClient: ActivityBoxAccounts {
-    private struct CachedProfile: Codable {
-        let sessionKey: Data
-        let profile: ActivityBoxProfile
-    }
     let http: any HTTPTransport
     @TaskLocal static var timingRead = false
     var timingSession: (track: RaceTrack, session: ActivityBoxSession)?
     private let keychain: any ActivityBoxTrackStorage
-    private let profileCache: any ActivityBoxTrackStorage
+    let profileCache: ActivityBoxProfileCache
+    var accountReads: [RaceTrack: AccountRead] = [:]
     private let signInCodeStore: any ActivityBoxTrackStorage
     var historicalRankings = HistoricalRankingCache()
     private var pending: [RaceTrack: PendingLogin] = [:]
@@ -40,7 +37,7 @@ actor ActivityBoxAccountClient: ActivityBoxAccounts {
          signInCodeStore: any ActivityBoxTrackStorage = ActivityBoxKeychain(service: "com.panandafog.karting.activitybox.login-codes")) {
         self.http = http
         self.keychain = keychain
-        self.profileCache = profileCache
+        self.profileCache = ActivityBoxProfileCache(storage: profileCache)
         self.signInCodeStore = signInCodeStore
     }
 
@@ -60,18 +57,16 @@ actor ActivityBoxAccountClient: ActivityBoxAccounts {
     }
 
     func cachedAccount(on track: RaceTrack) throws -> ActivityBoxAccount? {
-        guard let session = try savedSession(on: track), let sessionKey = session.profileCacheKey,
-              let data = try? profileCache.load(for: track),
-              let cached = try? JSONDecoder().decode(CachedProfile.self, from: data),
-              cached.sessionKey == sessionKey else { return nil }
+        guard let session = try savedSession(on: track), temporary[track] == nil,
+              let profile = profileCache.profile(for: session, on: track) else { return nil }
         return ActivityBoxAccount(
-            profile: cached.profile, races: [], historyUnavailable: true,
+            profile: profile, races: [], historyUnavailable: true,
             raceLicenseQR: session.raceLicenseQR, raceLicenseSignInCode: raceLicenseSignInCode(for: session, on: track)
         )
     }
 
-    func account(on track: RaceTrack) async throws -> ActivityBoxAccount? {
-        guard let session = try savedSession(on: track), session.deviceToken != nil else { return nil }
+    func loadAccount(_ session: ActivityBoxSession, on track: RaceTrack) async throws -> ActivityBoxAccount? {
+        try Task.checkCancellation()
         async let historyData = get("activity-history.list", session: session, on: track)
         let profile: ActivityBoxProfile
         let action = session.profileAction
@@ -103,10 +98,8 @@ actor ActivityBoxAccountClient: ActivityBoxAccounts {
         }
         try Task.checkCancellation()
         guard let current = try savedSession(on: track) else { return nil }
-        guard current.matchesAuthorization(session), let key = current.profileCacheKey else { throw CancellationError() }
-        if temporary[track] == nil {
-            try? profileCache.save(JSONEncoder().encode(CachedProfile(sessionKey: key, profile: profile)), for: track)
-        }
+        guard current.matchesAuthorization(session) else { throw CancellationError() }
+        if temporary[track] == nil { profileCache.save(profile, for: current, on: track) }
         return ActivityBoxAccount(
             profile: profile, races: races ?? [], historyUnavailable: races == nil,
             raceLicenseQR: current.raceLicenseQR, raceLicenseSignInCode: raceLicenseSignInCode(for: current, on: track)
@@ -130,6 +123,8 @@ actor ActivityBoxAccountClient: ActivityBoxAccounts {
 extension ActivityBoxAccountClient {
     func clearLocalData() throws {
         guard signingIn.isEmpty else { throw ActivityBoxAccountError.busy }
+        for read in accountReads.values { read.task.cancel() }
+        accountReads.removeAll()
         for renewal in renewals.values { renewal.task.cancel() }
         renewals.removeAll()
         pending.removeAll()
@@ -148,6 +143,7 @@ extension ActivityBoxAccountClient {
     func signOut(on track: RaceTrack) throws {
         guard !signingIn.contains(track) else { throw ActivityBoxAccountError.busy }
         try clearAuthorization(on: track)
+        accountReads.removeValue(forKey: track)?.task.cancel()
         renewals.removeValue(forKey: track)?.task.cancel()
         raceLicenseDebug[track] = nil
         pending[track] = nil
@@ -181,7 +177,7 @@ extension ActivityBoxAccountClient {
             return timingSession.session
         }
         guard let data = stored else { return nil }
-        return try JSONDecoder().decode(ActivityBoxSession.self, from: data)
+        return try decodeStoredSession(data, on: track)
     }
 }
 
@@ -375,6 +371,7 @@ extension ActivityBoxAccountClient {
             try Task.checkCancellation()
             if remember {
                 try keychain.save(JSONEncoder().encode(session), for: track)
+                if let renewing { profileCache.renew(from: renewing, to: session, on: track) }
                 if timingSession?.track == track {
                     if renewing == nil { timingSession = nil } else { cacheTimingSession(session, on: track) }
                 }
@@ -390,6 +387,7 @@ extension ActivityBoxAccountClient {
                 temporary[track] = TemporaryLogin(session: session, code: code)
             }
             if renewing == nil {
+                accountReads.removeValue(forKey: track)?.task.cancel()
                 try? profileCache.remove(for: track)
                 portraits.removeAllObjects()
             }
@@ -461,6 +459,7 @@ extension ActivityBoxAccountClient {
         try ActivityBoxSession.validateProfileUpdate(response)
         switch change {
         case .fields:
+            accountReads.removeValue(forKey: track)?.task.cancel()
             try? profileCache.remove(for: track)
         case .photo(let photo):
             portraits.setObject(PortraitBytes(photo), forKey: "\(track.rawValue):\(owner)" as NSString, cost: photo.count)

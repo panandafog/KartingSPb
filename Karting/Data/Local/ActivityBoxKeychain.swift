@@ -8,6 +8,36 @@ protocol ActivityBoxTrackStorage: Sendable {
     func remove(for track: RaceTrack) throws
 }
 
+struct ActivityBoxProfileCache: Sendable {
+    private struct Entry: Codable {
+        let sessionKey: Data
+        let profile: ActivityBoxProfile
+    }
+
+    let storage: any ActivityBoxTrackStorage
+
+    func profile(for session: ActivityBoxSession, on track: RaceTrack) -> ActivityBoxProfile? {
+        guard let key = session.profileCacheKey, let data = try? storage.load(for: track),
+              let entry = try? JSONDecoder().decode(Entry.self, from: data), entry.sessionKey == key else { return nil }
+        return entry.profile
+    }
+
+    func save(_ profile: ActivityBoxProfile, for session: ActivityBoxSession, on track: RaceTrack) {
+        guard let key = session.profileCacheKey else { return }
+        try? storage.save(JSONEncoder().encode(Entry(sessionKey: key, profile: profile)), for: track)
+    }
+
+    // Keep the previous preview across a confirmed token rotation. A separate
+    // login, even with the same device token, must never inherit this profile.
+    func renew(from prior: ActivityBoxSession, to current: ActivityBoxSession, on track: RaceTrack) {
+        guard current.matchesAuthorization(prior), prior.profileCacheKey != current.profileCacheKey,
+              let profile = profile(for: prior, on: track) else { return }
+        save(profile, for: current, on: track)
+    }
+
+    func remove(for track: RaceTrack) throws { try storage.remove(for: track) }
+}
+
 struct ActivityBoxKeychain: ActivityBoxTrackStorage {
     private let service: String
 

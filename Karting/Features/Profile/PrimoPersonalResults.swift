@@ -25,9 +25,7 @@ struct PrimoPersonalResults: View {
             .sheet(isPresented: $card.expanded) {
                 PrimoMemberCardSheet(name: name, portrait: portrait, card: card)
             }
-            .refreshTab(id: attempt, every: 120) {
-                if linkedMemberID == nil || profile == nil { await load() }
-            }
+            .refreshTab(id: attempt, every: 120) { await load() }
             .task(id: card.request) {
                 if linkedMemberID == nil { await card.load { try await session.memberCard() } }
             }
@@ -47,6 +45,13 @@ struct PrimoPersonalResults: View {
                 value("Гонки", profile.races)
                 value("Круги", profile.lapCount)
                 value("Дистанция", profile.distance)
+                if let failure {
+                    HStack {
+                        Text(failure).font(.footnote).foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Повторить") { attempt += 1 }
+                    }
+                }
             } else if let failure {
                 LoadErrorView(message: failure) { attempt += 1 }
             } else {
@@ -92,7 +97,7 @@ struct PrimoPersonalResults: View {
     private func load() async {
         failure = nil
         do {
-            if linkedMemberID == nil, profile == nil { profile = session.lastProfile }
+            if profile == nil { profile = session.profilePreview(linkedMemberID: linkedMemberID) }
             let loaded = try await session.memberProfile(linkedMemberID: linkedMemberID)
             try Task.checkCancellation()
             profile = loaded
@@ -109,6 +114,7 @@ struct PrimoPublishedPilotView: View {
     var body: some View {
         List {
             PrimoPersonalResults(nickname: name, linkedMemberID: memberID)
+                .id(memberID)
         }
         .navigationTitle(name)
         .navigationBarTitleDisplayMode(.inline)

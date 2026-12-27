@@ -21,6 +21,7 @@
 		1D5F5BCF2B6727F9CA4340F4 /* RaceEngineerSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9FE20FA30BEBB2C8F20CB16 /* RaceEngineerSettings.swift */; };
 		1D8A692AC4FB7048ED6B94C2 /* LiveHistoryFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 507D32F3439C0F4EC193915B /* LiveHistoryFile.swift */; };
 		1DA82CA96AE14365D5309A88 /* DriverResultsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6788957B79B61E178E5E415A /* DriverResultsView.swift */; };
+		1F2D00BD7DF53B85605B6083 /* PrimoSessionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B312C1CC9FF51BD7AA46366A /* PrimoSessionTests.swift */; };
 		1F3EB1D7475D8F0F1BFAEC72 /* KartingApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2AB1A5994F47FC5427C2915E /* KartingApp.swift */; };
 		1F9EE835CAB00FDDCD6EB83E /* HeatDetailsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF049D63BCBC103B2F4E0035 /* HeatDetailsTests.swift */; };
 		1FD73A69E3C823567E76E2E2 /* KartChronoArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD2F95FF9C8ADF8B8AF1C818 /* KartChronoArchive.swift */; };
@@ -267,6 +268,7 @@
 		AE698FDC4090FF662AD4548D /* PrimoDebugCabinet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrimoDebugCabinet.swift; sourceTree = "<group>"; };
 		AF4D0A92EB51F8FADC4D8B56 /* DataSourceNotice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DataSourceNotice.swift; sourceTree = "<group>"; };
 		B136AE9B3F03294ED7D424B3 /* RaceActivityPublisher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RaceActivityPublisher.swift; sourceTree = "<group>"; };
+		B312C1CC9FF51BD7AA46366A /* PrimoSessionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrimoSessionTests.swift; sourceTree = "<group>"; };
 		B87003BCD89F33858558F037 /* ActivityBoxLiveTiming.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityBoxLiveTiming.swift; sourceTree = "<group>"; };
 		B8A86048734A6DA1F6ACD234 /* HeatDetails.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeatDetails.swift; sourceTree = "<group>"; };
 		B8DA20E5269ECBAECF5C2BAE /* ClubStatsWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClubStatsWidget.swift; sourceTree = "<group>"; };
@@ -565,6 +567,7 @@
 				BF049D63BCBC103B2F4E0035 /* HeatDetailsTests.swift */,
 				29F49C4E8898F675AA501DC1 /* LiveArchiveTests.swift */,
 				A21817EF59C4415ADB7FEDCF /* LiveTimingTests.swift */,
+				B312C1CC9FF51BD7AA46366A /* PrimoSessionTests.swift */,
 				C796690C5DF02030D2B66ABB /* RaceReliabilityTests.swift */,
 				F6AEBBE5C81F1A96917B6284 /* WidgetIntegrationTests.swift */,
 			);
@@ -771,6 +774,7 @@
 				1F9EE835CAB00FDDCD6EB83E /* HeatDetailsTests.swift in Sources */,
 				B1D07764457A7B58BDF54465 /* LiveArchiveTests.swift in Sources */,
 				EC0AE253F2695254314AD2DA /* LiveTimingTests.swift in Sources */,
+				1F2D00BD7DF53B85605B6083 /* PrimoSessionTests.swift in Sources */,
 				4A08BEAE382036ED2865746A /* RaceReliabilityTests.swift in Sources */,
 				FF7773EFD4963BEB34189D54 /* WidgetIntegrationTests.swift in Sources */,
 			);
@@ -1229,7 +1233,7 @@
 			repositoryURL = "https://github.com/panandafog/KartingCore.git";
 			requirement = {
 				kind = exactVersion;
-				version = 0.20.0;
+				version = 0.20.1;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */
