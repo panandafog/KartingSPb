@@ -2193,7 +2193,7 @@ struct RelatedPilotHistoryTests {
         let ref = try #require(TimingProfileReference(track: .premium, kind: .driver, id: 8))
         let target = Pilot(reference: ref, name: "Driver", nickname: "Racer")
         let start = try #require(races.first?.startedAt)
-        let selected = RacePilotEvidence.relatedRaces(races, targets: [target], start: start, excluding: "current")
+        let selected = PilotLookup(track: .premium, start: start, scope: .publicRace).relatedRaces(races, targets: [target], excluding: "current")
         #expect(selected.map(\.id) == ["win", "near"])
     }
 
@@ -2316,15 +2316,16 @@ struct PilotCalendarTests {
         var driver = DriverResult(id: 1, position: "2", name: "Racer", kart: "7", laps: 10, bestLap: "32.100")
         driver.profile = ref
         var heat = HeatDetails(startedAt: start, drivers: [driver])
-        #expect(heat.confirms(row, for: pilot))
+        let lookup = PilotLookup(track: .premium, start: start, scope: .profile)
+        #expect(lookup.links(for: [pilot], heats: [heat], records: [row]).count == 1)
         heat.startedAt = start.addingTimeInterval(3600)
-        #expect(!heat.confirms(row, for: pilot))
+        #expect(lookup.links(for: [pilot], heats: [heat], records: [row]).isEmpty)
         heat.startedAt = start
         driver.profile = TimingProfileReference(track: .narvskaya, kind: .driver, id: 8)
         heat.drivers.append(driver)
-        #expect(!heat.confirms(row, for: pilot))
+        #expect(lookup.links(for: [pilot], heats: [heat], records: [row]).isEmpty)
         heat.drivers = [driver]
-        #expect(!heat.confirms(row, for: pilot))
+        #expect(lookup.links(for: [pilot], heats: [heat], records: [row]).isEmpty)
     }
 
     @Test func calendarUsesUnlistedDaysAndLeavesTheCurrentVisitUntilLast() throws {
@@ -2336,7 +2337,7 @@ struct PilotCalendarTests {
         let row = TimingProfileResult(id: 1, heat: heat, lapTime: 32100, date: listed, when: "", counterpart: nil, counterpartName: nil)
         let profile = TimingProfile(name: "Racer", lapCount: nil, heatCount: 6, results: [row],
                                     activityDays: [day, previous, listed, previous])
-        #expect(PilotArchiveLinkResolver.unlistedDays(in: profile, excluding: start) == [previous, day])
+        #expect(PilotLookup.unlistedDays(in: profile, excluding: start) == [previous, day])
     }
 
     @Test func gridSearchSharesDaysAndSkipsUnneededOlderDates() throws {
@@ -2349,12 +2350,79 @@ struct PilotCalendarTests {
         func profile(_ days: [Int]) -> TimingProfile {
             TimingProfile(name: "Same", lapCount: nil, heatCount: nil, results: [], activityDays: days.map(day))
         }
-        let plan = PilotArchiveLinkResolver.visitPlan([
+        let plan = PilotLookup(track: .premium, start: start, scope: .publicRace).calendar([
             first: profile([0, 1, 2, 3]), second: profile([2, 2]), third: profile([4, 5])
-        ], excluding: start)
+        ])
         #expect(plan.map { $0.0 } == [day(2), day(1), day(4)])
         #expect(plan.first?.1 == [first, second])
         #expect(plan.last?.1 == [third])
+    }
+
+    private actor ProtocolLog: RaceArchive {
+        let circuit: DemoCircuit
+        let only: Int
+        private(set) var reads: [Int] = []
+
+        init(_ circuit: DemoCircuit, only heat: Int) {
+            self.circuit = circuit
+            only = heat
+        }
+
+        func results(track: RaceTrack, heat: HeatSummary) async throws -> HeatDetails {
+            try await HTTPRequestBudget.current?.consume()
+            reads.append(heat.id)
+            guard heat.id == only else { throw URLError(.notConnectedToInternet) }
+            return try circuit.results(track: track, heat: heat)
+        }
+
+        func history(track: RaceTrack, before cursor: Int?) -> ArchivePage { ArchivePage(days: []) }
+        func publicHistory(track: RaceTrack, before cursor: Int?) -> ArchivePage { ArchivePage(days: []) }
+        func startTime(track: RaceTrack, heatID: Int) -> Date? { nil }
+        func pilotSearchPage(track: RaceTrack, before cursor: Int?) -> (ArchivePage, [Pilot]) { (ArchivePage(days: []), []) }
+        func protocolPilots(track: RaceTrack, heatID: Int) -> [Pilot] { [] }
+    }
+
+    @Test func profileChecksItsOnlyAvailableHeatAndHonorsCancellationAndReadLimits() async throws {
+        let circuit = DemoCircuit(now: Date(timeIntervalSince1970: 1_800_000_000))
+        let account = DemoAccount(circuit: circuit)
+        let race = circuit.races[0]
+        let pilots = [circuit.pilots[0]]
+        let log = ProtocolLog(circuit, only: race.heat.id)
+        let resolver = PilotArchiveLinkResolver(archive: log, accounts: account, catalog: circuit)
+        let records = await account.publishedPilotRecords(on: .premium, during: [race.start...race.start], raceID: nil)
+        let plan = PilotLookup(track: .premium, start: race.start, scope: .profile)
+        let cancelled = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return await resolver.search(plan, pilots: pilots, records: records)
+        }
+        #expect(await cancelled.value.isEmpty)
+        let otherClub = PilotLookup(track: .revo, start: race.start, scope: .profile)
+        #expect(await resolver.search(otherClub, pilots: pilots, records: records).isEmpty)
+        let exhausted = await HTTPRequestBudget.$current.withValue(HTTPRequestBudget(limit: 0)) {
+            await resolver.search(plan, pilots: pilots, records: records)
+        }
+        #expect(exhausted.isEmpty)
+        #expect(await log.reads.isEmpty)
+        let matched = await resolver.search(plan, pilots: pilots, records: records)
+        #expect(matched.map(\.activityBox.id) == ["1"])
+        #expect(await log.reads == [race.heat.id])
+    }
+
+    @Test func historicalLookupConfirmsSharedProtocolOnPublicAndPersonalScreens() async throws {
+        let circuit = DemoCircuit(now: Date(timeIntervalSince1970: 1_800_000_000))
+        let account = DemoAccount(circuit: circuit)
+        let pilots = Array(circuit.pilots.prefix(2))
+        let previous = circuit.races[1].start
+        let records = await account.publishedPilotRecords(on: .premium, during: [previous...previous], raceID: nil)
+        for scope in [PilotLookup.Scope.publicRace, .personalRace] {
+            let log = ProtocolLog(circuit, only: circuit.races[1].heat.id)
+            let resolver = PilotArchiveLinkResolver(archive: log, accounts: account, catalog: circuit)
+            let plan = PilotLookup(track: .premium, start: circuit.races[0].start, scope: scope)
+            let links = await resolver.search(plan, pilots: pilots, records: records)
+            #expect(links.map(\.archive.reference) == pilots.map(\.reference))
+            #expect(links.map(\.activityBox.id) == ["1", "2"])
+            #expect(await log.reads == [circuit.races[1].heat.id])
+        }
     }
 
     @Test func historicalProofRequiresOneHeatAndUnambiguousID() throws {
@@ -2364,13 +2432,14 @@ struct PilotCalendarTests {
         var driver = DriverResult(id: 1, position: "2", name: "Racer", kart: "7", laps: 10, bestLap: "32.100")
         driver.profile = ref
         let heat = HeatDetails(startedAt: row.recordedAt, drivers: [driver])
+        let lookup = PilotLookup(track: .premium, start: nil, scope: .profile)
         let conflicting = try record(id: "456")
         let missing = try record(id: "0")
-        #expect(PilotArchiveLinkResolver.historicalIDs(for: pilot, heats: [heat], records: [row, row]) == ["123"])
-        #expect(PilotArchiveLinkResolver.historicalIDs(for: pilot, heats: [heat, heat], records: [row]).isEmpty)
-        #expect(PilotArchiveLinkResolver.historicalIDs(for: pilot, heats: [heat], records: [row, conflicting]).isEmpty)
-        #expect(PilotArchiveLinkResolver.historicalIDs(for: pilot, heats: [heat], records: [missing, row]).isEmpty)
-        #expect(PilotArchiveLinkResolver.historicalIDs(for: pilot, heats: [heat], records: [missing]).isEmpty)
+        #expect(lookup.links(for: [pilot], heats: [heat], records: [row, row]).map(\.activityBox.id) == ["123"])
+        #expect(lookup.links(for: [pilot], heats: [heat, heat], records: [row]).isEmpty)
+        #expect(lookup.links(for: [pilot], heats: [heat], records: [row, conflicting]).isEmpty)
+        #expect(lookup.links(for: [pilot], heats: [heat], records: [missing, row]).isEmpty)
+        #expect(lookup.links(for: [pilot], heats: [heat], records: [missing]).isEmpty)
     }
 
     @Test func rejectsMultipleHeatsAndInconsistentIDs() throws {
@@ -2383,11 +2452,11 @@ struct PilotCalendarTests {
         }
         let other = try record(id: "456")
         let missing = try record(id: "0")
-        #expect(PilotArchiveLinkResolver.calendarMatches([row, row], results: [result(1)])[1]?.pilotID == "123")
-        #expect(PilotArchiveLinkResolver.calendarMatches([row], results: [result(1), result(2)]).isEmpty)
-        #expect(PilotArchiveLinkResolver.calendarMatches([row, other], results: [result(1)]).isEmpty)
-        #expect(PilotArchiveLinkResolver.calendarMatches([row, missing], results: [result(1)]).isEmpty)
-        #expect(PilotArchiveLinkResolver.calendarMatches([missing], results: [result(1)]).isEmpty)
+        #expect(PilotLookup.calendarMatches([row, row], results: [result(1)])[1]?.pilotID == "123")
+        #expect(PilotLookup.calendarMatches([row], results: [result(1), result(2)]).isEmpty)
+        #expect(PilotLookup.calendarMatches([row, other], results: [result(1)]).isEmpty)
+        #expect(PilotLookup.calendarMatches([row, missing], results: [result(1)]).isEmpty)
+        #expect(PilotLookup.calendarMatches([missing], results: [result(1)]).isEmpty)
     }
 }
 

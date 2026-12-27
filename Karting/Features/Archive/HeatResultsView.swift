@@ -123,44 +123,26 @@ struct HeatResultsView: View {
 
     private func linkRacePilots(_ lookup: PortraitLookup, race: RaceResultPresentation, records: [ActivityBoxPilotRanking],
                                 searchHistory: Bool) async {
-        var historyChecks = 2
+        var known = [PilotLink]()
+        var targets = [Pilot]()
         for result in race.drivers {
             guard !Task.isCancelled, library.hasActivityBoxSession(on: lookup.track) else { return }
             let identity = pilot(for: result, in: race).identity
             guard let archive = identity.archive, library.activityBoxPilot(for: archive.reference) == nil else { continue }
-            if let known = identity.activityBox, library.allowsAutoLink(known) {
-                library.rememberConfirmed([PilotLink(archive: archive, activityBox: known)], on: known.track)
-                continue
+            if let box = identity.activityBox, library.allowsAutoLink(box) {
+                known.append(PilotLink(archive: archive, activityBox: box))
+            } else if identity.activityBox == nil {
+                targets.append(archive)
             }
-            guard searchHistory, let finish = PilotRaceMatch.Finish(result) else { continue }
-            let names = [finish.name, archive.name, archive.nickname].compactMap { $0 }
-            let hasCandidate = records.contains { entry in
-                entry.pilotID != nil && names.contains { entry.displayName.caseInsensitiveCompare($0) == .orderedSame }
-            }
-            if !hasCandidate {
-                guard historyChecks > 0 else { continue }
-                historyChecks -= 1
-            }
-            let match = ArchiveRacePilotLookup(track: lookup.track, startedAt: lookup.start, finish: finish)
-            await PilotPresentation.linkVerifiedArchiveProfile(archive, matchedBy: match, raceID: lookup.raceID,
-                                                               services: services, library: library, published: records,
-                                                               searchOtherRaces: !hasCandidate)
         }
-        guard searchHistory, !Task.isCancelled, lookup == portraitLookup else { return }
-        let targets = race.drivers.compactMap { driver -> Pilot? in
-            let identity = pilot(for: driver, in: race).identity
-            return identity.activityBox == nil ? identity.archive : nil
-        }
-        let links = await RacePilotEvidence.historyLinks(for: targets, on: lookup.track, start: lookup.start,
-                                                         excluding: lookup.raceID, services: services)
+        guard lookup == portraitLookup else { return }
+        library.rememberConfirmed(known, on: lookup.track)
+        guard searchHistory, !targets.isEmpty, !Task.isCancelled else { return }
+        let plan = PilotLookup(track: lookup.track, start: lookup.start, scope: lookup.raceID == nil ? .publicRace : .personalRace)
+        let links = await RacePilotEvidence.historyLinks(for: targets, lookup: plan, excluding: lookup.raceID,
+                                                         services: services, records: records)
         guard !Task.isCancelled, lookup == portraitLookup else { return }
         library.rememberConfirmed(links, on: lookup.track)
-        guard case .archive = destination else { return }
-        let remaining = targets.filter { library.activityBoxPilot(for: $0.reference) == nil }
-        let resolver = PilotArchiveLinkResolver(archive: services.archive, accounts: services.activityBoxAccounts, catalog: services.pilots)
-        let calendar = await resolver.calendarLinks(for: remaining, on: lookup.track, excluding: lookup.start)
-        guard !Task.isCancelled, lookup == portraitLookup else { return }
-        library.rememberConfirmed(calendar, on: lookup.track)
     }
 
     private func resultsList(_ details: RaceResultPresentation) -> some View {
