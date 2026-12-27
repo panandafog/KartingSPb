@@ -68,3 +68,39 @@ struct ClubOverviewWidget: Widget {
         .supportedFamilies([.systemLarge])
     }
 }
+
+struct ClubLatestWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: ClubWidgetStats.latestKind, provider: StatsProvider()) { entry in
+            ClubStatsEntryView(stats: entry.stats, style: .latest)
+                .containerBackground(for: .widget) { Color(red: 0.09, green: 0.095, blue: 0.11) }
+        }
+        .configurationDisplayName("Latest result")
+        .description("Latest time with the lap number, finishing position or kart when available.")
+        .supportedFamilies([.systemSmall])
+    }
+}
+
+struct ClubConsistencyWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: ClubWidgetStats.consistencyKind, provider: StatsProvider()) { entry in
+            ClubStatsEntryView(stats: entry.stats, style: .consistency)
+                .containerBackground(for: .widget) { Color(red: 0.09, green: 0.095, blue: 0.11) }
+        }
+        .configurationDisplayName("Consistency")
+        .description("Time spread across up to eight results. Taller bars mean faster times.")
+        .supportedFamilies([.systemMedium])
+    }
+}
+
+struct ClubTopWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: ClubWidgetStats.topKind, provider: StatsProvider()) { entry in
+            ClubStatsEntryView(stats: entry.stats, style: .top)
+                .containerBackground(for: .widget) { Color(red: 0.09, green: 0.095, blue: 0.11) }
+        }
+        .configurationDisplayName("Personal top 3")
+        .description("Your three fastest times among the last eight results.")
+        .supportedFamilies([.systemMedium])
+    }
+}

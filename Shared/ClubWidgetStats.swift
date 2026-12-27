@@ -5,7 +5,10 @@ struct ClubWidgetStats: Codable, Equatable, Sendable {
     static let kind = "ClubStatistics"
     static let paceKind = "ClubPace"
     static let overviewKind = "ClubOverview"
-    static let kinds = [kind, paceKind, overviewKind]
+    static let latestKind = "ClubLatest"
+    static let consistencyKind = "ClubConsistency"
+    static let topKind = "ClubTop"
+    static let kinds = [kind, paceKind, overviewKind, latestKind, consistencyKind, topKind]
     static let limit = 8
     static let group = "group.com.panandafog.karting"
     static let key = "selectedClubStats.v1"
@@ -62,5 +65,18 @@ struct ClubWidgetStats: Codable, Equatable, Sendable {
         guard let defaults, read(from: defaults) != value else { return false }
         defaults.set(value.flatMap { try? JSONEncoder().encode($0) }, forKey: key)
         return true
+    }
+}
+
+extension ClubWidgetStats {
+    var fastestThree: [Sample] {
+        // Most recent first for identical times.
+        Array(recent.reversed().sorted { $0.milliseconds < $1.milliseconds }.prefix(3))
+    }
+
+    var timeRange: ClosedRange<Int>? {
+        let times = recent.map(\.milliseconds)
+        guard times.count > 1, let low = times.min(), let high = times.max() else { return nil }
+        return low ... high
     }
 }

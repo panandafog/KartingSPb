@@ -25,3 +25,10 @@
 "vs previous" = "к пред.";
 "More results needed for a trend" = "Для графика нужно два результата";
 "Podiums" = "Подиумы";
+"Latest result" = "Последний результат";
+"Consistency" = "Стабильность";
+"Personal top 3" = "Мой топ-3";
+"Latest time with the lap number, finishing position or kart when available." = "Последнее время и номер круга, место или карт, если они известны.";
+"Time spread across up to eight results. Taller bars mean faster times." = "Разброс времени за последние восемь результатов. Чем выше столбец, тем быстрее круг.";
+"Your three fastest times among the last eight results." = "Три лучших времени из восьми последних результатов.";
+"Spread, s" = "Разброс, с";

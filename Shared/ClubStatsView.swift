@@ -1,7 +1,7 @@
 import SwiftUI
 import WidgetKit
 
-enum ClubWidgetStyle { case summary, pace, overview }
+enum ClubWidgetStyle { case summary, pace, overview, latest, consistency, top }
 
 struct ClubStatsView: View {
     let family: WidgetFamily
@@ -16,13 +16,20 @@ struct ClubStatsView: View {
                 Image(systemName: "flag.checkered").foregroundStyle(accent).widgetAccentable()
                 Text(verbatim: stats?.club ?? "Karting SPb")
                     .font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.7)
-                if style == .pace, let stats, !stats.recent.isEmpty {
+                if [.pace, .consistency, .top].contains(style), let stats, !stats.recent.isEmpty {
                     Spacer(minLength: 0)
                     seriesTitle(stats)
                 }
             }
-            if let stats, stats.hasStats, style != .summary, !stats.recent.isEmpty {
-                if style == .pace { pace(stats) } else { overview(stats) }
+            if let stats, style != .summary, let last = stats.recent.last {
+                switch style {
+                case .pace: pace(stats)
+                case .overview: overview(stats)
+                case .latest: latest(stats, last)
+                case .consistency: consistency(stats)
+                case .top: podium(stats)
+                case .summary: EmptyView()
+                }
             } else {
                 Spacer(minLength: 0)
                 if let stats, stats.hasStats {
@@ -184,5 +191,83 @@ struct ClubStatsView: View {
             Circle().fill(accent).frame(width: 8, height: 8).position(points.last ?? .zero)
         }.widgetAccentable().accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(verbatim: samples.map(\.time).joined(separator: ", ")))
+    }
+}
+
+private extension ClubStatsView {
+    func latest(_ stats: ClubWidgetStats, _ last: ClubWidgetStats.Sample) -> some View {
+        let badge = last.position.map { "P\($0)" } ?? last.kart.map { "№\($0)" }
+        return VStack(alignment: .leading, spacing: 3) {
+            Spacer(minLength: 0)
+            hero(stats.lastSession ? "Last lap" : "Last race best", last.time)
+            Spacer(minLength: 0)
+            HStack(spacing: 4) {
+                Text(verbatim: last.label).foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+                if let badge {
+                    Text(verbatim: badge).bold().padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(accent.opacity(0.2), in: Capsule())
+                }
+            }.font(.caption.monospacedDigit())
+        }
+    }
+
+    @ViewBuilder func consistency(_ stats: ClubWidgetStats) -> some View {
+        if let range = stats.timeRange {
+            let series = stats.recent
+            let span = range.upperBound - range.lowerBound
+            HStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: 5) {
+                    hero("Spread, s", String(format: "%.3f", Double(span) / 1000))
+                    average(stats)
+                }
+                VStack(spacing: 6) {
+                    GeometryReader { proxy in
+                        HStack(alignment: .bottom, spacing: 4) {
+                            ForEach(series.indices, id: \.self) { i in
+                                let ms = series[i].milliseconds
+                                let ratio = span == 0 ? 1 : CGFloat(range.upperBound - ms) / CGFloat(span)
+                                let color = ms == range.lowerBound ? Color.mint : ms == range.upperBound ? .pink : accent
+                                Capsule().fill(color)
+                                    .frame(maxWidth: 18)
+                                    .frame(height: proxy.size.height * (0.18 + ratio * 0.82))
+                            }
+                        }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text(verbatim: series.map(\.time).joined(separator: ", ")))
+                    HStack(spacing: 4) {
+                        Text(verbatim: ClubWidgetStats.time(range.lowerBound)).foregroundStyle(.mint)
+                        if span > 0 {
+                            Text("–").foregroundStyle(.secondary)
+                            Text(verbatim: ClubWidgetStats.time(range.upperBound)).foregroundStyle(.pink)
+                        }
+                    }.font(.caption.monospacedDigit().bold())
+                }.padding(.top, 6).frame(maxWidth: .infinity)
+            }
+        } else {
+            pace(stats)
+        }
+    }
+
+    func podium(_ stats: ClubWidgetStats) -> some View {
+        let top = stats.fastestThree
+        let colors = [accent, Color(red: 0.73, green: 0.79, blue: 0.87), Color(red: 0.86, green: 0.59, blue: 0.41)]
+        return HStack(alignment: .bottom, spacing: 6) {
+            ForEach([1, 0, 2].filter { $0 < top.count }, id: \.self) { index in
+                VStack(spacing: 3) {
+                    Text(verbatim: top[index].label).font(.caption2).foregroundStyle(.secondary)
+                    Text(verbatim: top[index].time).font(.system(size: 21, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                    Text(verbatim: String(index + 1)).font(.headline.bold())
+                        .foregroundStyle(.black).frame(maxWidth: .infinity)
+                        .frame(height: CGFloat(44 - 11 * index))
+                        .background(colors[index], in: RoundedRectangle(cornerRadius: 7))
+                }
+                .frame(maxWidth: .infinity)
+                .accessibilityElement(children: .combine)
+                .accessibilitySortPriority(Double(3 - index))
+            }
+        }.frame(maxHeight: .infinity, alignment: .bottom)
     }
 }

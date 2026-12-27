@@ -13,6 +13,7 @@ Karting SPb brings together timing APIs and public race archives from karting cl
 - Driver profiles, favorites, and driver and kart leaderboards.
 - Small and medium **My statistics** Home Screen widgets follow the last club selected in the app. Open the app to refresh results. Primo shows the best lap from the latest race.
 - **My pace** shows the latest time, change from the previous result, and a chart with the average of up to eight results. Faster times appear higher. **Driver overview** adds club totals and the three most recent results. Each point represents a race best, or an individual lap from the latest race at Primo. The charts appear once two results are available.
+- **Latest result** shows the newest time with its race date or lap number. **Consistency** shows the gap between the fastest and slowest of up to eight recent results. Taller bars indicate faster times. **Personal top 3** ranks your three fastest times from the same series.
 
 The iOS app supports Drive, Narvskaya, Premium, Pulkovo, Revo, and Primo Karting. Data coverage varies by track. Public sources include the [Kart Chrono archive for Drive](https://rodeodrive.kartchrono.com/archive/) and the [Saint Petersburg karting timing archive](https://timing.batyrshin.name/).
 

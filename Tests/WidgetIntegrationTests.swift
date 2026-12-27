@@ -74,25 +74,33 @@ final class WidgetIntegrationTests: XCTestCase {
         XCTAssertEqual(ClubWidgetStats.delta(-335), "−0.335")
         let one = ClubWidgetStats(club: "Drive", best: "32.605", linked: true, samples: Array(samples.suffix(1)))
         XCTAssertNil(one.average)
+        XCTAssertNil(one.timeRange)
+        XCTAssertEqual(pit.timeRange, 32605 ... 34140)
+        XCTAssertEqual(primo.timeRange, 63125 ... 63125)
+        XCTAssertEqual(pit.fastestThree.map(\.milliseconds), [32605, 32854, 32940])
+        XCTAssertEqual(primo.fastestThree.map(\.label), ["#2", "#1"])
+        XCTAssertTrue([ClubWidgetStats.latestKind, ClubWidgetStats.consistencyKind, ClubWidgetStats.topKind]
+            .allSatisfy(ClubWidgetStats.kinds.contains))
         for language in ["ru", "en"] {
             let url = try XCTUnwrap(Bundle.main.builtInPlugInsURL).appendingPathComponent("RaceWidget.appex/\(language).lproj")
             let strings = try XCTUnwrap(Bundle(url: url))
-            for key in ["My pace", "Driver overview", "Podiums", "Average", "Race bests"] {
+            for key in ["My pace", "Latest result", "Consistency", "Personal top 3", "Spread, s", "Driver overview", "Podiums", "Average", "Race bests"] {
                 XCTAssertNotEqual(strings.localizedString(forKey: key, value: "missing", table: nil), "missing")
             }
             for (name, stats) in [("pit", pit), ("primo", primo), ("one", one), ("empty", ClubWidgetStats(club: "Drive"))] {
-                for style in [ClubWidgetStyle.pace, .overview] {
-                    let height: CGFloat = style == .pace ? 155 : 345
-                    let view = ClubStatsView(family: style == .pace ? .systemMedium : .systemLarge,
+                for style in [ClubWidgetStyle.pace, .overview, .latest, .consistency, .top] {
+                    let height: CGFloat = style == .overview ? 345 : 155
+                    let width: CGFloat = style == .latest ? 155 : 329
+                    let view = ClubStatsView(family: style == .latest ? .systemSmall : style == .overview ? .systemLarge : .systemMedium,
                                              stats: stats, strings: strings, style: style)
                         .padding(16).background(Color(red: 0.09, green: 0.095, blue: 0.11))
                         .environment(\.locale, Locale(identifier: language))
                         .environment(\.colorScheme, .dark)
                     let renderer = ImageRenderer(content: view)
-                    renderer.proposedSize = .init(width: 329, height: height)
+                    renderer.proposedSize = .init(width: width, height: height)
                     renderer.scale = 2
                     let image = try XCTUnwrap(renderer.uiImage)
-                    XCTAssertEqual(image.size, CGSize(width: 329, height: height))
+                    XCTAssertEqual(image.size, CGSize(width: width, height: height))
                     let file = XCTAttachment(image: image)
                     file.name = "\(language)-\(name)-\(style)"
                     file.lifetime = .keepAlways

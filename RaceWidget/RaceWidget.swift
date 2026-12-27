@@ -9,6 +9,9 @@ struct KartingWidgets: WidgetBundle {
         ClubStatsWidget()
         ClubPaceWidget()
         ClubOverviewWidget()
+        ClubLatestWidget()
+        ClubConsistencyWidget()
+        ClubTopWidget()
     }
 }
 
