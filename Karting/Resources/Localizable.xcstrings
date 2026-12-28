@@ -1255,6 +1255,17 @@
         }
       }
     },
+    "Остановить пример" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop sample"
+          }
+        }
+      }
+    },
     "Остановить проверку" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1563,6 +1574,17 @@
         }
       }
     },
+    "Озвучивает" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Current voice"
+          }
+        }
+      }
+    },
     "Озвучивать" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1625,6 +1647,105 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Final two laps"
+          }
+        }
+      }
+    },
+    "Стиль речи" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speech style"
+          }
+        }
+      }
+    },
+    "Целые и доли" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Decimal"
+          }
+        }
+      }
+    },
+    "Коротко" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Concise"
+          }
+        }
+      }
+    },
+    "Сначала время" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lap time first"
+          }
+        }
+      }
+    },
+    "Командный" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Team radio"
+          }
+        }
+      }
+    },
+    "Подробно" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Detailed"
+          }
+        }
+      }
+    },
+    "Мужской · GigaEdge" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Male · GigaEdge"
+          }
+        }
+      }
+    },
+    "Женский · GigaEdge" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Female · GigaEdge"
+          }
+        }
+      }
+    },
+    "Фразы синтезированы заранее и хранятся на iPhone. Для озвучки интернет не нужен." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "These phrases are synthesized in advance and stored on your iPhone. Speech works offline."
           }
         }
       }
@@ -2609,6 +2730,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ · no ivId"
+          }
+        }
+      }
+    },
+    "%@ · Стандартный" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · Standard"
+          }
+        }
+      }
+    },
+    "%@ · Улучшенный" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · Enhanced"
+          }
+        }
+      }
+    },
+    "%@ · Премиум" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · Premium"
           }
         }
       }
@@ -3948,6 +4102,17 @@
         }
       }
     },
+    "Выбранный голос недоступен. После загрузки он включится снова." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The selected voice is unavailable. It will be used again once downloaded."
+          }
+        }
+      }
+    },
     "Выбранный круг" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4405,6 +4570,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Drive uses Kart Chrono for race results and live timing, and %@ for profiles and rankings."
+          }
+        }
+      }
+    },
+    "Голоса Siri недоступны для объявлений. Попробуйте загрузить улучшенный или премиальный голос." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siri voices are unavailable for race announcements. Try downloading an Enhanced or Premium voice."
+          }
+        }
+      }
+    },
+    "Настройки iPhone → Универсальный доступ → Чтение вслух → Голоса" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone Settings → Accessibility → Read & Speak → Voices"
+          }
+        }
+      }
+    },
+    "Настройки iPhone → Универсальный доступ → Устный контент → Голоса" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone Settings → Accessibility → Spoken Content → Voices"
           }
         }
       }
@@ -6575,6 +6773,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "no"
+          }
+        }
+      }
+    },
+    "Недоступен" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unavailable"
           }
         }
       }

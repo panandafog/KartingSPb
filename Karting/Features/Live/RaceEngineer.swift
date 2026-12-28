@@ -45,6 +45,7 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
     @ObservationIgnored private var synthesizer: AVSpeechSynthesizer?
     @ObservationIgnored private var current: ObjectIdentifier?
     @ObservationIgnored private var active = false
+    @ObservationIgnored private var previewUsers = 0
     @ObservationIgnored private var interrupted = false
     @ObservationIgnored private var missingFeed = false
     @ObservationIgnored private var lastOutputRetry = Date.distantPast
@@ -213,12 +214,25 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
         player?.stop()
         guard active else { return }
         active = false
-        audio.deactivate()
+        if previewUsers == 0 { audio.deactivate() }
         journal.record("Audio: released")
     }
 }
 
 extension RaceEngineer {
+    // A user-requested sample can use the speaker in silent mode. It shares the
+    // playback session, but never changes headphone checks for race announcements.
+    func beginVoicePreview() throws {
+        if !active && previewUsers == 0 { try audio.activate() }
+        previewUsers += 1
+    }
+
+    func endVoicePreview() {
+        guard previewUsers > 0 else { return }
+        previewUsers -= 1
+        if !active && previewUsers == 0 { audio.deactivate() }
+    }
+
     // A Bluetooth handoff can stop the output graph without an interruption callback.
     func recoverOutput() {
         guard hasSession, !outputRunning, !interrupted, current == nil, allowedRoute,
@@ -228,7 +242,7 @@ extension RaceEngineer {
         if !active { issue = prepareAudio(); return }
         journal.audio("PCM: recovering stopped output, ready=\(player.ready)")
         if introductionPending || waitingFor != nil {
-            player.acknowledgeWait { allowedRoute && !interrupted }
+            player.acknowledgeWait(speed: settings.playbackRate) { allowedRoute && !interrupted }
             if player.outputRunning && player.ready { issue = nil }
         } else if entry != nil && player.ready {
             introductionPending = true
@@ -315,7 +329,7 @@ extension RaceEngineer {
                 active = true
                 journal.audio("Audio: active")
                 if waitingFor != nil && usePreparedSpeech {
-                    player?.acknowledgeWait { allowedRoute && !interrupted }
+                    player?.acknowledgeWait(speed: settings.playbackRate) { allowedRoute && !interrupted }
                 }
                 prepareVoice()
             } catch {
@@ -372,7 +386,9 @@ extension RaceEngineer {
         #endif
         player?.cancelAnnouncement()
         journal.record("Speech: requesting system voice")
-        guard let utterance = audio.makeUtterance(settings, text) else {
+        var speechSettings = settings
+        if let pinned = player?.resolvedVoiceID { speechSettings.voiceID = pinned }
+        guard let utterance = audio.makeUtterance(speechSettings, text) else {
             journal.record("Speech: voice unavailable")
             if !hasSession { releaseAudio() }
             return String(localized: "Выбранный голос недоступен.")

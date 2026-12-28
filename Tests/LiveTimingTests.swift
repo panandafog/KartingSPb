@@ -1506,7 +1506,7 @@ struct PersonalRaceTests {
         let engineer = RaceEngineer(settings: settings, audio: .stub { [.builtInSpeaker] })
         #expect(engineer.settings.requiresHeadphones)
         let utterance = try #require(engineer.settings.sampleUtterance())
-        #expect(utterance.speechString.contains("32 point 8 5"))
+        #expect(utterance.speechString == "Position 3. 32 point 8.")
         var short = settings
         short.timeFormat = .init(precision: .tenths, rounding: .up)
         #expect(short.sampleUtterance()?.speechString == "Position 3. 32 point 9.")
@@ -1742,7 +1742,7 @@ struct PersonalRaceTests {
         row.laps = 7
         row.lastLap = 31_990
         row.bestLap = 31_990
-        #expect(events.next(sample(row), settings: settings) == "Позиция 2. 31 точка 9 9.")
+        #expect(events.next(sample(row), settings: settings) == "Второе место. Тридцать две ровно.")
     }
 
     @Test func engineerSpeaksOnlyNewLapsAndOneFinish() {
@@ -1757,8 +1757,7 @@ struct PersonalRaceTests {
         row.laps = 7
         row.lastLap = 32_040
         let text = events.next(sample(row), settings: settings)
-        #expect(text?.contains("32 точка 0 4") == true)
-        #expect(text?.contains("Быстрее на") == true)
+        #expect(text == "Второе место. Тридцать две ровно. На полсекунды быстрее.")
         #expect(events.next(sample(row), settings: settings) == nil)
         let finish = sample(row, flag: .finished)
         #expect(events.next(finish, settings: settings)?.contains("Финиш") == true)

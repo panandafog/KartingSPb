@@ -18,6 +18,21 @@ struct EngineerSettings: Codable, Equatable {
     var requiresHeadphones: Bool { automaticStart && headphonesOnly }
     var language = Bundle.main.preferredLocalizations.first == "ru" ? "ru" : "en"
     var voiceID = ""
+    private var otherLanguageVoiceID: String?
+
+    mutating func selectLanguage(_ newLanguage: String) {
+        guard newLanguage != language else { return }
+        let previous = voiceID
+        voiceID = otherLanguageVoiceID ?? ""
+        otherLanguageVoiceID = previous
+        language = newLanguage
+    }
+
+    private var russianStylePreference: RussianEngineerStyle?
+    var russianStyle: RussianEngineerStyle {
+        get { russianStylePreference ?? .concise }
+        set { russianStylePreference = newValue }
+    }
     var rate = 0.50
     var frequency = 1
     // Older saved settings predate configurable time announcements.
@@ -55,12 +70,12 @@ struct EngineerTimeFormat: Codable, Equatable {
     }
     enum Rounding: String, Codable, CaseIterable { case nearest, down, up }
 
-    var precision: Precision = .hundredths
+    var precision: Precision = .tenths
     var rounding: Rounding = .nearest
 
     // Round the positive duration once. A gap that becomes zero should not
     // produce an announcement such as "faster by zero".
-    func text(_ milliseconds: Int, point: String = ".", digitSeparator: String = "") -> String? {
+    func rounded(_ milliseconds: Int) -> (seconds: Int, fraction: Int)? {
         guard milliseconds > 0 else { return nil }
         let step = precision.rawValue
         let (whole, remainder) = milliseconds.quotientAndRemainder(dividingBy: step)
@@ -71,10 +86,14 @@ struct EngineerTimeFormat: Codable, Equatable {
         }
         let units = whole + (increment ? 1 : 0)
         guard units > 0 else { return nil }
-        if precision == .seconds { return String(units) }
+        let (seconds, fraction) = units.quotientAndRemainder(dividingBy: 1_000 / step)
+        return (seconds, fraction)
+    }
 
-        let scale = 1_000 / step
-        let (seconds, fraction) = units.quotientAndRemainder(dividingBy: scale)
+    func text(_ milliseconds: Int, point: String = ".", digitSeparator: String = "") -> String? {
+        guard let (seconds, fraction) = rounded(milliseconds) else { return nil }
+        if precision == .seconds { return String(seconds) }
+        let scale = 1_000 / precision.rawValue
         // Prefixing with the scale preserves all leading zeroes, e.g. 104 → 04.
         let digits = String(scale + fraction).dropFirst().map(String.init)
         return String(seconds) + point + digits.joined(separator: digitSeparator)
@@ -191,24 +210,42 @@ extension PersonalRace {
 struct EngineerPhrases {
     let settings: EngineerSettings
 
-    var waiting: String { phrase("Жду ваш заезд") }
+    private var russian: RussianEngineerSpeech? {
+        settings.language == "ru" ? RussianEngineerSpeech(style: settings.russianStyle, format: settings.timeFormat) : nil
+    }
+
+    private var team: Bool { russian?.style == .team }
+    var waiting: String { team ? "Ждём старта" : phrase("Жду ваш заезд") }
     var listening: String { phrase("Жду появления на табло") }
     var disconnected: String { phrase("Нет связи с табло") }
     var introduction: String { phrase("Гоночный инженер на связи") }
     var yellow: String { phrase("На круге был жёлтый флаг") }
+    private var personalBest: String { team ? "Наш лучший круг в заезде" : phrase("Личный рекорд заезда") }
+    private var lastLap: String { team ? "Уходим на последний круг" : phrase("Последний круг") }
+    private var aheadLabel: String { phrase("До пилота впереди") }
+    private var behindLabel: String { team ? "Наш отрыв" : phrase("Отрыв от следующего") }
+    private var bestLabel: String { russian != nil ? "До своего лучшего круга" : phrase("От лучшего") }
 
-    // Keep multi-word cues together. Whole seconds beyond the cache can be read digit by digit.
     var essentialVocabulary: [String] {
-        var words = [introduction] + ["Позиция", "точка"].map(phrase) + (0...9).map(String.init)
-            + ["Финиш", "Лучший круг", "Личный рекорд заезда", "Быстрее на", "Медленнее на",
-               "Последний круг", "Осталось два круга"].map(phrase)
-        if settings.calls.contains(.positionChange) { words += ["Плюс", "Минус"].map(phrase) }
-        if settings.calls.contains(.ahead) { words.append(phrase("До пилота впереди")) }
-        if settings.calls.contains(.behind) { words.append(phrase("Отрыв от следующего")) }
-        if settings.calls.contains(.bestDelta) { words.append(phrase("От лучшего")) }
+        var words = [introduction, phrase("Финиш"), phrase("Лучший круг"), personalBest, lastLap, phrase("Осталось два круга")]
+        if let russian {
+            words += russian.vocabulary
+        } else {
+            words += ["Позиция", "точка", "Быстрее на", "Медленнее на"].map(phrase) + (0...9).map(String.init)
+            if settings.calls.contains(.positionChange) { words += ["Плюс", "Минус"].map(phrase) }
+        }
+        if settings.calls.contains(.ahead) { words.append(aheadLabel) }
+        if settings.calls.contains(.behind) { words.append(behindLabel) }
+        if settings.calls.contains(.bestDelta) { words.append(bestLabel) }
         if settings.calls.contains(.yellow) { words.append(yellow) }
         return words
     }
+
+    var additionalVocabulary: [String] {
+        russian == nil ? (10...60).map(String.init) : RussianEngineerSpeech.groups
+    }
+
+    var waitingVocabulary: [String] { [waiting, introduction, listening, disconnected] }
 
     private func phrase(_ key: String) -> String {
         if settings.language == "ru" { return key }
@@ -216,48 +253,77 @@ struct EngineerPhrases {
         return (bundle ?? .main).localizedString(forKey: key, value: nil, table: nil)
     }
 
-    private func time(_ milliseconds: Int) -> String? {
+    private func englishTime(_ milliseconds: Int) -> String? {
         settings.timeFormat.text(milliseconds, point: " \(phrase("точка")) ", digitSeparator: " ")
     }
 
-    private func position(_ row: LiveDriver) -> String? {
+    private func position(_ row: LiveDriver, finish: Bool = false) -> String? {
         guard settings.position, let place = row.position, place > 0 else { return nil }
+        if let russian { return russian.position(place, finish: finish) }
         return phrase("Позиция") + " \(place)"
+    }
+
+    private func assembled(_ parts: [String]) -> String {
+        parts.map { $0.prefix(1).uppercased() + $0.dropFirst() + "." }.joined(separator: " ")
+    }
+
+    private func lapTime(_ last: Int, best: Bool = false) -> String? {
+        if let russian { return russian.lapTime(last, best: best) }
+        return englishTime(last)
+    }
+
+    private func interval(_ gap: Int) -> String? {
+        if let russian { return russian.interval(gap) }
+        return englishTime(gap)
+    }
+
+    private func comparison(_ change: Int) -> String? {
+        if let russian { return russian.comparison(change) }
+        guard let difference = englishTime(abs(change)) else { return nil }
+        return phrase(change < 0 ? "Быстрее на" : "Медленнее на") + " " + difference
     }
 
     func lap(_ row: LiveDriver, previous: Int?, record: Bool, remaining: Int?,
              oldPosition: Int? = nil, ahead: Int? = nil, behind: Int? = nil) -> String? {
-        var parts = [position(row)].compactMap { $0 }
+        var placement = [position(row)].compactMap { $0 }
         if settings.calls.contains(.positionChange), let oldPosition, oldPosition > 0,
            let place = row.position, place > 0, oldPosition != place {
-            let change = place < oldPosition ? phrase("Плюс") : phrase("Минус")
-            parts.append(change + " " + String(abs(place - oldPosition)))
+            if let russian {
+                placement.append(russian.movement(oldPosition - place))
+            } else {
+                placement.append(phrase(place < oldPosition ? "Плюс" : "Минус") + " " + String(abs(place - oldPosition)))
+            }
         }
-        if record { parts.append(phrase("Личный рекорд заезда")) }
+        let timeFirst = russian?.style == .timeFirst
+        var parts = timeFirst ? [] : placement
+        if record && !timeFirst { parts.append(personalBest) }
         if let last = row.lastLap, last > 0 {
-            if settings.lapTime, let value = time(last) { parts.append(value) }
-            if settings.delta, let previous, previous > 0, let difference = time(abs(last - previous)) {
-                let change = last < previous ? phrase("Быстрее на") : phrase("Медленнее на")
-                parts.append(change + " " + difference)
+            if settings.lapTime, let value = lapTime(last) { parts.append(value) }
+            if settings.delta, let previous, previous > 0, let difference = comparison(last - previous) {
+                parts.append(difference)
             }
-            if settings.calls.contains(.bestDelta), let best = row.bestLap, best > 0, let difference = time(last - best) {
-                parts.append(phrase("От лучшего") + " " + difference)
+            if settings.calls.contains(.bestDelta), let best = row.bestLap, best > 0, let difference = interval(last - best) {
+                parts.append(bestLabel + " " + difference)
             }
         }
-        if settings.calls.contains(.ahead), let ahead, let gap = time(ahead) { parts.append(phrase("До пилота впереди") + " " + gap) }
-        if settings.calls.contains(.behind), let behind, let gap = time(behind) { parts.append(phrase("Отрыв от следующего") + " " + gap) }
+        if timeFirst {
+            if record { parts.append(personalBest) }
+            parts += placement
+        }
+        if settings.calls.contains(.ahead), let ahead, let gap = interval(ahead) { parts.append(aheadLabel + " " + gap) }
+        if settings.calls.contains(.behind), let behind, let gap = interval(behind) { parts.append(behindLabel + " " + gap) }
         if let remaining {
-            parts.append(remaining == 1 ? phrase("Последний круг") : phrase("Осталось два круга"))
+            parts.append(remaining == 1 ? lastLap : phrase("Осталось два круга"))
         }
-        return parts.isEmpty ? nil : parts.joined(separator: ". ") + "."
+        return parts.isEmpty ? nil : assembled(parts)
     }
 
     func finish(_ row: LiveDriver) -> String {
         var parts = [phrase("Финиш")]
-        if let position = position(row) { parts.append(position) }
-        if settings.lapTime, let best = row.bestLap, let value = time(best) {
+        if let position = position(row, finish: true) { parts.append(position) }
+        if settings.lapTime, let best = row.bestLap, let value = lapTime(best, best: true) {
             parts.append(phrase("Лучший круг") + " " + value)
         }
-        return parts.joined(separator: ". ") + "."
+        return assembled(parts)
     }
 }

@@ -288,7 +288,7 @@ struct RaceReliabilityTests {
         row.lastLap = 32_205
         let next = events.next(sample(row), settings: settings)
         let message = try #require(next)
-        #expect(message.contains(language == "en" ? "Plus 2" : "Плюс 2"))
+        #expect(message.contains(language == "en" ? "Plus 2" : "Плюс две позиции"))
         let phrases = EngineerPhrases(settings: settings)
         let clips = Dictionary(uniqueKeysWithValues: phrases.essentialVocabulary.map { ($0, EngineerClip(rate: 1_000, samples: [1])) })
         let lap = try #require(phrases.lap(row, previous: nil, record: false, remaining: 1, oldPosition: 1, ahead: 700, behind: 1400))
@@ -398,6 +398,29 @@ struct RaceReliabilityTests {
         #expect(lap() == nil)
     }
 
+    @Test func changingRussianStyleBetweenLapsKeepsComparisonsAndDoesNotReplayLaps() {
+        var settings = EngineerSettings()
+        settings.language = "ru"
+        settings.timeFormat.precision = .hundredths
+        settings.delta = true
+        var row = driver
+        row.position = 3
+        row.lastLap = 33_060
+        var events = RaceAnnouncements()
+        events.start(sample(row), settings: settings)
+        settings.russianStyle = .team
+        row.laps = 7
+        row.lastLap = 32_850
+        #expect(events.next(sample(row), settings: settings) ==
+                "Идём третьими. Тридцать два и восемьдесят пять. Сняли двадцать одну сотую.")
+        settings.russianStyle = .timeFirst
+        #expect(events.next(sample(row), settings: settings) == nil)
+        row.lastLap = 33_060
+        row.laps = 8
+        #expect(events.next(sample(row), settings: settings) ==
+                "Тридцать три, ноль шесть. Плюс двадцать одна сотая. Третье место.")
+    }
+
     @Test func voicePrecisionCanChangeDuringARaceWithoutLosingTheBaseline() throws {
         var settings = EngineerSettings()
         settings.language = "ru"
@@ -410,11 +433,11 @@ struct RaceReliabilityTests {
         row.laps = 7
         row.lastLap = 32_006
         let crossing = events.next(sample(row), settings: settings)
-        #expect(crossing == "Позиция 2. 32 точка 0 0 6. Медленнее на 0 точка 0 0 1.")
+        #expect(crossing == "Второе место. Тридцать две секунды и шесть тысячных. На одну тысячную медленнее.")
         settings.timeFormat.precision = .tenths
         #expect(events.next(sample(row), settings: settings) == nil)
         let finish = events.next(sample(row, flag: .finished), settings: settings)
-        #expect(finish == "Финиш. Позиция 2. Лучший круг 32 точка 1.")
+        #expect(finish == "Финиш. Второе место. Лучший круг тридцать две и одна.")
     }
 
     @Test func spokenTimeSettingsUpgradeAndRoundTrip() throws {
@@ -424,7 +447,7 @@ struct RaceReliabilityTests {
         settings.calls = [.ahead, .behind]
         let oldData = try JSONEncoder().encode(settings)
         var upgraded = try JSONDecoder().decode(EngineerSettings.self, from: oldData)
-        #expect(upgraded.timeFormat == EngineerTimeFormat(precision: .hundredths, rounding: .nearest))
+        #expect(upgraded.timeFormat == EngineerTimeFormat(precision: .tenths, rounding: .nearest))
         #expect(!upgraded.automaticStart && upgraded.frequency == 3 && upgraded.calls == settings.calls)
         upgraded.timeFormat.rounding = .up
         upgraded.timeFormat.precision = .thousandths
@@ -444,9 +467,9 @@ struct RaceReliabilityTests {
         let phrase = try #require(EngineerPhrases(settings: settings).lap(row, previous: nil, record: false,
             remaining: nil, oldPosition: 4, ahead: 700, behind: 1400))
         #expect(phrase.contains("Plus 2"))
-        #expect(phrase.contains("Gap ahead 0 point 7 0"))
-        #expect(phrase.contains("Gap behind 1 point 4 0"))
-        #expect(phrase.contains("Off your best by 0 point 2 0"))
+        #expect(phrase.contains("Gap ahead 0 point 7."))
+        #expect(phrase.contains("Gap behind 1 point 4."))
+        #expect(phrase.contains("Off your best by 0 point 2."))
         let restored = try JSONDecoder().decode(EngineerSettings.self, from: JSONEncoder().encode(settings))
         #expect(restored.calls == settings.calls)
     }

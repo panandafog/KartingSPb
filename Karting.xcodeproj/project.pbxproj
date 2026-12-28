@@ -14,6 +14,7 @@
 		07D91C1839DD1CB02FB97A38 /* LiveTimingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A91B4C9166B96D0CBB290D58 /* LiveTimingView.swift */; };
 		084983CFC0137AE0FC0E1EEE /* ActivityBoxKeychain.swift in Sources */ = {isa = PBXBuildFile; fileRef = 581733D8BB9F93E79134BE98 /* ActivityBoxKeychain.swift */; };
 		0F39EF8DBE96F102891081E2 /* PilotPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331B03CFF9B8D7637C01A142 /* PilotPresentation.swift */; };
+		0F464629321E6F9B9A97AC34 /* RecordedEngineerVoice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11C58DBA0CF6478B251840E3 /* RecordedEngineerVoice.swift */; };
 		139F36E6E5A84AB42AE55918 /* RaceActivityPublisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = B136AE9B3F03294ED7D424B3 /* RaceActivityPublisher.swift */; };
 		1474850A688A3A7A40A2D95A /* ArchiveSourceNotice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B4FEC4BDF8C0C9E08C2082C /* ArchiveSourceNotice.swift */; };
 		192AF7DA686932253BBDA1CD /* ActivityBoxBootstrap.swift in Sources */ = {isa = PBXBuildFile; fileRef = C81BA88BAF3D941AB1390479 /* ActivityBoxBootstrap.swift */; };
@@ -25,6 +26,7 @@
 		1F3EB1D7475D8F0F1BFAEC72 /* KartingApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2AB1A5994F47FC5427C2915E /* KartingApp.swift */; };
 		1F9EE835CAB00FDDCD6EB83E /* HeatDetailsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF049D63BCBC103B2F4E0035 /* HeatDetailsTests.swift */; };
 		1FD73A69E3C823567E76E2E2 /* KartChronoArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD2F95FF9C8ADF8B8AF1C818 /* KartChronoArchive.swift */; };
+		2212436860BB2A64953D52D6 /* RussianEngineerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1FD73F47B512ECC8C15B8458 /* RussianEngineerTests.swift */; };
 		2260848EC7B102B302D3CDDD /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 1CB290A3B919BEEF87184018 /* AppIcon.icon */; };
 		226A1A530403F84B56F51286 /* HeatDetails.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8A86048734A6DA1F6ACD234 /* HeatDetails.swift */; };
 		2329BF5C8E075F4503086BAA /* ActivityBoxAccountClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE70CB02A8255B0B40D2C2B1 /* ActivityBoxAccountClient.swift */; };
@@ -39,6 +41,7 @@
 		327485813D2359127A1A146D /* EngineerJournal.swift in Sources */ = {isa = PBXBuildFile; fileRef = A091923BB11F7AE548FE5D6F /* EngineerJournal.swift */; };
 		344C0AD85DBC6C1862B7D799 /* PilotCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D358C984DFF54B3152B7D46 /* PilotCardView.swift */; };
 		354C6C42BA4DA5633194D131 /* ActivityBoxRaceLicenseView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25DF394A6B61C0B94108CB90 /* ActivityBoxRaceLicenseView.swift */; };
+		3DEB73D8601C6D04CB2705F4 /* GigaEdge-ru-1.m4a in Resources */ = {isa = PBXBuildFile; fileRef = E21F4077ECBC697A6D9187C9 /* GigaEdge-ru-1.m4a */; };
 		46B38D5D4A4F22D53957382B /* PrimoDebugCabinet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE698FDC4090FF662AD4548D /* PrimoDebugCabinet.swift */; };
 		474913E9FC1ECE0C8436A5B4 /* ProfileHeader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 933AB5F2889E3E314A728B15 /* ProfileHeader.swift */; };
 		48BF9A842280FE47450420DD /* ActivityBoxRaceCardsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98C0DF6FD515CE2568BEE5CF /* ActivityBoxRaceCardsView.swift */; };
@@ -47,6 +50,7 @@
 		509AAB071D04A3BCA7A33D5E /* PersonalRaceMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = F02DC352398C956230141C70 /* PersonalRaceMonitor.swift */; };
 		513B1A8B2BD1F16E96D9185F /* UserProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE7077C9BA8B5FCEA25DCDBD /* UserProfileView.swift */; };
 		5396809365750CD2236E3E47 /* LapTrendChart.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E2D3D29E149B49F1F00888B /* LapTrendChart.swift */; };
+		554A07248A21E274566169DD /* EngineerVoiceCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECD44CDB676D6A43F969FB8E /* EngineerVoiceCatalog.swift */; };
 		56063623B743D90EB5E5D133 /* ActivityBoxSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07FBBCD06C7E3C4B63DC8156 /* ActivityBoxSession.swift */; };
 		565010D54F63631550432881 /* ClubStatsWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8DA20E5269ECBAECF5C2BAE /* ClubStatsWidget.swift */; };
 		581CCE733D30E731BE70EB12 /* DriverDisplay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68EA750487B546D66BAB07CD /* DriverDisplay.swift */; };
@@ -63,11 +67,13 @@
 		6C3231D1BEA5EC8A60F7EBB3 /* EngineerSpeechPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0DF2307C522BC2F8ADC714 /* EngineerSpeechPlayer.swift */; };
 		6C429403DD60CACB3EC63195 /* HeatChartData.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7CE12D9023190F04D67D365 /* HeatChartData.swift */; };
 		6C487A5286F8726F36312EF0 /* ClubLiveFeeds.swift in Sources */ = {isa = PBXBuildFile; fileRef = 085B01295C74C671E8C797E0 /* ClubLiveFeeds.swift */; };
+		6D8F5A9439D32E6B4745DCDA /* GigaEdge-ru-2.m4a in Resources */ = {isa = PBXBuildFile; fileRef = FEE6BFBEF204D17231A894C9 /* GigaEdge-ru-2.m4a */; };
 		6E862A57D22AD670D37C6D0E /* ClubStatsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62B71CE9466E0D9E595C8D81 /* ClubStatsView.swift */; };
 		6EAC466569A90E781A7435D9 /* RaceWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 6F58CF73C1F728783F98AA4C /* RaceWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		70E81C0BC78D87D24076584F /* KartInsights.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD955E4DE1E8225C9BC7F467 /* KartInsights.swift */; };
 		71558E416026798D21E36FA3 /* TrackPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B32BF8938D9B736688734D3 /* TrackPicker.swift */; };
 		73416D33E635F0AAD1CEFE95 /* KartingCore in Frameworks */ = {isa = PBXBuildFile; productRef = 833125DBD775C581F19E0E3B /* KartingCore */; };
+		7361FA064EA2E0A50F6D8664 /* GigaEdge-ru-1.json in Resources */ = {isa = PBXBuildFile; fileRef = 7051AE54708739DA7E538FA1 /* GigaEdge-ru-1.json */; };
 		743282B54ABBE0BC3C04708C /* ActivityBoxAccountClient+ClubData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2341332FEDE8CCD9F8D76AA8 /* ActivityBoxAccountClient+ClubData.swift */; };
 		7849177117EA23AC7409C757 /* LapTimeScale.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20554EC387DF16260BA91808 /* LapTimeScale.swift */; };
 		79835C839039647D995373D5 /* ClubStatsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62B71CE9466E0D9E595C8D81 /* ClubStatsView.swift */; };
@@ -108,6 +114,7 @@
 		B5E83B9850EF3498C76E7A81 /* LicenseScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FC24390BF01D88A75FA83C0 /* LicenseScanner.swift */; };
 		B850C520C8C3474DBDEF1BF0 /* PilotsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15B83C0582C34AF5AFB6622B /* PilotsView.swift */; };
 		B868BBC40474961A73679694 /* RaceArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AB96DBEF709B4C9B5113D2F /* RaceArchive.swift */; };
+		B9C63A0C4C3698061BA27472 /* EngineerVoiceSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E395901C656AE5FD89EB2B9 /* EngineerVoiceSettings.swift */; };
 		BAC8CE3006E7224E7B1CAB1B /* DriverDisplayLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4962AA053FD04037FB236D63 /* DriverDisplayLayout.swift */; };
 		C11BD52FB018A0CF9084F60C /* LiveTiming.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1DBDAD27F053634BCD9D4061 /* LiveTiming.swift */; };
 		C3A96F4F5CC2E2855AC06726 /* ActivityBoxLiveArchiveStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F59F2CEADDEB428A3952A7A7 /* ActivityBoxLiveArchiveStore.swift */; };
@@ -115,12 +122,15 @@
 		C5991A56CD08C6FDD7E5BF5A /* ActivityBoxProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC0E94380226D42496930952 /* ActivityBoxProfileView.swift */; };
 		C99C2DB4AA18F1447DA288F1 /* Privacy-ru.md in Resources */ = {isa = PBXBuildFile; fileRef = 9B3C459541728851CC42BFAE /* Privacy-ru.md */; };
 		C9CE77975E90772A7BF357DB /* ActivityBoxAccessClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DDDA28F398212AD9600BF56 /* ActivityBoxAccessClient.swift */; };
+		CA4652001148120305A5DB26 /* EngineerClipAssembly.swift in Sources */ = {isa = PBXBuildFile; fileRef = DFF4BE2149B0661391E58F0E /* EngineerClipAssembly.swift */; };
+		CA85302A5B4E34E449D871D1 /* EngineerVoiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86DD5B140A83584165D682BB /* EngineerVoiceTests.swift */; };
 		CEB34FE893057FD268B2F681 /* RankingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AE362581CF1D8B11B8893CB /* RankingsView.swift */; };
 		CEC08907ABA73402DBD04F0E /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 2B46B8807C95EE0253366022 /* Assets.xcassets */; };
 		D50B605B1D4FF5FEDE9100B1 /* RaceWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8FAA73651F8A7748C55B25E /* RaceWidget.swift */; };
 		DA4FD5AE16923915EB472E44 /* TimingArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C05CFD9B75195B90372E106 /* TimingArchive.swift */; };
 		DC0B01E49E3CFF9BEB03CBE4 /* ActivityBoxPilotDirectoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A678F719F49B51F991F81711 /* ActivityBoxPilotDirectoryView.swift */; };
 		DE07D94917DD17E955561071 /* ActivityBoxLiveTiming.swift in Sources */ = {isa = PBXBuildFile; fileRef = B87003BCD89F33858558F037 /* ActivityBoxLiveTiming.swift */; };
+		DE4BD8B4CB42573DB803A80F /* RussianEngineerSpeech.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C627BFE3B9F86B6063A652F /* RussianEngineerSpeech.swift */; };
 		E182F9302681823DB14976B5 /* RaceEngineer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 036104FCBCDD12CFC81CE9E9 /* RaceEngineer.swift */; };
 		E77694FEF7A10416C62D36C1 /* RaceAnnouncements.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A2F101853891EB8AF21D507 /* RaceAnnouncements.swift */; };
 		E7F1A7CFB408434F33841EF9 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 38C982835FCFFA0DEB0CFE03 /* Localizable.strings */; };
@@ -139,6 +149,7 @@
 		F62F1BF9F4653653B4EDD67A /* PrimoArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AB164911C26F0941702633A /* PrimoArchive.swift */; };
 		FB967C012FEF06FACD75AD64 /* DriverDisplayOrientation.swift in Sources */ = {isa = PBXBuildFile; fileRef = E08C2F7E569115336F6F0A7D /* DriverDisplayOrientation.swift */; };
 		FEE5A49C3272E91D0490912D /* HeatChartsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E595FF17DE0E25F6F396341 /* HeatChartsView.swift */; };
+		FF76F7C945BF645860FE6895 /* GigaEdge-ru-2.json in Resources */ = {isa = PBXBuildFile; fileRef = CFFEA3CBAC7E39A00386875F /* GigaEdge-ru-2.json */; };
 		FF7773EFD4963BEB34189D54 /* WidgetIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6AEBBE5C81F1A96917B6284 /* WidgetIntegrationTests.swift */; };
 /* End PBXBuildFile section */
 
@@ -186,10 +197,12 @@
 		0E2D3D29E149B49F1F00888B /* LapTrendChart.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LapTrendChart.swift; sourceTree = "<group>"; };
 		0E8B2BAA19B7C7220D54F9B7 /* KartingTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = KartingTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		0FC80F00F1FFE1CA4D72F008 /* HTTPTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HTTPTransport.swift; sourceTree = "<group>"; };
+		11C58DBA0CF6478B251840E3 /* RecordedEngineerVoice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordedEngineerVoice.swift; sourceTree = "<group>"; };
 		120EFDB817D7B8E32664F645 /* Privacy-en.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = "Privacy-en.md"; sourceTree = "<group>"; };
 		15B83C0582C34AF5AFB6622B /* PilotsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PilotsView.swift; sourceTree = "<group>"; };
 		1CB290A3B919BEEF87184018 /* AppIcon.icon */ = {isa = PBXFileReference; path = AppIcon.icon; sourceTree = "<group>"; };
 		1DBDAD27F053634BCD9D4061 /* LiveTiming.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveTiming.swift; sourceTree = "<group>"; };
+		1FD73F47B512ECC8C15B8458 /* RussianEngineerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RussianEngineerTests.swift; sourceTree = "<group>"; };
 		20554EC387DF16260BA91808 /* LapTimeScale.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LapTimeScale.swift; sourceTree = "<group>"; };
 		2341332FEDE8CCD9F8D76AA8 /* ActivityBoxAccountClient+ClubData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ActivityBoxAccountClient+ClubData.swift"; sourceTree = "<group>"; };
 		24AEAFF750FDDA23CB175EA7 /* LiveTimingModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveTimingModel.swift; sourceTree = "<group>"; };
@@ -222,7 +235,9 @@
 		5754D31579E69178A6F5DF21 /* ArchiveAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArchiveAPI.swift; sourceTree = "<group>"; };
 		581733D8BB9F93E79134BE98 /* ActivityBoxKeychain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityBoxKeychain.swift; sourceTree = "<group>"; };
 		5A0DF2307C522BC2F8ADC714 /* EngineerSpeechPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngineerSpeechPlayer.swift; sourceTree = "<group>"; };
+		5C627BFE3B9F86B6063A652F /* RussianEngineerSpeech.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RussianEngineerSpeech.swift; sourceTree = "<group>"; };
 		5D358C984DFF54B3152B7D46 /* PilotCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PilotCardView.swift; sourceTree = "<group>"; };
+		5E395901C656AE5FD89EB2B9 /* EngineerVoiceSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngineerVoiceSettings.swift; sourceTree = "<group>"; };
 		62B71CE9466E0D9E595C8D81 /* ClubStatsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClubStatsView.swift; sourceTree = "<group>"; };
 		645B627195F777A9C5B8896D /* ActivityBoxRaceParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityBoxRaceParser.swift; sourceTree = "<group>"; };
 		6656A0A96C4305DFBC946814 /* DemoAccount.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoAccount.swift; sourceTree = "<group>"; };
@@ -240,11 +255,13 @@
 		6DDA35200C1B7D48DB5B9627 /* RaceHistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RaceHistoryView.swift; sourceTree = "<group>"; };
 		6DFA175A7A842D4558C547B5 /* ActivityBoxClubView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityBoxClubView.swift; sourceTree = "<group>"; };
 		6F58CF73C1F728783F98AA4C /* RaceWidget.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = RaceWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		7051AE54708739DA7E538FA1 /* GigaEdge-ru-1.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "GigaEdge-ru-1.json"; sourceTree = "<group>"; };
 		73A662BD8453C6DA65311247 /* LapTrend.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LapTrend.swift; sourceTree = "<group>"; };
 		771F9093D4BF0182B903C249 /* ActivityBoxProfileEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityBoxProfileEditor.swift; sourceTree = "<group>"; };
 		77E27709B87C555A993FCBCB /* ActivityBoxKartView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityBoxKartView.swift; sourceTree = "<group>"; };
 		7C05CFD9B75195B90372E106 /* TimingArchive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimingArchive.swift; sourceTree = "<group>"; };
 		8424CABC75B6F6190E1BF486 /* Karting.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Karting.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		86DD5B140A83584165D682BB /* EngineerVoiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngineerVoiceTests.swift; sourceTree = "<group>"; };
 		8965FA9FD3A21297A4EFAAEB /* KartsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KartsView.swift; sourceTree = "<group>"; };
 		8E595FF17DE0E25F6F396341 /* HeatChartsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeatChartsView.swift; sourceTree = "<group>"; };
 		9284118307BFA6363F3F5B98 /* EngineerRequest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngineerRequest.swift; sourceTree = "<group>"; };
@@ -289,14 +306,18 @@
 		CB2A210C62C672A8FD143B6E /* EngineerStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngineerStatus.swift; sourceTree = "<group>"; };
 		CD2254182822042671A83952 /* PilotLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PilotLibrary.swift; sourceTree = "<group>"; };
 		CD955E4DE1E8225C9BC7F467 /* KartInsights.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KartInsights.swift; sourceTree = "<group>"; };
+		CFFEA3CBAC7E39A00386875F /* GigaEdge-ru-2.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "GigaEdge-ru-2.json"; sourceTree = "<group>"; };
 		D2B76E70A994BB4279CF0AA0 /* ActivityBoxVenues.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ActivityBoxVenues.json; sourceTree = "<group>"; };
 		D7A173C81126796D93FC7EDE /* ClubStatsSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClubStatsSync.swift; sourceTree = "<group>"; };
 		DAF0794E5DB01D9F08904AC8 /* ActivityBoxObservedRace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityBoxObservedRace.swift; sourceTree = "<group>"; };
 		DF10D5E13B6717C0409881CC /* APISettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APISettingsView.swift; sourceTree = "<group>"; };
+		DFF4BE2149B0661391E58F0E /* EngineerClipAssembly.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngineerClipAssembly.swift; sourceTree = "<group>"; };
 		E08C2F7E569115336F6F0A7D /* DriverDisplayOrientation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriverDisplayOrientation.swift; sourceTree = "<group>"; };
 		E0E5743227A384837DC467CA /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
+		E21F4077ECBC697A6D9187C9 /* GigaEdge-ru-1.m4a */ = {isa = PBXFileReference; path = "GigaEdge-ru-1.m4a"; sourceTree = "<group>"; };
 		E9FE20FA30BEBB2C8F20CB16 /* RaceEngineerSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RaceEngineerSettings.swift; sourceTree = "<group>"; };
 		EC0E94380226D42496930952 /* ActivityBoxProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityBoxProfileView.swift; sourceTree = "<group>"; };
+		ECD44CDB676D6A43F969FB8E /* EngineerVoiceCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngineerVoiceCatalog.swift; sourceTree = "<group>"; };
 		EE7077C9BA8B5FCEA25DCDBD /* UserProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserProfileView.swift; sourceTree = "<group>"; };
 		F02DC352398C956230141C70 /* PersonalRaceMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonalRaceMonitor.swift; sourceTree = "<group>"; };
 		F5643A07DEAE51BDBA6EB753 /* ClubHoursView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClubHoursView.swift; sourceTree = "<group>"; };
@@ -305,6 +326,7 @@
 		F8FAA73651F8A7748C55B25E /* RaceWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RaceWidget.swift; sourceTree = "<group>"; };
 		FD18E893C49DA25EDA697958 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		FD54B5827AFE13983DE196D3 /* PrimoLiveDetailsClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrimoLiveDetailsClient.swift; sourceTree = "<group>"; };
+		FEE6BFBEF204D17231A894C9 /* GigaEdge-ru-2.m4a */ = {isa = PBXFileReference; path = "GigaEdge-ru-2.m4a"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -358,6 +380,7 @@
 				DF10D5E13B6717C0409881CC /* APISettingsView.swift */,
 				67C43AA7E1E1A69D771655A9 /* DriverDisplaySettings.swift */,
 				CB2A210C62C672A8FD143B6E /* EngineerStatus.swift */,
+				5E395901C656AE5FD89EB2B9 /* EngineerVoiceSettings.swift */,
 				E9FE20FA30BEBB2C8F20CB16 /* RaceEngineerSettings.swift */,
 			);
 			path = Settings;
@@ -375,6 +398,17 @@
 				6AE362581CF1D8B11B8893CB /* RankingsView.swift */,
 			);
 			path = Rankings;
+			sourceTree = "<group>";
+		};
+		3D78A6D48719ED85F31CAF5F /* Engineer */ = {
+			isa = PBXGroup;
+			children = (
+				7051AE54708739DA7E538FA1 /* GigaEdge-ru-1.json */,
+				E21F4077ECBC697A6D9187C9 /* GigaEdge-ru-1.m4a */,
+				CFFEA3CBAC7E39A00386875F /* GigaEdge-ru-2.json */,
+				FEE6BFBEF204D17231A894C9 /* GigaEdge-ru-2.m4a */,
+			);
+			path = Engineer;
 			sourceTree = "<group>";
 		};
 		3DCACD35C99F13ABE4A2D4F7 /* Local */ = {
@@ -509,9 +543,11 @@
 				4962AA053FD04037FB236D63 /* DriverDisplayLayout.swift */,
 				E08C2F7E569115336F6F0A7D /* DriverDisplayOrientation.swift */,
 				4408F2CA73F22D26626EB252 /* EngineerAudioSession.swift */,
+				DFF4BE2149B0661391E58F0E /* EngineerClipAssembly.swift */,
 				A091923BB11F7AE548FE5D6F /* EngineerJournal.swift */,
 				9284118307BFA6363F3F5B98 /* EngineerRequest.swift */,
 				5A0DF2307C522BC2F8ADC714 /* EngineerSpeechPlayer.swift */,
+				ECD44CDB676D6A43F969FB8E /* EngineerVoiceCatalog.swift */,
 				966B1D647A7DA9187F3E88DB /* LiveDriverRow.swift */,
 				24AEAFF750FDDA23CB175EA7 /* LiveTimingModel.swift */,
 				A91B4C9166B96D0CBB290D58 /* LiveTimingView.swift */,
@@ -522,6 +558,8 @@
 				6A2F101853891EB8AF21D507 /* RaceAnnouncements.swift */,
 				5200D1DB7C00A38857E21127 /* RaceContinuation.swift */,
 				036104FCBCDD12CFC81CE9E9 /* RaceEngineer.swift */,
+				11C58DBA0CF6478B251840E3 /* RecordedEngineerVoice.swift */,
+				5C627BFE3B9F86B6063A652F /* RussianEngineerSpeech.swift */,
 			);
 			path = Live;
 			sourceTree = "<group>";
@@ -545,6 +583,7 @@
 				120EFDB817D7B8E32664F645 /* Privacy-en.md */,
 				9B3C459541728851CC42BFAE /* Privacy-ru.md */,
 				6AD6C160DF34C8981E770431 /* PrivacyInfo.xcprivacy */,
+				3D78A6D48719ED85F31CAF5F /* Engineer */,
 			);
 			path = Resources;
 			sourceTree = "<group>";
@@ -570,11 +609,13 @@
 		E839F4C7FFA44E7D36CA5062 /* Tests */ = {
 			isa = PBXGroup;
 			children = (
+				86DD5B140A83584165D682BB /* EngineerVoiceTests.swift */,
 				BF049D63BCBC103B2F4E0035 /* HeatDetailsTests.swift */,
 				29F49C4E8898F675AA501DC1 /* LiveArchiveTests.swift */,
 				A21817EF59C4415ADB7FEDCF /* LiveTimingTests.swift */,
 				B312C1CC9FF51BD7AA46366A /* PrimoSessionTests.swift */,
 				C796690C5DF02030D2B66ABB /* RaceReliabilityTests.swift */,
+				1FD73F47B512ECC8C15B8458 /* RussianEngineerTests.swift */,
 				F6AEBBE5C81F1A96917B6284 /* WidgetIntegrationTests.swift */,
 			);
 			path = Tests;
@@ -762,6 +803,10 @@
 				F21E03D66776A4A64E6E9F9F /* ActivityBoxVenues.json in Resources */,
 				2260848EC7B102B302D3CDDD /* AppIcon.icon in Resources */,
 				8F87BCBA5333E83A78A48377 /* Assets.xcassets in Resources */,
+				7361FA064EA2E0A50F6D8664 /* GigaEdge-ru-1.json in Resources */,
+				3DEB73D8601C6D04CB2705F4 /* GigaEdge-ru-1.m4a in Resources */,
+				FF76F7C945BF645860FE6895 /* GigaEdge-ru-2.json in Resources */,
+				6D8F5A9439D32E6B4745DCDA /* GigaEdge-ru-2.m4a in Resources */,
 				239D07486D3A02EAB4C7CEFA /* InfoPlist.xcstrings in Resources */,
 				F46BF53F7E70D958C20EEA92 /* Localizable.xcstrings in Resources */,
 				2B94A50A022F488D2D755C8C /* Privacy-en.md in Resources */,
@@ -777,11 +822,13 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				CA85302A5B4E34E449D871D1 /* EngineerVoiceTests.swift in Sources */,
 				1F9EE835CAB00FDDCD6EB83E /* HeatDetailsTests.swift in Sources */,
 				B1D07764457A7B58BDF54465 /* LiveArchiveTests.swift in Sources */,
 				EC0AE253F2695254314AD2DA /* LiveTimingTests.swift in Sources */,
 				1F2D00BD7DF53B85605B6083 /* PrimoSessionTests.swift in Sources */,
 				4A08BEAE382036ED2865746A /* RaceReliabilityTests.swift in Sources */,
+				2212436860BB2A64953D52D6 /* RussianEngineerTests.swift in Sources */,
 				FF7773EFD4963BEB34189D54 /* WidgetIntegrationTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -836,10 +883,13 @@
 				8177A40512D1F7E22E496A61 /* DriverResultRow.swift in Sources */,
 				1DA82CA96AE14365D5309A88 /* DriverResultsView.swift in Sources */,
 				A0B6858A675C380C3E30660D /* EngineerAudioSession.swift in Sources */,
+				CA4652001148120305A5DB26 /* EngineerClipAssembly.swift in Sources */,
 				327485813D2359127A1A146D /* EngineerJournal.swift in Sources */,
 				A5F06070A0D6D9512D584BE9 /* EngineerRequest.swift in Sources */,
 				6C3231D1BEA5EC8A60F7EBB3 /* EngineerSpeechPlayer.swift in Sources */,
 				AD12F4038E35A704AC1A53CA /* EngineerStatus.swift in Sources */,
+				554A07248A21E274566169DD /* EngineerVoiceCatalog.swift in Sources */,
+				B9C63A0C4C3698061BA27472 /* EngineerVoiceSettings.swift in Sources */,
 				6682F5127E925604756B1529 /* HTTPTransport.swift in Sources */,
 				6C429403DD60CACB3EC63195 /* HeatChartData.swift in Sources */,
 				FEE5A49C3272E91D0490912D /* HeatChartsView.swift in Sources */,
@@ -894,6 +944,8 @@
 				A7459ABC042E8ED1A0F7F12B /* RaceHistoryView.swift in Sources */,
 				AA891B0AF91887D72A8CF2D7 /* RacePresentation.swift in Sources */,
 				CEB34FE893057FD268B2F681 /* RankingsView.swift in Sources */,
+				0F464629321E6F9B9A97AC34 /* RecordedEngineerVoice.swift in Sources */,
+				DE4BD8B4CB42573DB803A80F /* RussianEngineerSpeech.swift in Sources */,
 				DA4FD5AE16923915EB472E44 /* TimingArchive.swift in Sources */,
 				9E8889AFF65253D17F987602 /* TimingProfileView.swift in Sources */,
 				7DB0A40D6E2FDA77C558C5D2 /* TimingProfiles.swift in Sources */,

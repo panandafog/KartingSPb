@@ -1,12 +1,8 @@
-import AVFoundation
 import KartingCore
 import SwiftUI
 
 struct RaceEngineerSettings: View {
     @Environment(RaceEngineer.self) private var engineer
-    @State private var failure: String?
-    @State private var sampleSpeaker: AVSpeechSynthesizer?
-    @State private var voices: [AVSpeechSynthesisVoice] = []
 
     private func call(_ title: LocalizedStringKey, _ item: EngineerSettings.Call) -> some View {
         Toggle(title, isOn: Binding(get: { engineer.settings.calls.contains(item) }, set: { enabled in
@@ -60,48 +56,14 @@ struct RaceEngineerSettings: View {
             .disabled(!engineer.settings.enabled)
             EngineerTimeSettings(format: $engineer.settings.timeFormat)
                 .disabled(!engineer.settings.enabled)
-            Section("Голос") {
-                Picker("Язык", selection: $engineer.settings.language) {
-                    Text(verbatim: "Русский").tag("ru")
-                    Text(verbatim: "English").tag("en")
-                }
-                .onChange(of: engineer.settings.language) { _, _ in engineer.settings.voiceID = "" }
-                Picker("Голос", selection: $engineer.settings.voiceID) {
-                    Text("Системный").tag("")
-                    ForEach(voices.filter { $0.language.hasPrefix(engineer.settings.language) }, id: \.identifier) { voice in
-                        Text(verbatim: "\(voice.name) · \(voice.language)").tag(voice.identifier)
-                    }
-                }
-                Text("Скорость речи")
-                Slider(value: $engineer.settings.rate, in: 0.35...0.65, step: 0.025) {
-                    Text("Скорость речи")
-                } minimumValueLabel: { Image(systemName: "tortoise") } maximumValueLabel: { Image(systemName: "hare") }
-                Button("Прослушать пример", systemImage: "speaker.wave.2", action: playSample)
-                if let failure { Text(failure).foregroundStyle(.secondary) }
-            }
-            .disabled(!engineer.settings.enabled)
+            EngineerVoiceSettings(engineer: engineer)
+                .disabled(!engineer.settings.enabled)
         }
         .navigationTitle("Гоночный инженер")
         #if DEBUG
         .modifier(DebugOptionsToolbar(report: { EngineerJournal.shared.report }, allowsSaving: true, filename: "Race-Engineer.txt"))
         #endif
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { voices = AVSpeechSynthesisVoice.speechVoices() }
-        .onDisappear { sampleSpeaker?.stopSpeaking(at: .immediate) }
-    }
-
-    private func playSample() {
-        sampleSpeaker?.stopSpeaking(at: .immediate)
-        guard let utterance = engineer.settings.sampleUtterance() else {
-            failure = String(localized: "Выбранный голос недоступен.")
-            return
-        }
-        failure = nil
-        // Keep the sample on the system output without changing the race audio session.
-        let speaker = sampleSpeaker ?? AVSpeechSynthesizer()
-        speaker.usesApplicationAudioSession = false
-        sampleSpeaker = speaker
-        speaker.speak(utterance)
     }
 }
 
