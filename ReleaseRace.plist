@@ -11,6 +11,8 @@
             <array><string>kartingspb</string></array>
         </dict>
     </array>
+    <key>ITSAppUsesNonExemptEncryption</key>
+    <false/>
     <key>NSCameraUsageDescription</key>
     <string>Камера нужна, чтобы отсканировать QR-код входа с другого телефона.</string>
     <key>UIBackgroundModes</key>
