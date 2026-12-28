@@ -22,7 +22,7 @@ struct AppServices: Sendable {
         let webSocket = URLSessionWebSocketTransport()
         let liveTiming = LiveTimingClient(http: http, webSocket: webSocket)
         let activityBoxHTTP = URLSessionHTTPTransport.privateRequests()
-        let activityBoxAccounts = ActivityBoxAccountClient(http: activityBoxHTTP)
+        let activityBoxAccounts = ActivityBoxAccountClient(http: activityBoxHTTP, watchCache: .device)
         let kartLaps = ActivityBoxKartLapStore()
         let raceArchive = ActivityBoxLiveArchiveStore()
         return Self(

@@ -59,7 +59,7 @@ struct WatchRaceControls {
             return entry
         }
         if command.selection == selection, command.action == offeredAction, result.availability == .ready,
-           abs(now.timeIntervalSince(command.sentAt)) < 10 {
+           abs(now.timeIntervalSince(command.sentAt)) < WatchCommand.lifetime {
             result.acknowledged = command.action
             switch command.action {
             case .start:
@@ -79,7 +79,9 @@ struct WatchRaceControls {
         }
         select(request, engineer: engineer)
         let board = monitor.board(track)
-        let connected = board.hasRecentTiming && board.signal(at: now) != .stale
+        let boardStatus = board.watchStatus(at: now)
+        let connected = boardStatus == .online
+        result.readiness = WatchReadiness(profile: .ready, output: engineer.watchOutput, board: boardStatus)
         if result.availability == .ready, engineer.monitoredTrack == track {
             if command.action == .status, !engineer.outputRunning { engineer.recoverOutput() }
             if !engineer.allowedRoute {
@@ -106,6 +108,19 @@ struct WatchRaceControls {
             if current == nil || !connected { result.signalLost = true }
         }
         return result
+    }
+}
+
+extension LiveTimingModel {
+    func watchStatus(at now: Date) -> WatchReadiness.Board {
+        switch connection {
+        case .connecting: return .connecting
+        case .reconnecting: return .offline
+        case .connected:
+            guard lastPacketAt != nil else { return .connecting }
+            guard hasRecentTiming(at: now), signal(at: now) != .stale else { return .stale }
+            return .online
+        }
     }
 }
 

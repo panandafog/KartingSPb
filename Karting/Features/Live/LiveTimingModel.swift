@@ -141,6 +141,10 @@ final class LiveTimingModel {
         }
     }
 
+    func isListening(to scope: Scope) -> Bool {
+        self.scope == scope && listener?.isCancelled == false
+    }
+
     var hasRecentTiming: Bool {
         hasRecentTiming(at: .now)
     }

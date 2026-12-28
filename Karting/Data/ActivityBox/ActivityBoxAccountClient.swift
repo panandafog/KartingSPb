@@ -7,6 +7,7 @@ actor ActivityBoxAccountClient: ActivityBoxAccounts {
     var timing = ActivityBoxTimingAccess()
     private let keychain: any ActivityBoxTrackStorage
     let profileCache: ActivityBoxProfileCache
+    let watchCache: WatchRaceCache?
     var accountReads: [RaceTrack: AccountRead] = [:]
     private let signInCodeStore: any ActivityBoxTrackStorage
     var historicalRankings = HistoricalRankingCache()
@@ -18,7 +19,7 @@ actor ActivityBoxAccountClient: ActivityBoxAccounts {
     private var temporary: [RaceTrack: TemporaryLogin] = [:]
     private var signingIn: Set<RaceTrack> = []
     private var renewals: [RaceTrack: Renewal] = [:]
-    private var raceLicenseDebug: [RaceTrack: [String: String]] = [:]
+    private(set) var raceLicenseDebug: [RaceTrack: [String: String]] = [:]
     private final class PortraitBytes {
         let data: Data
         let expires = ContinuousClock.now.advanced(by: .seconds(60))
@@ -34,31 +35,23 @@ actor ActivityBoxAccountClient: ActivityBoxAccounts {
 
     init(http: any HTTPTransport, keychain: any ActivityBoxTrackStorage = ActivityBoxKeychain(),
          profileCache: any ActivityBoxTrackStorage = ActivityBoxKeychain(service: "com.panandafog.karting.activitybox.profile"),
-         signInCodeStore: any ActivityBoxTrackStorage = ActivityBoxKeychain(service: "com.panandafog.karting.activitybox.login-codes")) {
+         signInCodeStore: any ActivityBoxTrackStorage = ActivityBoxKeychain(service: "com.panandafog.karting.activitybox.login-codes"),
+         watchCache: WatchRaceCache? = nil) {
         self.http = http
         self.keychain = keychain
         self.profileCache = ActivityBoxProfileCache(storage: profileCache)
         self.signInCodeStore = signInCodeStore
+        self.watchCache = watchCache
     }
 
-    func raceLicenseDebugReport(on track: RaceTrack) -> String {
-        let session = try? savedSession(on: track)
-        let diagnostics = raceLicenseDebug[track] ?? [:]
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown"
-        let steps = ["login.basicLogin (confirmation)", "personal profile", "person.hasPerson"]
-        let lines = [
-            "Activity Box · race license QR · build \(version)",
-            "Track: \(track.rawValue)",
-            "Saved session: \(session?.deviceToken == nil ? "no" : "yes")",
-            "person.hasPerson route in saved catalogue: \(session?.routes["person.hasPerson"] == nil ? "no" : "yes")",
-            "QR available: \(session?.raceLicenseQR == nil ? "no" : "yes")"
-        ] + steps.map { "\($0): \(diagnostics[$0] ?? "not observed since launch")" }
-        return lines.joined(separator: "\n")
+    func savedProfile(for session: ActivityBoxSession, on track: RaceTrack) -> ActivityBoxProfile? {
+        guard session.deviceToken != nil, temporary[track] == nil else { return nil }
+        return profileCache.profile(for: session, on: track)
     }
 
     func cachedAccount(on track: RaceTrack) throws -> ActivityBoxAccount? {
-        guard let session = try savedSession(on: track), temporary[track] == nil,
-              let profile = profileCache.profile(for: session, on: track) else { return nil }
+        guard let session = try savedSession(on: track), let profile = savedProfile(for: session, on: track) else { return nil }
+        prepareWatchTiming(profile, on: track)
         return ActivityBoxAccount(
             profile: profile, races: [], historyUnavailable: true,
             raceLicenseQR: session.raceLicenseQR, raceLicenseSignInCode: raceLicenseSignInCode(for: session, on: track)
@@ -99,7 +92,10 @@ actor ActivityBoxAccountClient: ActivityBoxAccounts {
         try Task.checkCancellation()
         guard let current = try savedSession(on: track) else { return nil }
         guard current.matchesAuthorization(session) else { throw CancellationError() }
-        if temporary[track] == nil { profileCache.save(profile, for: current, on: track) }
+        if temporary[track] == nil {
+            profileCache.save(profile, for: current, on: track)
+            prepareWatchTiming(profile, on: track)
+        }
         return ActivityBoxAccount(
             profile: profile, races: races ?? [], historyUnavailable: races == nil,
             raceLicenseQR: current.raceLicenseQR, raceLicenseSignInCode: raceLicenseSignInCode(for: current, on: track)
@@ -134,6 +130,7 @@ extension ActivityBoxAccountClient {
         historicalRankings = HistoricalRankingCache()
         portraits.removeAllObjects()
         for track in RaceTrack.allCases where track.usesActivityBox {
+            try watchCache?.remove(track)
             try keychain.remove(for: track)
             try profileCache.remove(for: track)
             try signInCodeStore.remove(for: track)
@@ -150,6 +147,7 @@ extension ActivityBoxAccountClient {
     }
 
     private func clearAuthorization(on track: RaceTrack) throws {
+        try watchCache?.remove(track)
         timing.clear(track)
         temporary[track] = nil
         try keychain.remove(for: track)
@@ -369,6 +367,7 @@ extension ActivityBoxAccountClient {
             raceLicenseDebug[track] = [step: Self.raceLicenseResponseShape(data)]
             let session = try login.session.authorized(response: data, code: code, email: login.email, renewing: renewing)
             try Task.checkCancellation()
+            if renewing == nil { try watchCache?.remove(track) }
             if remember {
                 try keychain.save(JSONEncoder().encode(session), for: track)
                 if let renewing { profileCache.renew(from: renewing, to: session, on: track) }

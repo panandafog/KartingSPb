@@ -95,10 +95,18 @@ struct KartingApp: App {
 
     private var content: some View {
         MainTabs(track: $track, archiveAPI: archiveSelection, monitor: phone.monitor)
-            .onAppear { phone.attached = true }
+            .onAppear { phone.attached = UIApplication.shared.applicationState != .background }
             .onChange(of: track, initial: true) { _, club in phone.selectClub(club) }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+                phone.attached = true
                 phone.activateWatchLink()
+                Task { await phone.resumeAfterUnlock() }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
+                phone.attached = false
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in
+                Task { await phone.resumeAfterUnlock() }
             }
             .onDisappear { phone.attached = false }
             .environment(pilots)

@@ -51,6 +51,7 @@ expect() {
     xcrun simctl io "$watch" screenshot "$out/$2.png" 2>/dev/null
     echo "$2 passed"
 }
+expect "poll off grid 0" readiness
 expect "start waiting grid 0" waiting
 expect "poll running racing 0" grid
 expect "poll running racing 1" first-lap

@@ -4,9 +4,11 @@ import KartingCore
 struct ActivityBoxTimingAccess {
     var session: (track: RaceTrack, session: ActivityBoxSession)?
     var engineerTrack: RaceTrack?
+    var watchPreview: (track: RaceTrack, expires: Date)?
     var endpoints: [RaceTrack: (endpoint: ActivityBoxLiveEndpoint, expires: Date)] = [:]
 
     mutating func clear(_ track: RaceTrack) {
+        if watchPreview?.track == track { watchPreview = nil }
         if session?.track == track { session = nil }
         if engineerTrack == track { engineerTrack = nil }
         endpoints[track] = nil
@@ -68,7 +70,34 @@ extension ActivityBoxAccountClient {
     }
 
     func hasSavedSession(on track: RaceTrack) throws -> Bool {
-        try savedSession(on: track)?.deviceToken != nil
+        guard let session = try savedSession(on: track), session.deviceToken != nil else {
+            // A missing login after unlocking is authoritative. A locked Keychain
+            // throws above and must leave the prepared board intact.
+            if track.usesActivityBox { try? watchCache?.remove(track) }
+            return false
+        }
+        if watchCache != nil, let profile = savedProfile(for: session, on: track) {
+            prepareWatchTiming(profile, on: track)
+        }
+        return true
+    }
+
+    func prepareWatchTiming(_ profile: ActivityBoxProfile, on track: RaceTrack) {
+        guard let watchCache else { return }
+        guard let pilot = WatchRacePilot(track: track, id: profile.personId) else {
+            try? watchCache.remove(track)
+            return
+        }
+        let board = timing.endpoints[track].flatMap { $0.expires > .now ? $0.endpoint : nil }
+        watchCache.prepare(pilot, endpoint: board)
+    }
+
+    // A cold watch preview can start before there is an engineer session.
+    // Grant no account access, just a short window to reconnect this board.
+    func watchTimingPilot(on track: RaceTrack) async -> WatchRacePilot? {
+        guard track.usesActivityBox, let entry = watchCache?.read(track) else { return nil }
+        timing.watchPreview = (track, .now.addingTimeInterval(15))
+        return entry.pilot
     }
 
     // WhenUnlocked Keychain entries cannot be read after locking. Keep only the

@@ -8,10 +8,21 @@ struct WatchClubChange: Codable, Sendable {
 
 // Only these values cross the device boundary. Identity and credentials stay on iPhone.
 struct WatchCommand: Codable, Sendable {
+    static let lifetime: TimeInterval = 10
     enum Action: String, Codable { case status, start, stop }
     let action: Action
     var selection: UUID?
     var sentAt = Date.now
+}
+
+/// No account identifiers, route names or addresses are sent to the watch.
+struct WatchReadiness: Codable, Equatable, Sendable {
+    enum Profile: String, Codable { case ready, signIn, unlock, openPhone, unsupported }
+    enum Output: String, Codable { case headphones, bluetooth, speaker, headphonesRequired, unavailable }
+    enum Board: String, Codable { case connecting, online, offline, stale }
+    let profile: Profile
+    let output: Output
+    let board: Board
 }
 
 struct WatchSnapshot: Codable, Equatable, Sendable {
@@ -39,6 +50,7 @@ struct WatchSnapshot: Codable, Equatable, Sendable {
     var preparingAudio: Bool?
     var acknowledged: WatchCommand.Action?
     var clubChangedAt: Date?
+    var readiness: WatchReadiness?
     #if DEBUG && targetEnvironment(simulator)
     var simulatedRace: Bool?
     #endif
@@ -65,7 +77,21 @@ struct WatchExchange {
     private(set) var snapshot: WatchSnapshot?
     private(set) var disconnected = false
     private(set) var unconfirmed = false
+    private(set) var refreshing = false
+    private(set) var retryTap = false
     var sending: Bool { pending.map { $0.command.action != .status } ?? false }
+
+    // Hide stale controls even when a slow poll is still in flight. A status
+    // request never confirms a tap and never executes one on the user's behalf.
+    var controlsExpireAt: Date? {
+        guard !disconnected, !sending, snapshot?.action != nil else { return nil }
+        return received?.addingTimeInterval(WatchCommand.lifetime)
+    }
+
+    mutating func updateFreshness(at now: Date) {
+        guard let received, let deadline = controlsExpireAt else { return }
+        if now < received || now >= deadline { refreshing = true }
+    }
 
     mutating func clubChanged(_ change: WatchClubChange) -> Bool {
         guard change.date > lastChange else { return false }
@@ -75,6 +101,8 @@ struct WatchExchange {
         snapshot = nil
         lastKnown = nil
         received = nil
+        refreshing = false
+        retryTap = false
         return true
     }
 
@@ -88,11 +116,19 @@ struct WatchExchange {
     mutating func begin(_ command: WatchCommand) -> UUID? {
         guard !sending, pending == nil || command.action != .status else { return nil }
         if command.action != .status {
-            guard !disconnected, let snapshot, snapshot.action == command.action,
-                  snapshot.selection == command.selection, let received,
-                  (0..<10).contains(command.sentAt.timeIntervalSince(received)) else { return nil }
+            updateFreshness(at: command.sentAt)
+            if refreshing {
+                retryTap = true
+                return nil
+            }
+            guard !disconnected, let snapshot, received != nil else { return nil }
+            guard snapshot.action == command.action, snapshot.selection == command.selection else {
+                if snapshot.action != nil { retryTap = true }
+                return nil
+            }
+            retryTap = false
+            unconfirmed = false
         }
-        if command.action != .status { unconfirmed = false }
         let id = UUID()
         pending = (id, command)
         return id
@@ -106,7 +142,7 @@ struct WatchExchange {
     mutating func receive(_ status: WatchSnapshot?, id: UUID, now: Date = .now) -> Feedback? {
         guard let pending, pending.id == id else { return nil }
         self.pending = nil
-        let timely = (0..<10).contains(now.timeIntervalSince(pending.command.sentAt))
+        let timely = (0..<WatchCommand.lifetime).contains(now.timeIntervalSince(pending.command.sentAt))
         if let status, timely {
             if let date = status.clubChangedAt {
                 // A poll issued after a club change can still reach a stale phone session.
@@ -117,10 +153,12 @@ struct WatchExchange {
                 }
                 lastChange = date
             }
+            if status.selection != snapshot?.selection || status.action != snapshot?.action { retryTap = false }
             snapshot = status
             lastKnown = status.race?.expiresAt != nil ? status : nil
             received = now
             disconnected = false
+            refreshing = false
             expireResult(at: now)
             unconfirmed = pending.command.action != .status && status.acknowledged != pending.command.action
             guard pending.command.action != .status else { return nil }
@@ -133,6 +171,8 @@ struct WatchExchange {
 
     mutating func disconnect(now: Date = .now, attemptedAction: Bool = false) {
         disconnected = true
+        refreshing = false
+        retryTap = false
         if sending || attemptedAction { unconfirmed = true }
         pending = nil
         expireResult(at: now)
@@ -141,13 +181,17 @@ struct WatchExchange {
 
     mutating func resume(now: Date = .now) {
         expireResult(at: now)
-        if let pending, now.timeIntervalSince(pending.command.sentAt) >= 10 { disconnect(now: now) }
+        if let pending, !(0..<WatchCommand.lifetime).contains(now.timeIntervalSince(pending.command.sentAt)) {
+            disconnect(now: now)
+        }
         if disconnected {
             disconnect(now: now)
-        } else if let received, now.timeIntervalSince(received) >= 10 {
+        } else if let received, !(0..<WatchCommand.lifetime).contains(now.timeIntervalSince(received)) {
             // Hide stale controls while revalidating. If the poll fails,
             // disconnect() can still show the last result until its original expiry.
             snapshot = nil
+            refreshing = false
+            retryTap = false
         }
     }
 }

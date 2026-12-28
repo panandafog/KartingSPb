@@ -11,6 +11,9 @@ final class PhoneConnection: NSObject, WCSessionDelegate {
     var disconnected: Bool { exchange.disconnected }
     var sending: Bool { exchange.sending }
     var unconfirmed: Bool { exchange.unconfirmed }
+    var refreshing: Bool { exchange.refreshing }
+    var retryTap: Bool { exchange.retryTap }
+    var controlsExpireAt: Date? { exchange.controlsExpireAt }
     @ObservationIgnored private var foreground: UUID?
     @ObservationIgnored private var timeout: Task<Void, Never>?
     @ObservationIgnored private var activation = WatchActivation()
@@ -33,6 +36,7 @@ final class PhoneConnection: NSObject, WCSessionDelegate {
     func refresh(manual: Bool = false) {
         guard foreground != nil else { return }
         exchange.expireResult(at: .now)
+        exchange.updateFreshness(at: .now)
         let session = WCSession.default
         if session.delegate !== self { session.delegate = self }
         guard session.activationState == .activated else {
@@ -48,6 +52,12 @@ final class PhoneConnection: NSObject, WCSessionDelegate {
 
     func retry() {
         refresh(manual: true)
+    }
+
+    func checkFreshness(at deadline: Date) async {
+        do { try await Task.sleep(for: .seconds(max(0, deadline.timeIntervalSinceNow))) } catch { return }
+        guard !Task.isCancelled, controlsExpireAt == deadline, foreground != nil else { return }
+        refresh()
     }
 
     nonisolated func session(_ session: WCSession, didReceiveMessageData data: Data) {
@@ -67,9 +77,11 @@ final class PhoneConnection: NSObject, WCSessionDelegate {
         }
     }
 
-    func toggle() {
-        guard foreground != nil, !sending, !disconnected, let snapshot, let action = snapshot.action else { return }
-        send(WatchCommand(action: action, selection: snapshot.selection))
+    // Bind the tap to the rendered button. A reply received during a press
+    // must not turn a start into a stop or target another club.
+    func submit(_ action: WatchCommand.Action, selection: UUID?) {
+        guard foreground != nil, !sending, !disconnected, action != .status else { return }
+        send(WatchCommand(action: action, selection: selection))
     }
 
     private func send(_ command: WatchCommand) {
@@ -84,12 +96,15 @@ final class PhoneConnection: NSObject, WCSessionDelegate {
             return
         }
         guard let id = exchange.begin(command) else {
-            if command.action != .status { refresh() }
+            if command.action != .status {
+                WKInterfaceDevice.current().play(.retry)
+                refresh()
+            }
             return
         }
         timeout?.cancel()
         timeout = Task { [weak self] in
-            do { try await Task.sleep(for: .seconds(10)) } catch { return }
+            do { try await Task.sleep(for: .seconds(WatchCommand.lifetime)) } catch { return }
             self?.receive(nil, id: id)
         }
         session.sendMessageData(data, replyHandler: { @Sendable [weak self] reply in
@@ -103,6 +118,7 @@ final class PhoneConnection: NSObject, WCSessionDelegate {
     #if DEBUG
     @ObservationIgnored private var recordedContact = false
     #if targetEnvironment(simulator)
+    @ObservationIgnored private var previewedFixture = false
     @ObservationIgnored private var startedFixture = false
     #endif
     #endif
@@ -129,8 +145,13 @@ final class PhoneConnection: NSObject, WCSessionDelegate {
             let message = "fixture \(reply) \(status.audio.rawValue) \(phase) \(laps)\n"
             FileHandle.standardOutput.write(Data(message.utf8))
             if !startedFixture, status.action == .start, status.race == nil {
+                if !previewedFixture {
+                    guard status.readiness?.profile == .ready, status.readiness?.output != .headphonesRequired else { return }
+                    previewedFixture = true
+                    return
+                }
                 startedFixture = true
-                toggle()
+                submit(.start, selection: status.selection)
             }
         }
         #endif

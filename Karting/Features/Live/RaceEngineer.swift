@@ -82,6 +82,15 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
         return settings.permits(audio.outputPorts(), bluetoothIDs: audio.bluetoothIDs())
     }
 
+    var watchOutput: WatchReadiness.Output {
+        let ports = audio.outputPorts()
+        guard settings.permits(ports, bluetoothIDs: audio.bluetoothIDs()) else { return .headphonesRequired }
+        if ports.isEmpty { return .unavailable }
+        if ports.allSatisfy({ $0 == .headphones }) { return .headphones }
+        if ports.allSatisfy(EngineerSettings.isBluetooth) { return .bluetooth }
+        return .speaker
+    }
+
     func waitForMe(_ request: EngineerRequest) {
         guard settings.enabled, entry == nil, waitingFor != request else { return }
         cancelWait()

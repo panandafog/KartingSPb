@@ -23,7 +23,7 @@ struct PrimoSessionTests {
                 status = reconnectStatus ?? 200
                 text = reconnectStatus == nil ? "ok" : "<h1>Service Unavailable</h1>"
             case "results.php":
-                text = reconnectStatus == nil ? "var results_config = {\nmember_log_id: 1,\ncount: 10\n};" : "not_log"
+                text = reconnectStatus == nil ? "var results_config = {\nmember_log_id: 1,\nmember_log_name: \"Rider\",\ncount: 10\n};" : "not_log"
             case "expired.php": text = " not_log\n"
             case "outage.php", "limited.php", "post.php", "backoff.php", "member.php":
                 let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "member" }?.value ?? ""
@@ -217,10 +217,16 @@ struct PrimoSessionTests {
     func primoTemporarySessionDoesNotPersistRenewedCookies() async throws {
         let keychain = PrimoStorage()
         let client = primoClient(keychain)
-        let session = PrimoSession(client: client)
+        let watch = WatchRaceCache(storage: PrimoStorage())
+        let session = PrimoSession(client: client, watchCache: watch)
+        try await session.signIn(login: "rider", password: "fixture", remember: true)
+        #expect(watch.read(.primo)?.pilot.nickname == "Rider")
+        try session.signOut()
+        #expect(watch.read(.primo) == nil)
         try await session.signIn(login: "rider", password: "fixture", remember: true)
         #expect(try client.savedLogin()?.credentials?.login == "rider")
         try await session.signIn(login: "rider", password: "fixture", remember: false)
+        #expect(watch.read(.primo) == nil)
         _ = try await session.portrait(at: PrimoBestTimesClient.cabinet.appendingPathComponent("photo.php"))
         #expect(try client.savedLogin() == nil)
         guard case .signedIn = session.status else { Issue.record("Missing Primo session"); return }

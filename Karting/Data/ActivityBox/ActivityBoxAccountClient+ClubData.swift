@@ -58,12 +58,16 @@ extension ActivityBoxAccountClient {
             // A watch start can arrive after lock. Keep only the validated WSS address
             // and board subscription, with no login data or extension of Keychain access.
             timing.endpoints[track] = (endpoint, .now.addingTimeInterval(1800))
+            if let watchCache, let entry = watchCache.read(track) {
+                watchCache.prepare(entry.pilot, endpoint: endpoint)
+            }
             return endpoint
         } catch ActivityBoxAccountError.storage {
-            guard timing.engineerTrack == track, let cached = timing.endpoints[track], cached.expires > .now else {
-                throw ActivityBoxAccountError.storage
-            }
-            return cached.endpoint
+            let preview = timing.watchPreview.map { $0.track == track && $0.expires > .now } ?? false
+            guard timing.engineerTrack == track || preview else { throw ActivityBoxAccountError.storage }
+            if let cached = timing.endpoints[track], cached.expires > .now { return cached.endpoint }
+            guard let endpoint = watchCache?.read(track)?.endpoint else { throw ActivityBoxAccountError.storage }
+            return endpoint
         }
     }
 }

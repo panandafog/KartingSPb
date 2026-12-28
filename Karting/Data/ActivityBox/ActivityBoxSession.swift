@@ -54,6 +54,21 @@ struct HistoricalRankingCache {
 }
 
 extension ActivityBoxAccountClient {
+    func raceLicenseDebugReport(on track: RaceTrack) -> String {
+        let session = try? savedSession(on: track)
+        let diagnostics = raceLicenseDebug[track] ?? [:]
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown"
+        let steps = ["login.basicLogin (confirmation)", "personal profile", "person.hasPerson"]
+        let lines = [
+            "Activity Box · race license QR · build \(version)",
+            "Track: \(track.rawValue)",
+            "Saved session: \(session?.deviceToken == nil ? "no" : "yes")",
+            "person.hasPerson route in saved catalogue: \(session?.routes["person.hasPerson"] == nil ? "no" : "yes")",
+            "QR available: \(session?.raceLicenseQR == nil ? "no" : "yes")"
+        ] + steps.map { "\($0): \(diagnostics[$0] ?? "not observed since launch")" }
+        return lines.joined(separator: "\n")
+    }
+
     static func raceLicenseResponseShape(_ data: Data) -> String {
         guard let json = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) else {
             return "HTTP 2xx · non-JSON response"

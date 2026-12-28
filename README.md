@@ -50,6 +50,10 @@ The `Karting` scheme embeds a watchOS 10+ companion. Install the iPhone app firs
 
 Before a race starts, the watch follows the club selected on iPhone. A wait started from the watch moves to the new club if a signed-in profile is available there. Otherwise the wait ends. A race already in progress stays with its original club. Changing clubs does not redirect a wait started on the phone.
 
+The four indicators before a start show the iPhone connection, club sign-in, audio output and timing feed. You can start waiting while the board connects. If the status is at least ten seconds old, the watch refreshes it first. Check the club and tap again when the button becomes available.
+
+For starts after iOS has closed the phone app, open the selected club on iPhone while unlocked and let the profile and timing board load. With a remembered login, iPhone keeps a separate device-only Keychain record for up to 12 hours after refresh. It contains the pilot ID and either the validated board settings or the Primo nickname used to find a candidate. Primo still requires a matching member ID from timing. The record is available after the first unlock following a restart and is cleared on sign-out or account replacement. Passwords, login codes and session tokens keep their existing unlock requirement. If the watch requests an unlock, open the club again on iPhone.
+
 To start both the engineer and a new Live Activity with iPhone locked, add **Start race engineer** to Control Center on Apple Watch (watchOS 26+) or iPhone (iOS 18+). The system runs this control on iPhone. Tapping again keeps the same session. Direct starts in the watch app can update an existing Live Activity while iPhone is locked. If there is no card yet, use the control or bring the iPhone app to the foreground.
 
 To test a race offline on a physical pair, use Debug builds and disconnect the Xcode debugger before locking the phone.

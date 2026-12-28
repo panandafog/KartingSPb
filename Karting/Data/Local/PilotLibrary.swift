@@ -77,8 +77,9 @@ final class PilotLibrary {
         persist()
     }
 
-    func myProfile(on track: RaceTrack) -> Pilot? {
-        PilotIdentity.ownArchive(on: track, signedIn: hasActivityBoxSession(on: track), personID: account(on: track)?.id,
+    func myProfile(on track: RaceTrack, timingPersonID: String? = nil) -> Pilot? {
+        PilotIdentity.ownArchive(on: track, signedIn: hasActivityBoxSession(on: track) || timingPersonID != nil,
+                                 personID: account(on: track)?.id ?? timingPersonID,
                                  selected: legacyProfile(on: track), links: (saved.links ?? []) + (automaticLinks[track] ?? []))
     }
 

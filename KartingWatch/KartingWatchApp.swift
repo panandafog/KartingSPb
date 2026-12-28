@@ -40,7 +40,7 @@ private struct EngineerDashboard: View {
                     .padding(.horizontal, 8)
                 }
             } else if let snapshot = phone.snapshot {
-                WatchPanel(snapshot: snapshot, sending: phone.sending, unconfirmed: phone.unconfirmed, toggle: phone.toggle)
+                WatchPanel(snapshot: snapshot, phone: phone)
             } else {
                 ProgressView().accessibilityLabel("Подключение к iPhone")
             }
@@ -48,6 +48,9 @@ private struct EngineerDashboard: View {
         .multilineTextAlignment(.center)
         .task(id: phase) {
             if phase == .active { await phone.follow() }
+        }
+        .task(id: phase == .active ? phone.controlsExpireAt : nil) {
+            if phase == .active, let deadline = phone.controlsExpireAt { await phone.checkFreshness(at: deadline) }
         }
     }
 }
@@ -58,9 +61,7 @@ private var commandWarning: some View {
 
 private struct WatchPanel: View {
     let snapshot: WatchSnapshot
-    let sending: Bool
-    let unconfirmed: Bool
-    let toggle: () -> Void
+    let phone: PhoneConnection
 
     var body: some View {
         ScrollView {
@@ -68,12 +69,20 @@ private struct WatchPanel: View {
                 Text(verbatim: snapshot.club)
                     .font(snapshot.race == nil ? .headline : .subheadline.weight(.semibold))
                     .lineLimit(1).minimumScaleFactor(0.65)
-                if unconfirmed { commandWarning }
-                status
+                if phone.unconfirmed { commandWarning }
+                if phone.retryTap && !phone.refreshing {
+                    Text("Повторите нажатие").font(.footnote).foregroundStyle(.yellow)
+                }
+                if snapshot.audio == .off, snapshot.race?.phase != .finished, let readiness = snapshot.readiness {
+                    ReadinessRow(readiness: readiness, compact: snapshot.race != nil)
+                        .opacity(phone.refreshing ? 0.45 : 1)
+                        .accessibilityHidden(phone.refreshing)
+                }
+                if !phone.refreshing { status }
                 if let race = snapshot.race {
                     RaceReadout(race: race)
-                        .opacity(snapshot.signalLost ? 0.65 : 1)
-                    if let interval = snapshot.lapProgress(at: .now) {
+                        .opacity(snapshot.signalLost || phone.refreshing ? 0.65 : 1)
+                    if !phone.refreshing, let interval = snapshot.lapProgress(at: .now) {
                         ProgressView(timerInterval: interval, countsDown: false) {
                             EmptyView()
                         } currentValueLabel: {
@@ -95,8 +104,12 @@ private struct WatchPanel: View {
     }
 
     private func button(_ action: WatchCommand.Action) -> some View {
-        Button(action: toggle) {
-            if sending {
+        Button {
+            phone.submit(action, selection: snapshot.selection)
+        } label: {
+            if phone.refreshing {
+                Label("Обновляю…", systemImage: "arrow.triangle.2.circlepath")
+            } else if phone.sending {
                 ProgressView().accessibilityLabel("Ожидание ответа")
             } else if action == .stop {
                 Label("Остановить", systemImage: "stop.fill")
@@ -113,7 +126,8 @@ private struct WatchPanel: View {
         .tint(action == .start ? raceAccent : Color(white: 0.19))
         .foregroundStyle(action == .start ? .black : .white)
         .font(.headline).lineLimit(1).minimumScaleFactor(0.7)
-        .disabled(sending)
+        .disabled(phone.sending || phone.refreshing)
+        .id(snapshot.selection)
     }
 
     @ViewBuilder private var status: some View {
@@ -126,13 +140,20 @@ private struct WatchPanel: View {
                 case .off:
                     switch snapshot.availability {
                     case .ready:
-                        if snapshot.race == nil {
+                        if let readiness = snapshot.readiness, snapshot.race?.phase != .finished {
+                            readinessHint(readiness)
+                        } else if snapshot.race == nil {
                             Image(systemName: "waveform").font(.title).foregroundStyle(raceAccent).padding(.vertical, 2)
                             Text("Голосовой инженер")
                         } else if snapshot.race?.phase == .finished {
                             Label("Финиш", systemImage: "flag.checkered").foregroundStyle(.green)
                         }
-                    case .openPhone: Text("Откройте приложение на iPhone")
+                    case .openPhone:
+                        if snapshot.readiness?.profile == .unlock {
+                            Text("Разблокируйте iPhone")
+                        } else {
+                            Text("Откройте приложение на iPhone")
+                        }
                     case .busy: Text("Инженер занят другим пилотом или клубом")
                     case .disabled: Text("Включите инженера на iPhone")
                     case .signIn: Text("Войдите в клуб на iPhone")
@@ -154,6 +175,59 @@ private struct WatchPanel: View {
             }
         }
         .font(.footnote)
+    }
+
+    @ViewBuilder private func readinessHint(_ readiness: WatchReadiness) -> some View {
+        if readiness.output == .headphonesRequired {
+            Text("Подключите наушники к iPhone").foregroundStyle(.yellow)
+        } else if readiness.output == .unavailable {
+            Text("Проверьте звук на iPhone").foregroundStyle(.yellow)
+        } else if readiness.board == .offline || readiness.board == .stale {
+            Text("Нет связи с табло").foregroundStyle(.yellow)
+        } else if snapshot.race == nil {
+            if readiness.board == .connecting {
+                Text("Подключаюсь к табло")
+            } else {
+                Text("Инженер готов").foregroundStyle(.green)
+            }
+        }
+    }
+}
+
+private struct ReadinessRow: View {
+    let readiness: WatchReadiness
+    let compact: Bool
+
+    var body: some View {
+        HStack(spacing: 7) {
+            indicator("iphone", "iPhone на связи", .green)
+            if readiness.profile == .ready {
+                indicator("person.crop.circle.fill", "Вход выполнен", .green)
+            } else {
+                indicator("person.fill.xmark", "Проверьте вход на iPhone", .yellow)
+            }
+            switch readiness.output {
+            case .headphones: indicator("headphones", "Наушники подключены", .green)
+            case .bluetooth: indicator("headphones", "Звук через Bluetooth", .green)
+            case .speaker: indicator("speaker.wave.2.fill", "Звук через динамик", .green)
+            case .headphonesRequired: indicator("headphones", "Подключите наушники к iPhone", .yellow)
+            case .unavailable: indicator("speaker.slash", "Проверьте звук на iPhone", .yellow)
+            }
+            switch readiness.board {
+            case .online: indicator("flag.checkered", "Табло на связи", .green)
+            case .connecting: indicator("flag.checkered", "Подключаюсь к табло", .secondary)
+            case .offline, .stale: indicator("flag.checkered", "Нет связи с табло", .yellow)
+            }
+        }
+    }
+
+    private func indicator(_ symbol: String, _ label: LocalizedStringKey, _ color: Color) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: compact ? 11 : 14, weight: .semibold))
+            .foregroundStyle(color)
+            .frame(width: compact ? 19 : 28, height: compact ? 19 : 28)
+            .background(color.opacity(0.16), in: Circle())
+            .accessibilityLabel(Text(label))
     }
 }
 

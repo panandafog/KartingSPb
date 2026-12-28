@@ -39,10 +39,22 @@ struct ActivityBoxProfileCache: Sendable {
 }
 
 struct ActivityBoxKeychain: ActivityBoxTrackStorage {
+    static let watchTiming = ActivityBoxKeychain(timingService: "com.panandafog.karting.watch.timing")
     private let service: String
+    private let isWatchTiming: Bool
+
+    private init(timingService: String) {
+        service = timingService
+        isWatchTiming = true
+    }
 
     init(service: String = "com.panandafog.karting.activitybox") {
         self.service = service
+        isWatchTiming = false
+    }
+
+    var accessibility: CFString {
+        isWatchTiming ? kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly : kSecAttrAccessibleWhenUnlockedThisDeviceOnly
     }
 
     func load(for track: RaceTrack) throws -> Data? {
@@ -64,7 +76,7 @@ struct ActivityBoxKeychain: ActivityBoxTrackStorage {
         if status != errSecItemNotFound { return try check(status) }
         var item = query
         item[kSecValueData as String] = data
-        item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        item[kSecAttrAccessible as String] = accessibility
         let addStatus = SecItemAdd(item as CFDictionary, nil)
         if addStatus == errSecDuplicateItem {
             try check(SecItemUpdate(query as CFDictionary, attributes as CFDictionary))

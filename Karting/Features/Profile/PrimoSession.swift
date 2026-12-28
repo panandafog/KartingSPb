@@ -11,6 +11,7 @@ final class PrimoSession {
     private(set) var status: Status = .checking
     private(set) var didExpire = false
     @ObservationIgnored private let client: PrimoBestTimesClient
+    @ObservationIgnored private let watchCache: WatchRaceCache?
     @ObservationIgnored private var account: PrimoBestTimesClient.Account?
     @ObservationIgnored private var remembersLogin = true
     @ObservationIgnored private var persistedCookies: PrimoCookies?
@@ -33,7 +34,10 @@ final class PrimoSession {
     @ObservationIgnored private var revision = 0
     @ObservationIgnored private var generation = 0
 
-    init(client: PrimoBestTimesClient = .init()) { self.client = client }
+    init(client: PrimoBestTimesClient = .init(), watchCache: WatchRaceCache? = nil) {
+        self.client = client
+        self.watchCache = watchCache
+    }
 
     #if DEBUG
     var debugBrowserCookies: [HTTPCookie] { account?.cookies.webCookies ?? [] }
@@ -62,6 +66,7 @@ final class PrimoSession {
         do {
             try checkRevision(attempt)
             guard let saved = try client.savedLogin() else {
+                try? watchCache?.remove(.primo)
                 status = .signedOut
                 return
             }
@@ -91,6 +96,7 @@ final class PrimoSession {
         let signedIn = try await client.signIn(login: login, password: password)
         try checkRevision(attempt)
         let credentials = PrimoBestTimesClient.Credentials(login: login, password: password, memberID: signedIn.ranking.memberID)
+        try watchCache?.remove(.primo)
         if remember {
             try client.save(cookies: signedIn.cookies, credentials: credentials)
         } else {
@@ -103,6 +109,7 @@ final class PrimoSession {
     }
 
     func signOut() throws {
+        try watchCache?.remove(.primo)
         try client.clear()
         cancelPendingConnections()
         account = nil
@@ -302,6 +309,7 @@ final class PrimoSession {
         generation += 1
         didExpire = false
         status = .signedIn(account.ranking)
+        prepareWatchTiming(account)
     }
 
     private func forgetExpiredLogin() throws {
@@ -334,6 +342,26 @@ final class PrimoSession {
         restoration = nil
         recovery?.cancel()
         recovery = nil
+    }
+}
+
+extension PrimoSession {
+    var watchTimingPilot: WatchRacePilot? {
+        guard remembersLogin else { return nil }
+        switch status {
+        case .checking, .unavailable: return watchCache?.read(.primo)?.pilot
+        case .signedOut, .signedIn: return nil
+        }
+    }
+
+    private func prepareWatchTiming(_ account: PrimoBestTimesClient.Account) {
+        if remembersLogin, let watchCache {
+            if let pilot = WatchRacePilot(track: .primo, id: account.ranking.memberID, nickname: account.ranking.nickname) {
+                watchCache.prepare(pilot)
+            } else {
+                try? watchCache.remove(.primo)
+            }
+        }
     }
 }
 

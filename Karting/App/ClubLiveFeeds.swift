@@ -8,6 +8,11 @@ struct ClubLiveFeeds: View {
         let session: UUID?
     }
 
+    private struct FeedOwner: Equatable {
+        let engineer: RaceTrack?
+        let watch: RaceTrack?
+    }
+
     let selected: RaceTrack
     let api: ArchiveAPI
     let monitor: PersonalRaceMonitor
@@ -26,7 +31,7 @@ struct ClubLiveFeeds: View {
         Color.clear
             .background {
                 ForEach(RaceTrack.allCases, id: \.self) { track in
-                    if phase != .background || monitor.watchPreview == track ||
+                    if monitor.watchFeed != track, phase != .background || monitor.watchPreview == track ||
                         (!monitor.backgroundFinished && (monitor.engineer.monitoredTrack ?? monitor.current?.id) == track) {
                         #if DEBUG
                         if monitor.simulation?.scope.track != track { feed(track) }
@@ -77,9 +82,10 @@ struct ClubLiveFeeds: View {
                 monitor.disconnect()
                 Task { await services.activityBoxAccounts.setEngineerTrack(nil) }
             }
-            .task(id: monitor.engineer.monitoredTrack) {
+            .task(id: FeedOwner(engineer: monitor.engineer.monitoredTrack, watch: monitor.watchFeed)) {
                 guard !demo.active else { return }
                 let track = monitor.engineer.monitoredTrack
+                if let track, monitor.watchFeed == track { return }
                 await services.activityBoxAccounts.setEngineerTrack(track)
                 if let track, track.usesActivityBox {
                     await monitor.board(track).watchEngineerIdentity(accounts: services.activityBoxAccounts, engineer: monitor.engineer)
@@ -103,7 +109,7 @@ struct ClubLiveFeeds: View {
                 if !demo.active { await primo.restore() }
             }
             .task(id: primoCandidate) { [candidate = primoCandidate] in
-                guard phase == .active || following(.primo) || monitor.watchPreview == .primo else { return }
+                guard monitor.watchFeed != .primo, phase == .active || following(.primo) || monitor.watchPreview == .primo else { return }
                 monitor.primoMatch = nil
                 guard let candidate else { return }
                 while !Task.isCancelled {
@@ -125,7 +131,7 @@ struct ClubLiveFeeds: View {
     private func feed(_ track: RaceTrack) -> some View {
         let model = monitor.board(track)
         let effective = api.effective(on: track)
-        let signedIn = effective == .activityBox && library.hasActivityBoxSession(on: track)
+        let signedIn = effective == .activityBox && (library.hasActivityBoxSession(on: track) || monitor.preparedPilot(on: track) != nil)
         let scope = LiveTimingModel.Scope(track: track, api: effective, signedIntoActivityBox: signedIn)
         let hasArchive = library.myProfile(on: track) != nil
         #if DEBUG
@@ -133,7 +139,7 @@ struct ClubLiveFeeds: View {
         #else
         let followsTestPilot = false
         #endif
-        let enabled = selected == track || followsTestPilot || following(track) ||
+        let enabled = selected == track || followsTestPilot || following(track) || monitor.watchPreview == track ||
             (!demo.active && (signedIn || hasArchive || (track == .primo && primoSignedIn)))
         let publicBoard = enabled && !demo.active && model.scope == scope && (
             (track == .drive && hasArchive && model.origin == .standard) ||
@@ -180,9 +186,8 @@ struct ClubLiveFeeds: View {
     }
 
     private var primoCandidate: PrimoLiveCandidate? {
-        guard !demo.active, phase == .active || following(.primo) || monitor.watchPreview == .primo,
-              case .signedIn(let ranking) = primo.status,
+        guard !demo.active, monitor.watchFeed != .primo, phase == .active || following(.primo) || monitor.watchPreview == .primo,
               let race = monitor.board(.primo).race else { return nil }
-        return PrimoLiveCandidate(race: race, nickname: ranking.nickname, member: ranking.memberID)
+        return monitor.primoCandidate(in: race, primo: primo)
     }
 }

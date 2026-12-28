@@ -5,10 +5,11 @@ import WatchConnectivity
 /// Owned by the app, not by a tab. WatchConnectivity can wake iOS before a scene exists.
 @MainActor
 final class PhoneRaceSession: NSObject, WCSessionDelegate {
-    let services = AppServices.live
-    let library = PilotLibrary()
-    let primo = PrimoSession()
+    let services: AppServices
+    let library: PilotLibrary
+    let primo: PrimoSession
     let monitor: PersonalRaceMonitor
+    private let protectedDataAvailable: @MainActor () -> Bool
     private var controls = WatchRaceControls()
     // A cold launch from the watch may precede the first SwiftUI scene.
     private var selected = RaceTrack(rawValue: UserDefaults.standard.string(forKey: "raceTrack") ?? "") ?? .drive
@@ -16,7 +17,11 @@ final class PhoneRaceSession: NSObject, WCSessionDelegate {
     private var activationRetry: Task<Void, Never>?
     private var previewTimeout: Task<Void, Never>?
     private var headlessFeed: Task<Void, Never>?
-    private var headlessScope: LiveTimingModel.Scope?
+    private var headlessScope: LiveTimingModel.Scope? {
+        didSet { monitor.watchFeed = headlessScope?.track }
+    }
+    // A mounted view in a suspended scene may never evaluate a new task ID.
+    // Hand the listener back only when the foreground scene can take over.
     var attached = false {
         didSet { if attached { stopHeadlessFeed() } }
     }
@@ -26,13 +31,20 @@ final class PhoneRaceSession: NSObject, WCSessionDelegate {
                 controls = WatchRaceControls()
                 previewTimeout?.cancel()
                 monitor.watchPreview = nil
+                monitor.watchPilot = nil
                 stopHeadlessFeed()
             }
         }
     }
 
-    init(monitor: PersonalRaceMonitor) {
+    init(monitor: PersonalRaceMonitor, services: AppServices = .live, library: PilotLibrary = PilotLibrary(),
+         primo: PrimoSession = PrimoSession(watchCache: .device),
+         protectedDataAvailable: @escaping @MainActor () -> Bool = { UIApplication.shared.isProtectedDataAvailable }) {
         self.monitor = monitor
+        self.services = services
+        self.library = library
+        self.primo = primo
+        self.protectedDataAvailable = protectedDataAvailable
         super.init()
     }
 
@@ -131,8 +143,9 @@ final class PhoneRaceSession: NSObject, WCSessionDelegate {
 
     private func ownRequest(in scope: LiveTimingModel.Scope) -> EngineerRequest? {
         let track = scope.track
-        guard track == .primo || (track.usesActivityBox && library.hasActivityBoxSession(on: track)) else { return nil }
-        return EngineerRequest.own(in: scope, library: library, primo: primo)
+        guard track == .primo || (track.usesActivityBox &&
+            (library.hasActivityBoxSession(on: track) || monitor.preparedPilot(on: track) != nil)) else { return nil }
+        return monitor.timingRequest(in: scope, library: library, primo: primo)
     }
 
     func selectClub(_ track: RaceTrack) {
@@ -141,6 +154,10 @@ final class PhoneRaceSession: NSObject, WCSessionDelegate {
         clubChange = WatchClubChange(date: .now)
         previewTimeout?.cancel()
         monitor.watchPreview = nil
+        if monitor.engineer.entry == nil {
+            monitor.watchPilot = nil
+            stopHeadlessFeed()
+        }
         #if DEBUG
         let request = monitor.testPilot == nil ? ownRequest(in: scope(for: track)) : nil
         #else
@@ -153,7 +170,7 @@ final class PhoneRaceSession: NSObject, WCSessionDelegate {
     private func publishClubChange() {
         guard WCSession.isSupported() else { return }
         let session = WCSession.default
-        guard session.activationState == .activated, session.isPaired, session.isWatchAppInstalled,
+        guard session.delegate === self, session.activationState == .activated, session.isPaired, session.isWatchAppInstalled,
               let data = try? JSONEncoder().encode(clubChange) else { return }
         // Wake the visible panel immediately. The latest context also reaches a sleeping watch.
         if session.isReachable { session.sendMessageData(data, replyHandler: nil, errorHandler: nil) }
@@ -164,11 +181,10 @@ final class PhoneRaceSession: NSObject, WCSessionDelegate {
         }
     }
 
-    private func respond(to command: WatchCommand) async -> WatchSnapshot {
+    func respond(to command: WatchCommand) async -> WatchSnapshot {
         let track = displayTrack
         let change = clubChange
-        let unavailable = WatchSnapshot(club: track.clubName, availability: .openPhone)
-        guard enabled else { return unavailable }
+        guard enabled else { return unavailable(.openPhone) }
         #if DEBUG
         if let simulation = monitor.simulation, simulation.scope.track == track {
             let request = EngineerRequest(scope: simulation.scope, profile: .simulation)
@@ -178,28 +194,38 @@ final class PhoneRaceSession: NSObject, WCSessionDelegate {
             #endif
             return response
         }
-        guard monitor.testPilot == nil else { return unavailable }
+        guard monitor.testPilot == nil else { return unavailable(.openPhone) }
         #endif
         guard track.usesActivityBox || track == .primo else {
-            return WatchSnapshot(club: track.clubName, availability: .unsupported)
+            return unavailable(.unsupported)
         }
         let scope = scope(for: track)
-        do {
-            try await restoreIdentity(for: track)
-        } catch {
-            if clubChange.date == change.date { controls = WatchRaceControls() }
-            return unavailable
-        }
+        let identity = await restoreIdentity(for: track)
         guard enabled, displayTrack == track, clubChange.date == change.date else {
-            return WatchSnapshot(club: displayTrack.clubName, availability: .openPhone)
+            return unavailable(.openPhone)
         }
-        if track == .primo, case .unavailable = primo.status { return unavailable }
-        guard let request = ownRequest(in: scope) else {
+        switch identity {
+        case .account: monitor.watchPilot = nil
+        case .prepared(let pilot): monitor.watchPilot = pilot
+        case .missing(let profile):
+            monitor.watchPilot = nil
             controls = WatchRaceControls()
-            return WatchSnapshot(club: track.clubName, availability: .signIn)
+            return unavailable(profile)
         }
         keepPreview(scope)
+        guard let request = ownRequest(in: scope) else { return unavailable(.openPhone) }
         return handle(command, request: request)
+    }
+
+    private func unavailable(_ profile: WatchReadiness.Profile) -> WatchSnapshot {
+        let track = displayTrack
+        let access: WatchSnapshot.Availability = switch profile {
+        case .signIn: .signIn
+        case .unsupported: .unsupported
+        default: .openPhone
+        }
+        let readiness = WatchReadiness(profile: profile, output: monitor.engineer.watchOutput, board: monitor.board(track).watchStatus(at: .now))
+        return WatchSnapshot(club: track.clubName, availability: access, readiness: readiness)
     }
 
     private func handle(_ command: WatchCommand, request: EngineerRequest) -> WatchSnapshot {
@@ -217,18 +243,6 @@ final class PhoneRaceSession: NSObject, WCSessionDelegate {
         return response
     }
 
-    private func restoreIdentity(for track: RaceTrack) async throws {
-        if track == .primo {
-            await primo.restore()
-        } else if library.account(on: track) == nil {
-            let accounts = services.activityBoxAccounts
-            guard try await accounts.hasSavedSession(on: track), enabled else { return }
-            if let cached = try await accounts.cachedAccount(on: track), enabled, library.account(on: track) == nil {
-                library.setActivityBoxAccount(cached.profile, on: track)
-            }
-        }
-    }
-
     // Only keep a passive preview while the watch is requesting it. Active speech has
     // its own lifecycle, independent of whether the driver lowers their wrist.
     private func keepPreview(_ scope: LiveTimingModel.Scope) {
@@ -237,8 +251,11 @@ final class PhoneRaceSession: NSObject, WCSessionDelegate {
         previewTimeout = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(15)) } catch { return }
             self?.monitor.watchPreview = nil
+            if self?.monitor.engineer.monitoredTrack == nil { self?.monitor.watchPilot = nil }
         }
         guard !attached, headlessScope != scope else { return }
+        // Opening the watch mid-race must not interrupt an existing phone feed.
+        if monitor.engineer.monitoredTrack == scope.track, monitor.board(scope.track).isListening(to: scope) { return }
         stopHeadlessFeed()
         headlessScope = scope
         headlessFeed = Task { [weak self] in await self?.listenWithoutScene(scope) }
@@ -251,6 +268,7 @@ final class PhoneRaceSession: NSObject, WCSessionDelegate {
     }
 
     private func listenWithoutScene(_ scope: LiveTimingModel.Scope) async {
+        guard !Task.isCancelled, headlessScope == scope else { return }
         let track = scope.track
         let board = monitor.board(track)
         let source = scope.api == .activityBox ? services.activityBoxLiveTiming : services.liveTiming
@@ -300,19 +318,66 @@ final class PhoneRaceSession: NSObject, WCSessionDelegate {
             }
             guard !Task.isCancelled else { return }
             board.recoverSilentFeed()
-            if track == .primo, case .signedIn(let ranking) = primo.status, let race = board.race,
-               let candidate = PrimoLiveCandidate(race: race, nickname: ranking.nickname, member: ranking.memberID),
-               monitor.primoMatch?.member != ranking.memberID || monitor.primoMatch?.reference != candidate.reference,
+            if track == .primo, let race = board.race, let candidate = monitor.primoCandidate(in: race, primo: primo),
+               monitor.primoMatch?.member != candidate.member || monitor.primoMatch?.reference != candidate.reference,
                let details = try? await services.primoLiveDetails.details(for: candidate.reference, lapLimit: 1),
                let reference = candidate.verified(by: details.memberID), !Task.isCancelled {
-                monitor.primoMatch = (ranking.memberID, reference)
+                monitor.primoMatch = (candidate.member, reference)
             }
             do { try await Task.sleep(for: .seconds(3)) } catch { return }
         }
     }
 }
 
+private extension PhoneRaceSession {
+    enum Identity {
+        case account, prepared(WatchRacePilot), missing(WatchReadiness.Profile)
+    }
+
+    func restoreIdentity(for track: RaceTrack) async -> Identity {
+        if track == .primo {
+            if protectedDataAvailable() { await primo.restore() }
+            switch primo.status {
+            case .signedIn: return .account
+            case .signedOut: return .missing(.signIn)
+            case .checking, .unavailable:
+                guard !protectedDataAvailable() else { return .missing(.openPhone) }
+                return primo.watchTimingPilot.map(Identity.prepared) ?? .missing(.unlock)
+            }
+        }
+        let accounts = services.activityBoxAccounts
+        if !protectedDataAvailable() {
+            let pilot = await accounts.watchTimingPilot(on: track)
+            if library.account(on: track) != nil { return .account }
+            return pilot.map(Identity.prepared) ?? .missing(.unlock)
+        }
+        if library.account(on: track) != nil { return .account }
+        do {
+            guard try await accounts.hasSavedSession(on: track) else { return .missing(.signIn) }
+            guard let cached = try await accounts.cachedAccount(on: track), enabled else { return .missing(.openPhone) }
+            if library.account(on: track) == nil {
+                library.setActivityBoxAccount(cached.profile, on: track)
+            }
+            return .account
+        } catch {
+            if !protectedDataAvailable(), let pilot = await accounts.watchTimingPilot(on: track) { return .prepared(pilot) }
+            return .missing(protectedDataAvailable() ? .openPhone : .unlock)
+        }
+    }
+}
+
 extension PhoneRaceSession {
+    func resumeAfterUnlock() async {
+        guard enabled, protectedDataAvailable(), let pilot = monitor.watchPilot else { return }
+        let restored = await restoreIdentity(for: pilot.track)
+        guard monitor.watchPilot == pilot, enabled, protectedDataAvailable() else { return }
+        switch restored {
+        case .account, .missing(.signIn):
+            monitor.watchPilot = nil
+        default: break
+        }
+    }
+
     // Use the watch's selection token and ownership checks. Repeated taps
     // are idempotent and can attach a Live Activity to an existing wait.
     func startFromControl() async throws {

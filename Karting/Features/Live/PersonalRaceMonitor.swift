@@ -11,6 +11,8 @@ final class PersonalRaceMonitor {
     var primoMatch: (member: String, reference: PrimoLiveDriverReference)?
     @ObservationIgnored var watchResults = WatchRaceResults()
     var watchPreview: RaceTrack?
+    var watchPilot: WatchRacePilot?
+    var watchFeed: RaceTrack?
 
     init(engineer: RaceEngineer = RaceEngineer()) { self.engineer = engineer }
 
@@ -121,18 +123,12 @@ final class PersonalRaceMonitor {
             return entry
         }
         #endif
-        var verified: PrimoLiveDriverReference?
-        if track == .primo, case .signedIn(let ranking) = primo.status, ranking.memberID == primoMatch?.member {
-            verified = primoMatch?.reference
-        }
-        let person = scope.signedIntoActivityBox ? library.account(on: track)?.id : nil
-        let identity = PersonalRace.Identity(person: person, archive: library.myProfile(on: track)?.reference,
-                                             verifiedPrimo: verified, portraits: model.racePortraits)
+        let identity = timingIdentity(in: scope, library: library, primo: primo)
         guard let driver = PersonalRace.match(in: race, track: track, origin: origin, links: model.links,
                                               identity: identity) else { return nil }
         let sample = PersonalRace(scope: scope, driver: driver, race: race, origin: origin, received: received,
                                   lapInterval: model.lapInterval(for: driver))
-        if let request = EngineerRequest.own(in: scope, library: library, primo: primo) {
+        if let request = timingRequest(in: scope, library: library, primo: primo) {
             watchResults.observe(sample, for: request)
         }
         return sample
@@ -142,7 +138,11 @@ final class PersonalRaceMonitor {
         #if DEBUG
         if simulation?.scope == request.scope, request.profile == .simulation { return request }
         #endif
-        return EngineerRequest.own(in: board(request.scope.track).scope ?? request.scope, library: library, primo: primo)
+        // A newly attached scene can still hold the previous, signed-out board.
+        // Wait for the scoped feed before matching a row instead of cancelling the wait.
+        let track = request.scope.track
+        let scope = preparedPilot(on: track) == nil ? board(track).scope ?? request.scope : request.scope
+        return timingRequest(in: scope, library: library, primo: primo)
     }
 
     private(set) var backgroundFinished = false
@@ -316,6 +316,7 @@ final class PersonalRaceMonitor {
     }
 
     func disconnect() {
+        watchPilot = nil
         watchResults = WatchRaceResults()
         #if DEBUG
         stopPilotTest()

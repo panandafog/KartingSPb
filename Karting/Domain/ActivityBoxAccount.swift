@@ -120,6 +120,7 @@ protocol ActivityBoxKartObservations: Sendable {
 }
 
 protocol ActivityBoxAccounts: Sendable {
+    func watchTimingPilot(on track: RaceTrack) async -> WatchRacePilot?
     func setEngineerTrack(_ track: RaceTrack?) async
     func updateProfile(_ change: ActivityBoxProfileChange, owner: String, on track: RaceTrack) async throws
     func orders(on track: RaceTrack) async throws -> [ClubOrder]
@@ -157,6 +158,7 @@ protocol ActivityBoxAccounts: Sendable {
 }
 
 extension ActivityBoxAccounts {
+    func watchTimingPilot(on track: RaceTrack) async -> WatchRacePilot? { nil }
     func setEngineerTrack(_ track: RaceTrack?) async {}
     func personalProtocols(on track: RaceTrack) async throws -> [ActivityBoxProtocolEntry]? {
         try await personalProtocols(on: track, limit: nil)
