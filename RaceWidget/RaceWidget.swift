@@ -23,25 +23,42 @@ struct RaceWidget: Widget {
     private let raceAccent = Color(.accent)
 
     var body: some WidgetConfiguration {
-        ActivityConfiguration(for: RaceActivityAttributes.self) { context in
-            VStack(alignment: .leading, spacing: 12) {
-                heading(context)
-                if context.state.waiting == true {
-                    waiting
-                } else {
-                    HStack(spacing: 12) {
-                        if let kart = context.state.kart { metric("Kart", "#" + kart).foregroundStyle(raceAccent) }
-                        if let best = context.state.best { metric("Best lap", best) }
-                        if let place = context.state.position { metric("Position", "P\(place)") }
-                        lapCount(context.state)
-                    }
+        if #available(iOS 18.0, *) {
+            return configuration.supplementalActivityFamilies([.small])
+        }
+        return configuration
+    }
+
+    private func lockScreen(_ context: Context) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            heading(context)
+            if context.state.waiting == true {
+                waiting
+            } else {
+                HStack(spacing: 12) {
+                    if let kart = context.state.kart { metric("Kart", "#" + kart).foregroundStyle(raceAccent) }
+                    if let best = context.state.best { metric("Best lap", best) }
+                    if let place = context.state.position { metric("Position", "P\(place)") }
+                    lapCount(context.state)
                 }
-                lapProgress(context)
             }
-            .padding()
-            .activityBackgroundTint(.black)
-            .foregroundStyle(.white)
-            .activitySystemActionForegroundColor(raceAccent)
+            lapProgress(context)
+        }
+        .padding()
+        .activityBackgroundTint(.black)
+        .foregroundStyle(.white)
+        .activitySystemActionForegroundColor(raceAccent)
+    }
+
+    private var configuration: some WidgetConfiguration {
+        ActivityConfiguration(for: RaceActivityAttributes.self) { context in
+            Group {
+                if #available(iOS 18.0, *) {
+                    RaceActivityPresentation(context: context) { lockScreen(context) }
+                } else {
+                    lockScreen(context)
+                }
+            }
             .widgetURL(context.attributes.liveURL)
         } dynamicIsland: { context in
             DynamicIsland {
@@ -182,5 +199,22 @@ struct RaceEngineerControl: ControlWidget {
         }
         .displayName("Start race engineer")
         .description("Follow your race at the club selected on iPhone.")
+    }
+}
+
+
+@available(iOS 18.0, *)
+private struct RaceActivityPresentation<LockScreen: View>: View {
+    @Environment(\.activityFamily) private var family
+    let context: RaceWidget.Context
+    @ViewBuilder let lockScreen: () -> LockScreen
+
+    var body: some View {
+        if family == .small {
+            CompactRaceActivity(club: context.attributes.club, state: context.state, stale: context.isStale,
+                                shortClub: context.attributes.shortClub)
+        } else {
+            lockScreen()
+        }
     }
 }

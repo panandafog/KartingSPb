@@ -61,6 +61,7 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
 
     init(settings: EngineerSettings = .load(), audio: EngineerAudioSession = .live, journal: EngineerJournal = .shared) {
         #if DEBUG && targetEnvironment(simulator)
+        let audio = EngineerAudioSession.silentWatchTest ? .silent : audio
         var settings = settings
         if ProcessInfo.processInfo.arguments.contains("--simulate-grid") || ProcessInfo.processInfo.arguments.contains("--watch-test") {
             settings.headphonesOnly = false

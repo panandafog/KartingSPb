@@ -69,8 +69,18 @@ final class RaceActivityPublisher {
     private var dismissed: RaceActivityAttributes?
     private var finished: [String: String] = [:]
     private let defaults: UserDefaults
+    private let alerts = WatchRaceAlerts()
 
-    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        for item in Live.activities where Self.running(item) {
+            alerts.restore(track: item.attributes.track, previous: item.content.state)
+        }
+    }
+
+    func claimWatchHaptic(_ race: PersonalRace, now: Date) -> Bool {
+        enabled && alerts.claim(RaceActivitySnapshot(race), now: now)
+    }
 
     var enabled: Bool { defaults.object(forKey: PersonalRace.activitySetting) as? Bool ?? true }
     var requestedTrack: RaceTrack? { requested.flatMap { RaceTrack(rawValue: $0.track) } }
@@ -103,7 +113,7 @@ final class RaceActivityPublisher {
     }
 
     func updateInBackground(_ snapshot: RaceActivitySnapshot) async -> Bool {
-        guard enabled, !Task.isCancelled, !alreadyFinished(snapshot), await Self.updateExisting(snapshot) else { return false }
+        guard enabled, !Task.isCancelled, !alreadyFinished(snapshot), await updateExisting(snapshot) else { return false }
         remember(snapshot)
         return true
     }
@@ -135,11 +145,11 @@ final class RaceActivityPublisher {
         }
         guard !Task.isCancelled, ActivityAuthorizationInfo().areActivitiesEnabled,
               dismissed?.matches(attributes) != true else { return }
-        if await Self.updateExisting(snapshot) {
+        if await updateExisting(snapshot) {
             remember(snapshot)
         } else if let item = request(snapshot) {
             remember(snapshot)
-            if snapshot.state.finished { await Self.finish(item, state: snapshot.state) }
+            await publish(snapshot, to: item)
         }
     }
 
@@ -153,7 +163,7 @@ final class RaceActivityPublisher {
                     state.disconnected = signal == .disconnected ? true : nil
                     state.outdated = signal == .stale ? true : nil
                     if state != item.content.state {
-                        await item.update(ActivityContent(state: state, staleDate: state.staleDate))
+                        await item.update(state.activityContent)
                     }
                     continue
                 }
@@ -174,8 +184,9 @@ final class RaceActivityPublisher {
         if !(await updateInBackground(snapshot)) {
             dismissed = nil
             requested = nil
-            guard request(snapshot, fromControl: true) != nil else { return }
+            guard let item = request(snapshot, fromControl: true) else { return }
             remember(snapshot)
+            await publish(snapshot, to: item)
         }
         for item in Live.activities where obsolete.contains(item.id) { await item.end(nil, dismissalPolicy: .immediate) }
     }
@@ -193,8 +204,7 @@ final class RaceActivityPublisher {
             return nil
         }
         do {
-            let content = ActivityContent(state: snapshot.state, staleDate: snapshot.state.staleDate)
-            let item = try Live.request(attributes: attributes, content: content, pushType: nil)
+            let item = try Live.request(attributes: attributes, content: snapshot.state.activityContent, pushType: nil)
             requested = attributes
             EngineerJournal.shared.record("Live Activity: started, waiting=\(snapshot.state.waiting == true)")
             return item
@@ -210,23 +220,23 @@ final class RaceActivityPublisher {
         item.activityState == .active || item.activityState == .stale
     }
 
-    private nonisolated static func finish(_ item: Live, state: RaceActivityAttributes.ContentState) async {
-        await item.end(ActivityContent(state: state, staleDate: nil), dismissalPolicy: .after(state.dismissalDate))
+    private func updateExisting(_ snapshot: RaceActivitySnapshot) async -> Bool {
+        guard let item = Live.activities.first(where: {
+            Self.running($0) && snapshot.canUpdate($0.attributes, previous: $0.content.state)
+        }) else { return false }
+        await publish(snapshot, to: item)
+        return true
     }
 
-    // Keep ActivityKit handles on the executor that performs the asynchronous update.
-    nonisolated private static func updateExisting(_ snapshot: RaceActivitySnapshot) async -> Bool {
-        guard let item = Live.activities.first(where: {
-            running($0) && snapshot.canUpdate($0.attributes, previous: $0.content.state)
-        }) else { return false }
-        let state = snapshot.state
+    private func publish(_ snapshot: RaceActivitySnapshot, to item: sending Live) async {
+        let (state, alert) = alerts.presentation(snapshot, notify: WatchRaceAlerts.needsSystemAlert)
         let content = item.content
         let now = Date.now
         let systemStale = item.activityState == .stale
-        await EngineerJournal.shared.activity(state, previousStale: systemStale, deadline: content.staleDate, now: now)
+        EngineerJournal.shared.activity(state, previousStale: systemStale, deadline: content.staleDate, now: now)
         if state.finished {
-            await finish(item, state: state)
-            return true
+            await item.end(state.activityContent, dismissalPolicy: .after(state.dismissalDate))
+            return
         }
         var previous = content.state
         let expired = systemStale || (content.staleDate ?? .distantPast) <= now
@@ -235,10 +245,9 @@ final class RaceActivityPublisher {
         previous.updatedAt = state.updatedAt
         // A packet on the same lap is enough to recover an expired card. Keep
         // the normal heartbeat for healthy activities and never re-date old data.
-        if renew || previous != state || age >= 30 {
-            await item.update(ActivityContent(state: state, staleDate: state.staleDate))
+        if renew || alert != nil || previous != state || age >= 30 {
+            await item.update(state.activityContent, alertConfiguration: alert)
         }
-        return true
     }
 }
 

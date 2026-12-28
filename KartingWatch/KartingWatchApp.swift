@@ -1,4 +1,5 @@
 import SwiftUI
+import WidgetKit
 
 @main
 struct KartingWatchApp: App {
@@ -37,6 +38,11 @@ private struct EngineerDashboard: View {
         .padding(.bottom, 12)
         .ignoresSafeArea(.container, edges: .bottom)
         .multilineTextAlignment(.center)
+        // The dashboard is the only destination. Opening a card must never start audio.
+        .onOpenURL { url in
+            if url.scheme == "kartingspb", url.host == "live" { phone.refresh() }
+        }
+        .onContinueUserActivity(NSUserActivityTypeLiveActivity) { _ in phone.refresh() }
         .task(id: phase) {
             if phase == .active { await phone.follow() }
         }

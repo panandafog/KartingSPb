@@ -14,6 +14,11 @@ struct EngineerAudioSession {
     #if DEBUG && targetEnvironment(simulator)
     // Paired simulator runs follow the normal control and timing path without opening an audio device.
     var suppressSpeech = false
+    static var silentWatchTest: Bool {
+        let arguments = ProcessInfo.processInfo.arguments
+        return arguments.contains("--watch-silent") && (arguments.contains("--watch-test") || arguments.contains("--simulate-grid"))
+    }
+
     static let silent = Self(outputPorts: { [.headphones] }, activate: {}, deactivate: {}, bluetoothIDs: { [] },
                              makeUtterance: { _, _ in nil }, suppressSpeech: true)
     #endif

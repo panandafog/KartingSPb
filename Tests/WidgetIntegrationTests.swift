@@ -8,6 +8,50 @@ import XCTest
 
 final class WidgetIntegrationTests: XCTestCase {
     @MainActor
+    func testCompactRaceActivityWithShippedTranslations() throws {
+        typealias State = RaceActivityAttributes.ContentState
+        let waiting = RaceActivitySnapshot(waitingAt: .premium).state
+        let live = State(kart: "17", position: 2, best: "32.605", remaining: 5, laps: 9, finished: false)
+        var friend = live
+        friend.driverName = "Alex Very Long Driver Name"
+        var offline = live
+        offline.disconnected = true
+        var expired = live
+        expired.updatedAt = .now.addingTimeInterval(-120)
+        let samples: [(String, State)] = [
+            ("waiting", waiting), ("live", live), ("friend", friend), ("offline", offline), ("stale", expired),
+            ("grid", .init(kart: "7", position: 12, best: nil, remaining: 15, laps: 0, finished: false)),
+            ("partial", .init(kart: nil, position: nil, best: nil, remaining: nil, laps: nil, finished: false)),
+            ("finish", .init(kart: "103", position: 12, best: "1:03.125", remaining: 0, laps: 5, finished: true))
+        ]
+        for language in ["ru", "en"] {
+            let url = try XCTUnwrap(Bundle.main.builtInPlugInsURL).appendingPathComponent("RaceWidget.appex/\(language).lproj")
+            let strings = try XCTUnwrap(Bundle(url: url))
+            for key in ["Kart", "Position", "On track", "Finish", "Waiting for race", "Disconnected", "Outdated", "Laps left", "Remaining"] {
+                XCTAssertNotEqual(strings.localizedString(forKey: key, value: "missing", table: nil), "missing")
+            }
+            for (name, state) in samples {
+                for width: CGFloat in [140, 180] {
+                    let size = CGSize(width: width, height: width == 140 ? 50 : 64)
+                    let club = language == "ru" ? "Пит-Стоп Нарвская" : "PitStop Narvskaya"
+                    let shortClub = language == "ru" ? "Нарвская" : "Narvskaya"
+                    let view = CompactRaceActivity(club: club, state: state, stale: name == "stale", shortClub: shortClub, strings: strings)
+                        .background(Color.black).environment(\.colorScheme, .dark).environment(\.locale, Locale(identifier: language))
+                    let renderer = ImageRenderer(content: view)
+                    renderer.proposedSize = .init(size)
+                    renderer.scale = 3
+                    let image = try XCTUnwrap(renderer.uiImage)
+                    XCTAssertEqual(image.size, size)
+                    let file = XCTAttachment(image: image)
+                    file.name = "watch-\(language)-\(name)-\(Int(width))"
+                    file.lifetime = .keepAlways
+                    add(file)
+                }
+            }
+        }
+    }
+
+    @MainActor
     func testCompactAndWideWidgetsWithShippedTranslations() throws {
         let linked = ClubWidgetStats(club: "PitStop Narvskaya", best: "32.605", races: "46", wins: "8", linked: true)
         let primo = ClubWidgetStats(club: "Primo Karting", best: "1:03.125", races: "15", laps: "321",
@@ -138,6 +182,41 @@ final class WidgetIntegrationTests: XCTestCase {
     }
 
     @MainActor
+    func testOpeningPersonalActivityFollowsItsClubWithoutStartingAudio() async throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["KARTING_ACTIVITY_TEST"] == "1")
+        try XCTSkipUnless(running.isEmpty && ActivityAuthorizationInfo().areActivitiesEnabled, "Run on an idle simulator")
+        var settings = EngineerSettings()
+        settings.enabled = false
+        let monitor = PersonalRaceMonitor(engineer: RaceEngineer(settings: settings, audio: .silent))
+        let phone = PhoneRaceSession(monitor: monitor)
+        phone.selectClub(.drive)
+        monitor.startSimulation(on: .premium, arm: false)
+        let race = try XCTUnwrap(monitor.current)
+        let snapshot = try XCTUnwrap(monitor.liveActivity)
+        await monitor.publisher.refresh(snapshot)
+        do {
+            let first = try XCTUnwrap(running.first)
+            XCTAssertEqual(first.attributes.liveURL?.absoluteString, "kartingspb://live/premium")
+            XCTAssertGreaterThan(first.content.relevanceScore, 0)
+            let status = await phone.respond(to: .init(action: .status, acceptsRaceHaptic: true))
+            XCTAssertEqual(status.race?.kart, "17")
+            XCTAssertEqual(status.raceDetected, true)
+            XCTAssertNil(monitor.engineer.monitoredTrack)
+            await monitor.publisher.refresh(snapshot)
+            for _ in 0..<100 where first.content.state.detectionAnnounced != true {
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            XCTAssertEqual(first.content.state.detectionAnnounced, true)
+            XCTAssertFalse(RaceActivityPublisher().claimWatchHaptic(race, now: .now))
+            XCTAssertEqual(running.map(\.id), [first.id])
+        } catch {
+            await monitor.publisher.refresh(nil, immediately: true)
+            throw error
+        }
+        await monitor.publisher.refresh(nil, immediately: true)
+    }
+
+    @MainActor
     func testActivityKitPauseRecoveryAndOptOut() async throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["KARTING_ACTIVITY_TEST"] == "1")
         try XCTSkipUnless(running.isEmpty, "Run on an idle simulator")
@@ -163,6 +242,7 @@ final class WidgetIntegrationTests: XCTestCase {
                 XCTAssertEqual(running.map(\.id), [first.id])
             }
             defaults.set(false, forKey: PersonalRace.activitySetting)
+            XCTAssertFalse(publisher.claimWatchHaptic(race, now: .now))
             await publisher.refresh(snapshot)
             for _ in 0..<100 where !running.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
             await publisher.refresh(snapshot)
@@ -171,6 +251,38 @@ final class WidgetIntegrationTests: XCTestCase {
             await publisher.refresh(nil, immediately: true)
             throw error
         }
+    }
+
+    // Opt in on a dedicated simulator. Never replace a user's existing Live Activity.
+    @MainActor
+    func testControlStartsOneWaitAndReusesItsActivity() async throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["KARTING_ACTIVITY_TEST"] == "1")
+        try XCTSkipUnless(running.isEmpty, "Run on an idle simulator")
+        let audio = EngineerAudioSession(outputPorts: { [.headphones] }, activate: {}, deactivate: {},
+                                         makeUtterance: { _, _ in nil })
+        let monitor = PersonalRaceMonitor(engineer: RaceEngineer(settings: .init(), audio: audio))
+        let session = PhoneRaceSession(monitor: monitor)
+        session.selectClub(.premium)
+        monitor.prepareWatchTest(on: .premium)
+        let original = StartRaceEngineerIntent.start
+        defer { StartRaceEngineerIntent.start = original }
+        StartRaceEngineerIntent.start = { try await session.startFromControl() }
+        do {
+            _ = try await StartRaceEngineerIntent().perform()
+            let id = monitor.engineer.sessionID
+            let first = try XCTUnwrap(running.first)
+            XCTAssertTrue(first.content.state.waiting == true)
+            XCTAssertEqual(monitor.engineer.monitoredTrack, .premium)
+            _ = try await StartRaceEngineerIntent().perform()
+            XCTAssertEqual(monitor.engineer.sessionID, id)
+            XCTAssertEqual(running.map(\.id), [first.id])
+        } catch {
+            await monitor.stop()
+            throw error
+        }
+        await monitor.stop()
+        for _ in 0..<100 where !running.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
+        XCTAssertTrue(running.isEmpty)
     }
 
     private nonisolated static func expireActivity(_ id: String) async {
@@ -233,37 +345,6 @@ final class WidgetIntegrationTests: XCTestCase {
         }
         await monitor.stop()
         try await waitFor { running.isEmpty }
-        XCTAssertTrue(running.isEmpty)
-    }
-
-    @MainActor
-    func testControlStartsOneWaitAndReusesItsActivity() async throws {
-        try XCTSkipUnless(ProcessInfo.processInfo.environment["KARTING_ACTIVITY_TEST"] == "1")
-        try XCTSkipUnless(running.isEmpty, "Run on an idle simulator")
-        let audio = EngineerAudioSession(outputPorts: { [.headphones] }, activate: {}, deactivate: {},
-                                         makeUtterance: { _, _ in nil })
-        let monitor = PersonalRaceMonitor(engineer: RaceEngineer(settings: .init(), audio: audio))
-        let session = PhoneRaceSession(monitor: monitor)
-        session.selectClub(.premium)
-        monitor.prepareWatchTest(on: .premium)
-        let original = StartRaceEngineerIntent.start
-        defer { StartRaceEngineerIntent.start = original }
-        StartRaceEngineerIntent.start = { try await session.startFromControl() }
-        do {
-            _ = try await StartRaceEngineerIntent().perform()
-            let id = monitor.engineer.sessionID
-            let first = try XCTUnwrap(running.first)
-            XCTAssertTrue(first.content.state.waiting == true)
-            XCTAssertEqual(monitor.engineer.monitoredTrack, .premium)
-            _ = try await StartRaceEngineerIntent().perform()
-            XCTAssertEqual(monitor.engineer.sessionID, id)
-            XCTAssertEqual(running.map(\.id), [first.id])
-        } catch {
-            await monitor.stop()
-            throw error
-        }
-        await monitor.stop()
-        for _ in 0..<100 where !running.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
         XCTAssertTrue(running.isEmpty)
     }
 

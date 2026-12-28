@@ -50,6 +50,10 @@ The `Karting` scheme embeds a watchOS 10+ companion. Install the iPhone app firs
 
 Before a race starts, the watch follows the club selected on iPhone. A wait started from the watch moves to the new club if a signed-in profile is available there. Otherwise the wait ends. A race already in progress stays with its original club. Changing clubs does not redirect a wait started on the phone.
 
+With automatic Live Activities enabled, a detected race can appear in the Smart Stack on watchOS 11 and later. The compact card shows the kart, position and best lap when available. Starting with watchOS 11.1, tap the card to open the installed watch app. The tap only refreshes the dashboard. It never issues a voice command.
+
+When the watch app is open, it requests a single haptic for a newly detected personal race. Otherwise iPhone requests a Live Activity alert for the paired watch. System settings and Focus determine how the alert is delivered. A waiting card, a driver selected for observation and reconnections to the same race do not trigger another start alert.
+
 The four indicators before a start show the iPhone connection, club sign-in, audio output and timing feed. You can start waiting while the board connects. If the status is at least ten seconds old, the watch refreshes it first. Check the club and tap again when the button becomes available.
 
 For starts after iOS has closed the phone app, open the selected club on iPhone while unlocked and let the profile and timing board load. With a remembered login, iPhone keeps a separate device-only Keychain record for up to 12 hours after refresh. It contains the pilot ID and either the validated board settings or the Primo nickname used to find a candidate. Primo still requires a matching member ID from timing. The record is available after the first unlock following a restart and is cleared on sign-out or account replacement. Passwords, login codes and session tokens keep their existing unlock requirement. If the watch requests an unlock, open the club again on iPhone.
@@ -62,7 +66,7 @@ To test a race offline on a physical pair, use Debug builds and disconnect the X
 2. Connect headphones to the iPhone, lock it, then tap **Start** on the watch. Repeat with **Start race engineer** in Control Center to verify the waiting Live Activity on the locked iPhone. The countdown waits for that command even when automatic start is enabled.
 3. Listen for the waiting announcement, the start after 15 seconds and the two laps of 29 and 31 seconds. Lower your wrist during the race. Check the finish on the watch and stop the test on the phone.
 
-For the same fixture on paired simulators, launch the Debug phone app with `--watch-test -raceTrack premium`. The longer `--simulate-grid -raceTrack premium` fixture starts a race after one minute. Adding `--watch-start` to that fixture skips the initial wait command but still respects the automatic start setting at race time.
+For the same fixture on paired simulators, launch the Debug phone app with `--watch-test -raceTrack premium`. The longer `--simulate-grid -raceTrack premium` fixture starts a race after one minute. Adding `--watch-start` to that fixture skips the initial wait command but still respects the automatic start setting at race time. Add `--watch-silent` to either fixture to skip audio output.
 
 ## Tests and contributions
 
@@ -75,7 +79,7 @@ sh Scripts/test-widgets.sh "$PHONE_UDID"
 sh Scripts/test-watch.sh "$PHONE_UDID" "$WATCH_UDID"
 ```
 
-The widget suite renders the small, medium and large layouts in Russian and English. Its opt-in ActivityKit test follows a selected driver from waiting to finish and checks that the original activity is reused. The watch test triggers the start button handler once on the simulator, then checks the response from the paired iPhone, the grid, both laps and the finish. It may play announcements over the Mac speakers. A locked phone, Bluetooth routing and audible speech still require the physical test above.
+The widget suite renders the small, medium and large layouts and compact race cards in Russian and English. Its opt-in ActivityKit tests cover the transition from waiting to racing, club selection and recovery after an interruption. The watch script runs silently. It checks the paired iPhone response, one start command, one race detection haptic request, both laps and the finish. On a physical pair, also check Smart Stack placement, tap-to-open and haptics with the dashboard both open and closed. Locking the phone, Bluetooth routing and audible speech require the physical test above.
 
 ### Main suite
 

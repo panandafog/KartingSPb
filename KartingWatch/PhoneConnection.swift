@@ -47,7 +47,7 @@ final class PhoneConnection: NSObject, WCSessionDelegate {
             return
         }
         activation = WatchActivation()
-        send(WatchCommand(action: .status))
+        send(WatchCommand(action: .status, acceptsRaceHaptic: true))
     }
 
     func retry() {
@@ -92,12 +92,12 @@ final class PhoneConnection: NSObject, WCSessionDelegate {
         if command.action == .status && sending { return }
         guard session.activationState == .activated, session.isReachable, let data = try? JSONEncoder().encode(command) else {
             exchange.disconnect(attemptedAction: command.action != .status)
-            if command.action != .status { WKInterfaceDevice.current().play(.failure) }
+            if command.action != .status { play(.failure) }
             return
         }
         guard let id = exchange.begin(command) else {
             if command.action != .status {
-                WKInterfaceDevice.current().play(.retry)
+                play(.retry)
                 refresh()
             }
             return
@@ -157,7 +157,21 @@ final class PhoneConnection: NSObject, WCSessionDelegate {
         #endif
         #endif
         guard foreground != nil, let feedback else { return }
-        WKInterfaceDevice.current().play(feedback == .confirmed ? .success : .failure)
+        switch feedback {
+        case .confirmed: play(.success)
+        case .failed: play(.failure)
+        case .detected: play(.start)
+        }
+    }
+
+    private func play(_ haptic: WKHapticType) {
+        #if DEBUG && targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("--watch-round-trip") {
+            if haptic == .start { FileHandle.standardOutput.write(Data("fixture detected\n".utf8)) }
+            return
+        }
+        #endif
+        WKInterfaceDevice.current().play(haptic)
     }
 
     nonisolated func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {

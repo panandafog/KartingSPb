@@ -19,11 +19,88 @@ struct WatchRaceTests {
         return PersonalRaceMonitor(engineer: RaceEngineer(settings: settings, audio: stub))
     }
 
-    private func race(_ phase: LiveRace.Phase = .running) -> PersonalRace {
+    private func race(_ phase: LiveRace.Phase = .running, id: String = "heat", at date: Date = .now) -> PersonalRace {
         let row = LiveDriver(id: "77", position: 3, name: "Synthetic", kart: "14", laps: 5, lastLap: 32005,
                              bestLap: 31002, activityBoxPersonID: "42")
-        let board = LiveRace(id: "heat", name: "Test", drivers: [row], flag: phase)
-        return PersonalRace(scope: scope, driver: row, race: board, origin: .activityBox, received: .now)
+        let board = LiveRace(id: id, name: "Test", drivers: [row], flag: phase)
+        return PersonalRace(scope: scope, driver: row, race: board, origin: .activityBox, received: date)
+    }
+
+    @Test func oldRaceCardsAndPollsStillDecodeWithoutRequestingFeedback() throws {
+        let decoder = JSONDecoder()
+        let attributes = try decoder.decode(RaceActivityAttributes.self,
+                                            from: Data(#"{"club":"Test","track":"premium","race":"heat"}"#.utf8))
+        #expect(attributes.shortClub == nil)
+        #expect(attributes.liveURL?.absoluteString == "kartingspb://live/premium")
+        let state = try decoder.decode(RaceActivityAttributes.ContentState.self, from: Data(#"{"finished":false,"updatedAt":10}"#.utf8))
+        #expect(state.detectionAnnounced == nil)
+        let poll = try decoder.decode(WatchCommand.self, from: Data(#"{"action":"status","sentAt":10}"#.utf8))
+        #expect(poll.acceptsRaceHaptic == nil)
+    }
+
+    @Test func aSystemAlertAndAnOpenWatchShareOneDetectionPerHeat() {
+        let alerts = WatchRaceAlerts()
+        let waiting = RaceActivitySnapshot(waitingAt: .premium)
+        let current = RaceActivitySnapshot(race())
+        let first = alerts.presentation(waiting, notify: true)
+        #expect(first.alert == nil && first.state.detectionAnnounced == nil)
+        #expect(first.state.activityContent.relevanceScore < current.state.activityContent.relevanceScore)
+        let delivery = alerts.presentation(current, notify: true)
+        #expect(delivery.alert != nil && delivery.state.detectionAnnounced == true)
+        #expect(alerts.presentation(current, notify: true).alert == nil)
+        #expect(!alerts.claim(current))
+        let restored = WatchRaceAlerts()
+        restored.restore(track: waiting.attributes.track, previous: delivery.state)
+        #expect(!restored.claim(current))
+        #expect(restored.presentation(current, notify: true).alert == nil)
+        let next = RaceActivitySnapshot(race(id: "next"))
+        #expect(restored.claim(next))
+        #expect(restored.presentation(next, notify: true).alert == nil)
+        #expect(!restored.claim(current))
+    }
+
+    @Test func noAlertsForOtherDriversOrUnconfirmedTiming() {
+        let alerts = WatchRaceAlerts()
+        let own = RaceActivitySnapshot(race())
+        for sample in [RaceActivitySnapshot(race(), showName: true), own.reporting(.stale), own.reporting(.disconnected),
+                       own.reporting(.waiting), own.reporting(.finished),
+                       RaceActivitySnapshot(race(.paused)), RaceActivitySnapshot(race(.waiting)),
+                       RaceActivitySnapshot(race(.finished)), RaceActivitySnapshot(race(at: Date.now.addingTimeInterval(-120)))] {
+            #expect(alerts.presentation(sample, notify: true).alert == nil)
+            #expect(!alerts.claim(sample))
+        }
+        #expect(alerts.presentation(own, notify: false).alert == nil)
+        #expect(alerts.claim(own))
+        #expect(!alerts.claim(own))
+    }
+
+    @Test func onlyAnOptedInWatchPollCanClaimAFreshRace() throws {
+        var controls = WatchRaceControls()
+        let phone = monitor(enabled: false)
+        let sample = race()
+        let poll = WatchCommand(action: .status, acceptsRaceHaptic: true)
+        let offline = controls.respond(to: poll, request: request, monitor: phone, sample: sample)
+        #expect(offline.signalLost && offline.raceDetected == nil)
+        phone.board(.premium).simulate(sample)
+        let preview = controls.respond(to: status, request: request, monitor: phone, sample: sample)
+        #expect(preview.raceDetected == nil)
+        let active = controls.respond(to: poll, request: request, monitor: phone, sample: sample)
+        #expect(active.raceDetected == true && active.audio == .off)
+        let again = controls.respond(to: poll, request: request, monitor: phone, sample: sample)
+        #expect(again.raceDetected == nil)
+        var link = WatchExchange()
+        let firstID = link.begin(poll)
+        let first = try #require(firstID)
+        #expect(link.receive(active, id: first) == .detected)
+        #expect(link.receive(active, id: first) == nil)
+        let secondID = link.begin(poll)
+        let second = try #require(secondID)
+        #expect(link.receive(again, id: second) == nil)
+        let lateID = link.begin(poll)
+        let late = try #require(lateID)
+        #expect(link.receive(active, id: late, now: poll.sentAt.addingTimeInterval(11)) == nil)
+        #expect(link.disconnected)
+        #expect(phone.engineer.monitoredTrack == nil)
     }
 
     @Test func beforeGridThenRaceAndFinish() throws {

@@ -128,6 +128,9 @@ final class PhoneRaceSession: NSObject, WCSessionDelegate {
 
     private var displayTrack: RaceTrack {
         if monitor.engineer.selectedEntry == nil, let active = monitor.engineer.entry { return active.id }
+        // A personal Live Activity may come from a different club than the last open tab.
+        if monitor.engineer.monitoredTrack == nil, let race = monitor.current, race.id != selected,
+           monitor.publisher.isActive(race) { return race.id }
         return selected
     }
 

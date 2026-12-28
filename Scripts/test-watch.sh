@@ -30,9 +30,11 @@ stop() {
 stop
 trap stop EXIT
 products="$build/Build/Products"
+watchInfo="$products/Debug-iphonesimulator/Karting.app/Watch/KartingWatch.app/Info.plist"
+test "$(plutil -extract WKSupportsLiveActivityLaunchAttributeTypes.0 raw "$watchInfo")" = RaceActivityAttributes
 xcrun simctl install "$phone" "$products/Debug-iphonesimulator/Karting.app"
 xcrun simctl install "$watch" "$products/Debug-watchsimulator/KartingWatch.app"
-xcrun simctl launch --terminate-running-process "$phone" "$app" -raceTrack premium --watch-test
+xcrun simctl launch --terminate-running-process "$phone" "$app" -raceTrack premium --watch-test --watch-silent
 sleep 5
 xcrun simctl launch --console --terminate-running-process "$watch" "$companion" --watch-round-trip > "$out/messages" 2>&1 &
 console=$!
@@ -58,4 +60,6 @@ expect "poll running racing 0" grid
 expect "poll running racing 1" first-lap
 expect "poll off finished 2" finish
 test "$(grep -c '^fixture start ' "$out/messages")" -eq 1
+test "$(grep -c '^fixture detected$' "$out/messages")" -eq 1
+echo "One race detection haptic passed"
 xcrun swift Scripts/test-watch-layout.swift "$out"/*.png

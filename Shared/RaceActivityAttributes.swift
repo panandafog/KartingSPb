@@ -5,6 +5,8 @@ struct RaceActivityAttributes: ActivityAttributes {
     let club: String
     let track: String
     let race: String
+    // Older activities only carry the full title.
+    var shortClub: String?
 
     var liveURL: URL? { URL(string: "kartingspb://live/" + track) }
 
@@ -24,6 +26,8 @@ struct RaceActivityAttributes: ActivityAttributes {
         var driverName: String?
         var disconnected: Bool?
         var outdated: Bool?
+        // Keep a resumed iPhone from announcing a heat a second time.
+        var detectionAnnounced: Bool?
 
         enum Status { case live, waiting, stale, disconnected, finished }
 
@@ -42,6 +46,15 @@ struct RaceActivityAttributes: ActivityAttributes {
 
         func isCurrent(at now: Date) -> Bool {
             (-5..<Self.lifetime).contains(now.timeIntervalSince(updatedAt))
+        }
+
+        var activityContent: ActivityContent<Self> {
+            let priority: Double = switch status(stale: false) {
+            case .live: 1
+            case .waiting: 0.5
+            case .stale, .disconnected, .finished: 0
+            }
+            return ActivityContent(state: self, staleDate: staleDate, relevanceScore: priority)
         }
     }
 }

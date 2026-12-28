@@ -107,6 +107,12 @@ struct WatchRaceControls {
             result.race = cached
             if current == nil || !connected { result.signalLost = true }
         }
+        if command.action == .status, command.acceptsRaceHaptic == true, connected, let current,
+           result.availability != .busy, result.race?.phase == .racing,
+           abs(now.timeIntervalSince(command.sentAt)) < WatchCommand.lifetime,
+           monitor.publisher.claimWatchHaptic(current, now: now) {
+            result.raceDetected = true
+        }
         return result
     }
 }

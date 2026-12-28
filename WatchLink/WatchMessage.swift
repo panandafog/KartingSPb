@@ -13,6 +13,8 @@ struct WatchCommand: Codable, Sendable {
     let action: Action
     var selection: UUID?
     var sentAt = Date.now
+    // Only foreground watch polls opt in. A Control Center intent also queries status.
+    var acceptsRaceHaptic: Bool?
 }
 
 /// No account identifiers, route names or addresses are sent to the watch.
@@ -51,6 +53,7 @@ struct WatchSnapshot: Codable, Equatable, Sendable {
     var acknowledged: WatchCommand.Action?
     var clubChangedAt: Date?
     var readiness: WatchReadiness?
+    var raceDetected: Bool?
     #if DEBUG && targetEnvironment(simulator)
     var simulatedRace: Bool?
     #endif
@@ -136,7 +139,7 @@ struct WatchExchange {
 
     func isPending(_ id: UUID) -> Bool { pending?.id == id }
 
-    enum Feedback { case confirmed, failed }
+    enum Feedback { case confirmed, failed, detected }
 
     @discardableResult
     mutating func receive(_ status: WatchSnapshot?, id: UUID, now: Date = .now) -> Feedback? {
@@ -161,7 +164,11 @@ struct WatchExchange {
             refreshing = false
             expireResult(at: now)
             unconfirmed = pending.command.action != .status && status.acknowledged != pending.command.action
-            guard pending.command.action != .status else { return nil }
+            if pending.command.action == .status {
+                guard pending.command.acceptsRaceHaptic == true, status.raceDetected == true,
+                      snapshot?.race?.phase == .racing, !status.signalLost else { return nil }
+                return .detected
+            }
             return unconfirmed ? .failed : .confirmed
         }
         if pending.command.action != .status { unconfirmed = true }

@@ -96,7 +96,7 @@ final class EngineerSpeechPlayer {
     init(journal: EngineerJournal) { self.journal = journal }
 
     // The first voice lookup can synchronously wait for the system speech service.
-    // Keep the main actor free to process the live feed.
+    // Keep the main actor free to acknowledge watch commands and process the live feed.
     private nonisolated static func resolve(_ voice: Voice) async -> sending AVSpeechSynthesisVoice? {
         await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {

@@ -30,7 +30,7 @@ struct PersonalRace: Identifiable {
     var target: DriverDisplayTarget { DriverDisplayTarget(driver: driver, race: race, origin: origin) }
 
     var attributes: RaceActivityAttributes {
-        .init(club: scope.track.clubName, track: scope.track.rawValue, race: race.sessionKey)
+        .init(club: id.clubName, track: id.rawValue, race: race.sessionKey, shortClub: id.name)
     }
 
     var state: RaceActivityAttributes.ContentState {
@@ -84,9 +84,14 @@ extension RaceTrack {
 struct RaceActivitySnapshot {
     let attributes: RaceActivityAttributes
     private(set) var state: RaceActivityAttributes.ContentState
+    private(set) var personalDetection: Bool
 
     init(_ race: PersonalRace, showName: Bool = false) {
         attributes = race.attributes
+        switch race.race.phase(at: race.received) {
+        case .running, .warmup, .snapshot: personalDetection = !showName
+        case .finished, .paused, .stopped, .waiting: personalDetection = false
+        }
         var content = race.state
         content.heat = attributes.race
         if showName {
@@ -97,13 +102,15 @@ struct RaceActivitySnapshot {
     }
 
     init(waitingAt track: RaceTrack) {
-        attributes = .init(club: track.clubName, track: track.rawValue, race: "waiting")
+        personalDetection = false
+        attributes = .init(club: track.clubName, track: track.rawValue, race: "waiting", shortClub: track.name)
         state = .init(kart: nil, position: nil, best: nil, remaining: nil, laps: nil, finished: false, waiting: true)
     }
 
     func reporting(_ signal: RaceActivityAttributes.ContentState.Status) -> Self {
         guard !state.finished else { return self }
         var result = self
+        result.personalDetection = personalDetection && signal == .live
         result.state.disconnected = signal == .disconnected ? true : nil
         result.state.outdated = signal == .stale ? true : nil
         return result
