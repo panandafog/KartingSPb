@@ -106,7 +106,10 @@ private struct MainTabs: View {
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(PilotIndexSchedule.setting) private var refreshPilotIndex = false
     @Environment(\.demo) private var demo
-    @SceneStorage("selectedMainTab") private var selectedTab = MainTab.archive
+    // Live's visibility callbacks can redraw TabView before SceneStorage publishes
+    // a selection. Restore from it only until the first selection in this scene.
+    @SceneStorage("selectedMainTab") private var savedTab = MainTab.archive
+    @State private var selectedTab: MainTab?
     #if DEBUG && targetEnvironment(simulator)
     @State private var demoTab = MainTab(rawValue: StoreScene.selected?.rawValue ?? "") ?? .archive
     #else
@@ -114,9 +117,14 @@ private struct MainTabs: View {
     #endif
 
     private var tab: MainTab {
-        get { demo.active ? demoTab : selectedTab }
+        get { demo.active ? demoTab : (selectedTab ?? savedTab) }
         nonmutating set {
-            if demo.active { demoTab = newValue } else { selectedTab = newValue }
+            if demo.active {
+                demoTab = newValue
+            } else {
+                selectedTab = newValue
+                savedTab = newValue
+            }
         }
     }
 
@@ -218,18 +226,19 @@ private struct MainTabs: View {
     }
 
     private var tabs: some View {
-        TabView(selection: demo.active ? $demoTab : $selectedTab) {
+        TabView(selection: Binding(get: { tab }, set: { tab = $0 })) {
             clubTab
                 .tabItem { Label("Клуб", systemImage: "building.2") }
                 .tag(MainTab.archive)
             NavigationStack {
                 LiveTimingView(scope: liveScope, isSelected: tab == .live, model: monitor.board(track), monitor: monitor)
-                    .id(archiveAPI)
-                    .id(track)
                     .clubPickerInset(track: $track)
                     .onAppear { liveRootVisible = true }
                     .onDisappear { liveRootVisible = false }
             }
+            // Pushed driver results belong to the same club and timing source as the board.
+            .id(track)
+            .id(effectiveAPI)
             .id(liveNavigationRevision)
             .tabItem { Label("Сейчас", systemImage: "dot.radiowaves.left.and.right") }
             .tag(MainTab.live)

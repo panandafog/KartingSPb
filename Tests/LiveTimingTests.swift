@@ -7,6 +7,19 @@ import Testing
 struct LiveTimingTests {
     private let arrival = Date(timeIntervalSince1970: 1_796_325_239)
 
+    @MainActor @Test func lapBarUsesFrameTimeAndResetsAtTheActualCrossing() {
+        let lap = arrival...arrival.addingTimeInterval(30)
+        func fraction(_ seconds: TimeInterval) -> Double {
+            LiveLapProgressBar.fraction(in: lap, at: arrival.addingTimeInterval(seconds))
+        }
+        #expect(fraction(-1) == 0 && fraction(15) == 0.5 && fraction(31) == 1)
+        let frames = (0...60).map { fraction(10.5 + Double($0) / 60) }
+        #expect(zip(frames, frames.dropFirst()).allSatisfy { $0 < $1 && $1 - $0 < 0.0006 })
+        let crossing = arrival.addingTimeInterval(29)
+        #expect(LiveLapProgressBar.fraction(in: crossing...crossing.addingTimeInterval(31), at: crossing) == 0)
+        #expect(LiveLapProgressBar.fraction(in: crossing...crossing, at: crossing) == 0)
+    }
+
     @Test
     func sourceLabelsUseTheConnectedProviderAndDistinguishTheArchive() {
         #expect(DataSource.live(on: .drive, origin: .standard) == .kartChronoLive)

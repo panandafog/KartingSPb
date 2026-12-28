@@ -49,7 +49,7 @@ struct KartsView: View {
 
     private func rankingSection(_ scope: TimingRankingScope) -> some View {
         Section {
-            if let snapshot = results[scope] {
+            if let snapshot = results[scope], !snapshot.entries.isEmpty || activeLoads[scope] == nil {
                 if !snapshot.entries.isEmpty {
                     if sort == .adjusted {
                         adjustedRows(snapshot.entries, scope: scope)
@@ -68,7 +68,7 @@ struct KartsView: View {
                     Text("Результатов за этот период пока нет").foregroundStyle(.secondary)
                 }
             } else {
-                LoadingRows("Загрузка рейтинга картов…", .fact, count: 6)
+                LoadingRows("Загрузка рейтинга картов…", .kart, count: 6)
             }
         } header: {
             Text("Рейтинг картов")

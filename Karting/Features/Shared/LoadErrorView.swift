@@ -16,6 +16,7 @@ enum LoadingStyle: String, CaseIterable {
 
 // Keep layout and loading tasks mounted even when the request finishes before the first shimmer.
 private struct DelayedShimmer: ViewModifier {
+    var showsPlaceholderWhileWaiting = false
     @Environment(\.shimmerPhase) private var parentPhase
     @State private var ready = false
     #if DEBUG
@@ -27,7 +28,7 @@ private struct DelayedShimmer: ViewModifier {
     func body(content: Content) -> some View {
         let waiting = parentPhase == .waiting || (parentPhase == .unset && style == .shimmer && !ready)
         content
-            .opacity(waiting ? 0 : 1)
+            .opacity(waiting && !showsPlaceholderWhileWaiting ? 0 : 1)
             .accessibilityHidden(waiting)
             .environment(\.shimmerPhase, waiting ? .waiting : .visible)
             .task(id: style) {
@@ -57,10 +58,13 @@ private struct LoadingEffect: ViewModifier {
     #endif
 
     func body(content: Content) -> some View {
-        if phase == .waiting || reduceMotion || style == .system || style == .track {
-            content.opacity(0.65)
-        } else {
-            TimelineView(.animation(minimumInterval: 1.0 / 24)) { context in
+        // Replacing a List row's root when the delay ends restarts DelayedShimmer.
+        // Keep the timeline mounted and pause it while the placeholder is static.
+        let paused = phase == .waiting || reduceMotion || style == .system || style == .track
+        TimelineView(.animation(minimumInterval: 1.0 / 24, paused: paused)) { context in
+            if paused {
+                content.opacity(0.65)
+            } else {
                 let cycle = context.date.timeIntervalSinceReferenceDate / 1.6
                 let phase = cycle - floor(cycle)
                 if style == .pulse {
@@ -175,7 +179,7 @@ private struct LoadingOverlay: View {
 
 /// Each placeholder is a real List row so it shares the content's insets and Dynamic Type sizing.
 struct LoadingRows: View {
-    enum Kind { case pilot, race, fact }
+    enum Kind { case pilot, race, fact, kart }
     let title: LocalizedStringKey
     let kind: Kind
     let count: Int
@@ -188,6 +192,32 @@ struct LoadingRows: View {
 
     var body: some View {
         ForEach(0..<count, id: \.self) { index in
+            row(at: index)
+                .placeholderShape()
+                .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
+                .overlay {
+                    if index == 0 { LoadingOverlay(title: title) }
+                }
+                .modifier(DelayedShimmer(showsPlaceholderWhileWaiting: kind == .kart))
+        }
+    }
+
+    @ViewBuilder private func row(at index: Int) -> some View {
+        if kind == .kart {
+            HStack {
+                VStack(spacing: 6) {
+                    HStack {
+                        bar(.body, fraction: [0.46, 0.38, 0.42][index % 3])
+                        bar(.caption, fraction: 1).frame(width: 64)
+                    }
+                    HStack {
+                        bar(.subheadline, fraction: 0.8)
+                        bar(.subheadline, fraction: 0.87, alignment: .trailing)
+                    }
+                }
+                Image(systemName: "chevron.right").font(.caption.bold())
+            }
+        } else {
             HStack(spacing: 12) {
                 if kind == .pilot { Circle().frame(width: 36, height: 36) }
                 VStack(alignment: .leading, spacing: 4) {
@@ -200,22 +230,16 @@ struct LoadingRows: View {
                     Image(systemName: "chevron.right").font(.caption.bold())
                 }
             }
-            .placeholderShape()
-            .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
-            .overlay {
-                if index == 0 { LoadingOverlay(title: title) }
-            }
-            .modifier(DelayedShimmer())
         }
     }
 
-    private func bar(_ font: Font, fraction: CGFloat) -> some View {
+    private func bar(_ font: Font, fraction: CGFloat, alignment: Alignment = .leading) -> some View {
         Text(verbatim: "0").font(font).hidden()
             .frame(maxWidth: .infinity)
             .overlay {
                 GeometryReader { proxy in
                     Capsule().frame(width: proxy.size.width * fraction, height: proxy.size.height * 0.62)
-                        .frame(maxHeight: .infinity)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
                 }
             }
     }
