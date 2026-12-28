@@ -142,7 +142,11 @@ final class LiveTimingModel {
     }
 
     var hasRecentTiming: Bool {
-        connection == .connected && lastPacketAt.map { Date.now.timeIntervalSince($0) < 45 } == true
+        hasRecentTiming(at: .now)
+    }
+
+    func hasRecentTiming(at now: Date) -> Bool {
+        connection == .connected && lastPacketAt.map { (-5..<45).contains(now.timeIntervalSince($0)) } == true
     }
 
     // A healthy socket can keep repeating a frozen running board. Retry it once
@@ -207,9 +211,7 @@ final class LiveTimingModel {
             if let lastPacketAt, lastPacketAt >= attemptStarted { retryDelay = 2 }
             if engineer.monitoredTrack == scope.track {
                 retryDelay = min(retryDelay, 5)
-                if case .failure(let error) = result {
-                    EngineerJournal.shared.record("Timing: disconnected code=\((error as NSError).code), retry in \(retryDelay)s")
-                }
+                if case .failure(let error) = result { EngineerJournal.shared.disconnected(error, retry: retryDelay) }
             }
             connection = .reconnecting
             do {

@@ -7,7 +7,7 @@ final class PersonalRaceMonitor {
     private let boards = Dictionary(uniqueKeysWithValues: RaceTrack.allCases.map { ($0, LiveTimingModel()) })
     private(set) var current: PersonalRace?
     let engineer: RaceEngineer
-    private let publisher = RaceActivityPublisher()
+    let publisher = RaceActivityPublisher()
     var primoMatch: (member: String, reference: PrimoLiveDriverReference)?
 
     init(engineer: RaceEngineer = RaceEngineer()) {
@@ -86,7 +86,7 @@ final class PersonalRaceMonitor {
         }
         #endif
         guard let scope = model.scope, let origin = model.origin, let race = model.race,
-              model.connection == .connected, let received = model.lastSnapshotAt,
+              model.hasRecentTiming, let received = model.lastSnapshotAt,
               race.hasFreshStandings(receivedAt: received, at: .now) else { return nil }
         #if DEBUG
         if let testPilot {
@@ -159,15 +159,8 @@ final class PersonalRaceMonitor {
         #endif
     }
 
-    func waitingActivityChanged() {
-        if let request = engineer.waitingFor {
-            publisher.beginWaiting(at: request.scope.track)
-        } else if engineer.entry == nil {
-            publisher.cancelWaiting()
-        }
-    }
-
     func stopEngineer() {
+        if engineer.waitingFor != nil, UIApplication.shared.applicationState != .active { publisher.cancelWaiting() }
         engineer.stop()
         #if DEBUG
         if simulation?.audioOnly == false, #available(iOS 26.0, *) { RaceContinuation.shared.finish("engineer stopped") }
@@ -214,14 +207,13 @@ final class PersonalRaceMonitor {
             defer { if !Task.isCancelled { self?.endBackgroundWork() } }
             while !Task.isCancelled {
                 guard let self, let active = self.engineer.entry else { return }
+                EngineerJournal.shared.monitorTick()
                 if !self.backgroundReady { self.engineer.recoverOutput() }
                 let sample = self.backgroundSample(entry, library: library, primo: primo)
-                if let sample, sample.continuesEngineer(for: active) {
-                    if self.engineer.selectedEntry == nil { self.current = sample }
-                    _ = await self.publisher.updateInBackground(self.activityForDriver(sample))
-                    guard !Task.isCancelled else { return }
-                } else if sample == nil {
-                    _ = await self.publisher.updateInBackground(self.activityForDriver(active))
+                if sample?.continuesEngineer(for: active) != false {
+                    if let sample, self.engineer.selectedEntry == nil { self.current = sample }
+                    let snapshot = self.activityForDriver(sample ?? active)
+                    _ = await self.publisher.updateInBackground(snapshot)
                     guard !Task.isCancelled else { return }
                 }
                 self.updateEngineer(sample)
@@ -244,6 +236,7 @@ final class PersonalRaceMonitor {
         completion = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self, self.engineer.waitingFor == request else { break }
+                EngineerJournal.shared.monitorTick()
                 if !self.backgroundReady { self.engineer.recoverOutput() }
                 if self.backgroundReady { self.releaseAssertion() }
                 let model = self.board(track)
@@ -335,6 +328,7 @@ extension PersonalRaceMonitor {
                 let updated = await self.publisher.updateInBackground(activity)
                 guard !Task.isCancelled, updated || self.engineer.entry != nil else { break }
                 // Locking during voice preparation can put us here before the greeting starts.
+                if !self.backgroundReady { self.engineer.recoverOutput() }
                 if self.backgroundReady {
                     self.endBackgroundWork(resuming: true)
                     self.continueTiming(sample, library: library, primo: primo)
@@ -348,6 +342,7 @@ extension PersonalRaceMonitor {
     }
 
     func endBackgroundWork(resuming: Bool = false) {
+        EngineerJournal.shared.monitorTick(ending: true)
         backgroundFinished = !resuming
         completion?.cancel()
         completion = nil

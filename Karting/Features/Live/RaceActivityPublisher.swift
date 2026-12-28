@@ -27,6 +27,14 @@ extension PersonalRaceMonitor {
         RaceActivitySnapshot(waitingAt: track).reporting(board(track).signal())
     }
 
+    func waitingActivityChanged() {
+        if let request = engineer.waitingFor {
+            publisher.beginWaiting(at: request.scope.track)
+        } else if engineer.entry == nil {
+            publisher.cancelWaiting()
+        }
+    }
+
     func activityForDriver(_ sample: PersonalRace) -> RaceActivitySnapshot {
         let personal = current.map { sample.continuesEngineer(for: $0) } == true
         var showName = engineer.selectedEntry != nil && !personal
@@ -34,9 +42,15 @@ extension PersonalRaceMonitor {
         if testPilot != nil && simulation == nil { showName = true }
         #endif
         let model = board(sample.id)
-        var signal = model.signal()
-        if signal == .live, model.follow(sample) == nil { signal = .stale }
-        return RaceActivitySnapshot(sample, showName: showName).reporting(signal)
+        let now = Date.now
+        let signal = model.signal(at: now)
+        guard signal == .live else { return RaceActivitySnapshot(sample, showName: showName).reporting(signal) }
+        // The engineer may still hold the previous lap. Publish the exact row
+        // that passed the identity and freshness checks, including its timestamp.
+        guard let latest = model.follow(sample, now: now) else {
+            return RaceActivitySnapshot(sample, showName: showName).reporting(.stale)
+        }
+        return RaceActivitySnapshot(latest, showName: showName)
     }
 }
 
@@ -182,14 +196,22 @@ final class RaceActivityPublisher {
             running($0) && snapshot.canUpdate($0.attributes, previous: $0.content.state)
         }) else { return false }
         let state = snapshot.state
+        let content = item.content
+        let now = Date.now
+        let systemStale = item.activityState == .stale
+        await EngineerJournal.shared.activity(state, previousStale: systemStale, deadline: content.staleDate, now: now)
         if state.finished {
             await finish(item, state: state)
             return true
         }
-        var previous = item.content.state
+        var previous = content.state
+        let expired = systemStale || (content.staleDate ?? .distantPast) <= now
+        let renew = expired && state.isCurrent(at: now) && state.outdated != true && state.disconnected != true
         let age = state.updatedAt.timeIntervalSince(previous.updatedAt)
         previous.updatedAt = state.updatedAt
-        if previous != state || age >= 30 {
+        // A packet on the same lap is enough to recover an expired card. Keep
+        // the normal heartbeat for healthy activities and never re-date old data.
+        if renew || previous != state || age >= 30 {
             await item.update(ActivityContent(state: state, staleDate: state.staleDate))
         }
         return true

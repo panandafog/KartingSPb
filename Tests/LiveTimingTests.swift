@@ -930,26 +930,6 @@ private extension EngineerAudioSession {
 }
 
 struct PersonalRaceTests {
-    @Test func widgetStatsPersistOnlyTheLatestClubAndClearOnLogout() throws {
-        let suite = UUID().uuidString
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let profile = PrimoMemberProfile(nickname: "private-name", portrait: nil, skill: nil, skillPoints: nil,
-                                         distance: nil, lapCount: "128", sessions: "7", races: "9", lastRank: nil,
-                                         lastBestLap: 23_012, lastLaps: [], historyPageSize: nil)
-        let stats = ClubWidgetStats(club: "Primo Karting", primo: profile)
-        #expect(stats.lastSession && stats.best == "23.012" && stats.races == "9" && stats.laps == "128")
-        #expect(ClubWidgetStats.save(stats, to: defaults))
-        #expect(!ClubWidgetStats.save(stats, to: defaults))
-        let data = try #require(defaults.data(forKey: ClubWidgetStats.key))
-        #expect(!String(decoding: data, as: UTF8.self).contains("private-name"))
-        let empty = ClubWidgetStats(club: "Drive")
-        #expect(ClubWidgetStats.save(empty, to: defaults))
-        #expect(ClubWidgetStats.read(from: defaults) == empty && !empty.hasStats)
-        #expect(ClubWidgetStats.save(nil, to: defaults))
-        #expect(ClubWidgetStats.read(from: defaults) == nil)
-    }
-
     private let driver = LiveDriver(id: "71", position: 2, name: "Alex", kart: "9", laps: 6,
                                     bestLap: 32005, activityBoxPersonID: "123")
 
@@ -960,6 +940,69 @@ struct PersonalRaceTests {
     }
 
     #if DEBUG
+    @MainActor @Test func engineerJournalExplainsMissedLapsWithoutRecordingDriverOrRepeatingTheBlock() throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let journal = EngineerJournal(defaults: defaults)
+        var ports: [AVAudioSession.Port] = [.builtInSpeaker]
+        let engineer = RaceEngineer(settings: .init(), audio: .stub { ports }, journal: journal)
+        let baseline = sample(driver)
+        engineer.start(baseline)
+        for _ in 0..<20 { engineer.observe(baseline) }
+        let next = LiveDriver(id: "71", position: 2, name: "Private Racer", kart: "9", laps: 7,
+                              lastLap: 32005, bestLap: 32005, activityBoxPersonID: "123")
+        engineer.observe(sample(next))
+        let report = journal.report
+        #expect(report.components(separatedBy: "blocked headphones required").count == 2)
+        #expect(report.contains("lap=7") && report.contains("announce=true"))
+        #expect(report.contains("skipped, audio blocked"))
+        #expect(!report.contains("Private Racer") && !report.contains("Alex"))
+        ports = [.bluetoothA2DP]
+        engineer.observe(sample(next))
+        ports = [.builtInSpeaker]
+        engineer.observe(sample(next))
+        #expect(journal.report.components(separatedBy: "blocked headphones required").count == 3)
+    }
+
+    @MainActor @Test func activityJournalSeparatesBoardAndSystemExpiryWithoutPilotData() throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let journal = EngineerJournal(defaults: defaults)
+        let live = RaceActivitySnapshot(sample(driver), showName: true)
+        let now = live.state.updatedAt
+        for _ in 0..<10 {
+            journal.activity(live.state, previousStale: true, deadline: now.addingTimeInterval(-2), now: now)
+        }
+        journal.activity(live.reporting(.stale).state, previousStale: false, deadline: live.state.staleDate, now: now)
+        let report = journal.report
+        #expect(report.components(separatedBy: "Live Activity:").count == 3)
+        #expect(report.contains("feed=live previousOSStale=true lap=6 age=0s previousExpiresIn=-2s"))
+        #expect(report.contains("feed=stale previousOSStale=false"))
+        #expect(!report.contains("Alex"))
+        journal.clear()
+        journal.activity(live.reporting(.stale).state, previousStale: false, deadline: nil, now: now)
+        #expect(journal.report.contains("previousExpiresIn=none"))
+    }
+
+    @MainActor @Test func engineerJournalSeparatesInterruptionAndActivationError() throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let journal = EngineerJournal(defaults: defaults)
+        let audio = EngineerAudioSession(outputPorts: { [.bluetoothA2DP] }, activate: {
+            throw NSError(domain: "TestAudio", code: 73, userInfo: [NSLocalizedDescriptionKey: "private details"])
+        }, deactivate: {})
+        let engineer = RaceEngineer(settings: .init(), audio: audio, journal: journal)
+        engineer.start(sample(driver))
+        engineer.handleInterruption(began: true, resume: false)
+        engineer.handleInterruption(began: false, resume: true)
+        #expect(journal.report.contains("blocked interruption"))
+        #expect(journal.report.components(separatedBy: "activation failed TestAudio code=73").count == 3)
+        #expect(!journal.report.contains("private details"))
+    }
+
     @Test func preparedVoiceCoversRaceMessagesWithOnlyEssentialClips() throws {
         for language in ["ru", "en"] {
             var settings = EngineerSettings()
@@ -1248,6 +1291,26 @@ struct PersonalRaceTests {
         #expect(engineer.shouldAutoStart(other))
     }
 
+    @Test func widgetStatsPersistOnlyTheLatestClubAndClearOnLogout() throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let profile = PrimoMemberProfile(nickname: "private-name", portrait: nil, skill: nil, skillPoints: nil,
+                                         distance: nil, lapCount: "128", sessions: "7", races: "9", lastRank: nil,
+                                         lastBestLap: 23_012, lastLaps: [], historyPageSize: nil)
+        let stats = ClubWidgetStats(club: "Primo Karting", primo: profile)
+        #expect(stats.lastSession && stats.best == "23.012" && stats.races == "9" && stats.laps == "128")
+        #expect(ClubWidgetStats.save(stats, to: defaults))
+        #expect(!ClubWidgetStats.save(stats, to: defaults))
+        let data = try #require(defaults.data(forKey: ClubWidgetStats.key))
+        #expect(!String(decoding: data, as: UTF8.self).contains("private-name"))
+        let empty = ClubWidgetStats(club: "Drive")
+        #expect(ClubWidgetStats.save(empty, to: defaults))
+        #expect(ClubWidgetStats.read(from: defaults) == empty && !empty.hasStats)
+        #expect(ClubWidgetStats.save(nil, to: defaults))
+        #expect(ClubWidgetStats.read(from: defaults) == nil)
+    }
+
     @MainActor @Test func activityFollowsSelectedDriverThroughFinishWithNoPersonalMatch() throws {
         let monitor = PersonalRaceMonitor(engineer: RaceEngineer(settings: .init(), audio: .stub { [.headphones] }))
         let board = monitor.board(.premium)
@@ -1261,7 +1324,13 @@ struct PersonalRaceTests {
         #expect(first.state.lapInterval?.lowerBound == row.lapStartedAt)
         row.position = 1
         row.laps = 7
-        board.simulate(sample(row))
+        let crossing = sample(row)
+        board.simulate(crossing)
+        // The card can refresh between the crossing and the next speech poll.
+        let early = try #require(monitor.liveActivity)
+        #expect(early.state.updatedAt == crossing.received && early.state.laps == 7)
+        #expect(early.state.driverName == "Alex" && early.state.position == 1)
+        #expect(early.state.status(stale: true, at: crossing.received) == .live)
         _ = monitor.updateForegroundEngineer()
         #expect(monitor.liveActivity?.state.position == 1 && monitor.liveActivity?.state.laps == 7)
         board.simulate(sample(row, flag: .finished))
@@ -1862,6 +1931,24 @@ struct RaceWorkProgressTests {
         work.update(next, progress: progress)
         work.update(next, progress: progress)
         #expect(progress.completedUnitCount == 1 && !progress.isFinished)
+    }
+
+    @MainActor @Test func engineerJournalSeparatesPollingGapsFromNetworkErrorsAndIgnoresIdleTime() throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let journal = EngineerJournal(defaults: defaults)
+        let start = ContinuousClock.now
+        journal.monitorTick(now: start)
+        journal.monitorTick(now: start + .seconds(3))
+        journal.monitorTick(ending: true, now: start + .seconds(18))
+        journal.monitorTick(now: start + .seconds(600))
+        #expect(journal.report.components(separatedBy: "monitor gap=").count == 2)
+        #expect(journal.report.contains("monitor gap=15s"))
+        let underlying = NSError(domain: "Transport", code: 10, userInfo: [NSLocalizedDescriptionKey: "private details"])
+        journal.disconnected(NSError(domain: NSURLErrorDomain, code: -1200, userInfo: [NSUnderlyingErrorKey: underlying]), retry: 2)
+        #expect(journal.report.contains("NSURLErrorDomain code=-1200 cause=Transport/10"))
+        #expect(!journal.report.contains("private details"))
     }
 
     @MainActor @Test func journalSurvivesReopeningAndIsBounded() throws {

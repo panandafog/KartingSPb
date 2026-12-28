@@ -27,14 +27,21 @@ struct RaceActivityAttributes: ActivityAttributes {
 
         enum Status { case live, waiting, stale, disconnected, finished }
 
-        func status(stale: Bool) -> Status {
+        // A system expiry can belong to the previous update. A positive feed
+        // warning, on the other hand, must be shown even on a recent packet.
+        func status(stale: Bool, at now: Date = .now) -> Status {
             if finished { return .finished }
             if disconnected == true { return .disconnected }
-            if stale || outdated == true { return .stale }
+            if outdated == true || (stale && !isCurrent(at: now)) { return .stale }
             return waiting == true ? .waiting : .live
         }
 
-        var staleDate: Date? { finished ? nil : updatedAt.addingTimeInterval(90) }
+        private static let lifetime: TimeInterval = 90
+        var staleDate: Date? { finished ? nil : updatedAt.addingTimeInterval(Self.lifetime) }
         var dismissalDate: Date { updatedAt.addingTimeInterval(300) }
+
+        func isCurrent(at now: Date) -> Bool {
+            (-5..<Self.lifetime).contains(now.timeIntervalSince(updatedAt))
+        }
     }
 }

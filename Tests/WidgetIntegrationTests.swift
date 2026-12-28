@@ -173,7 +173,69 @@ final class WidgetIntegrationTests: XCTestCase {
         }
     }
 
-    // Opt in on a dedicated simulator. Never replace a user's existing Live Activity.
+    private nonisolated static func expireActivity(_ id: String) async {
+        guard let activity = Activity<RaceActivityAttributes>.activities.first(where: { $0.id == id }) else { return }
+        await activity.update(ActivityContent(state: activity.content.state, staleDate: Date.now.addingTimeInterval(-1)))
+    }
+
+    @MainActor
+    func testActivityKitRenewsSelectedDriversDeadlineOnTheSameLap() async throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["KARTING_ACTIVITY_TEST"] == "1")
+        try XCTSkipUnless(running.isEmpty && ActivityAuthorizationInfo().areActivitiesEnabled, "Run on an idle simulator")
+        let monitor = PersonalRaceMonitor(engineer: RaceEngineer(settings: .init(), audio: .silent))
+        let board = monitor.board(.revo)
+        let scope = LiveTimingModel.Scope(track: .revo, api: .activityBox, signedIntoActivityBox: true)
+        func sample(_ laps: Int) -> PersonalRace {
+            let pilot = LiveDriver(id: "guest", position: 3, name: "Alex", kart: "17", laps: laps, bestLap: 30001)
+            let race = LiveRace(id: "heat", name: "Test", drivers: [pilot], flag: .running)
+            return PersonalRace(scope: scope, driver: pilot, race: race, origin: .activityBox, received: .now)
+        }
+        func waitFor(_ condition: () -> Bool) async throws {
+            for _ in 0..<100 {
+                if condition() { return }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+        }
+        let entry = sample(17)
+        board.simulate(entry)
+        XCTAssertTrue(monitor.startSelectedEngineer(entry))
+        do {
+            let first = try XCTUnwrap(monitor.liveActivity)
+            XCTAssertEqual(first.state.status(stale: false), .live)
+            await monitor.publisher.refresh(first)
+            // An obsolete expiry must not stick to the pilot until the next lap.
+            let id = try XCTUnwrap(running.first?.id)
+            await Self.expireActivity(id)
+            let item = try XCTUnwrap(running.first { $0.id == id })
+            try await waitFor { item.activityState == .stale }
+            XCTAssertEqual(item.activityState, .stale)
+            for lap in [17, 18, 19] {
+                let next = sample(lap)
+                board.simulate(next)
+                let snapshot = monitor.activityForDriver(try XCTUnwrap(board.follow(entry)))
+                if lap == 17 {
+                    var sameLap = first.state
+                    sameLap.updatedAt = next.received
+                    XCTAssertEqual(snapshot.state, sameLap)
+                }
+                let updated = await monitor.publisher.updateInBackground(snapshot)
+                XCTAssertTrue(updated)
+                try await waitFor { item.activityState == .active && item.content.state.laps == lap }
+                XCTAssertEqual(item.activityState, .active)
+                XCTAssertEqual(item.content.state.driverName, "Alex")
+                XCTAssertEqual(item.content.state.laps, lap)
+                XCTAssertEqual(item.content.state.status(stale: false), .live)
+                XCTAssertEqual(try XCTUnwrap(item.content.staleDate).timeIntervalSince(next.received), 90, accuracy: 1)
+            }
+        } catch {
+            await monitor.stop()
+            throw error
+        }
+        await monitor.stop()
+        try await waitFor { running.isEmpty }
+        XCTAssertTrue(running.isEmpty)
+    }
+
     @MainActor
     func testActivityKitFollowsSelectedDriver() async throws {
         typealias Live = Activity<RaceActivityAttributes>

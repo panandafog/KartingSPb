@@ -28,7 +28,8 @@ TEST_RUNNER_KARTING_ACTIVITY_TEST=1 xcodebuild -project Karting.xcodeproj -schem
     exit 1
 }
 xcrun xcresulttool export attachments --path "$out/report.xcresult" --output-path "$out/screenshots"
-for check in testActivityKitFollowsSelectedDriver testActivityKitPauseRecoveryAndOptOut; do
+for check in testActivityKitFollowsSelectedDriver testActivityKitRenewsSelectedDriversDeadlineOnTheSameLap \
+             testActivityKitPauseRecoveryAndOptOut; do
     if ! grep -q "$check.*passed" "$out/test.log"; then
         echo "$check did not run. Check for an existing activity and inspect $out/test.log." >&2
         exit 1
