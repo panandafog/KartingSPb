@@ -27,7 +27,6 @@ struct ClubStatsWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: ClubWidgetStats.kind, provider: StatsProvider()) { entry in
             ClubStatsEntryView(stats: entry.stats)
-                .containerBackground(for: .widget) { Color(red: 0.09, green: 0.095, blue: 0.11) }
         }
         .configurationDisplayName("My statistics")
         .description("Results at the last club selected in the app.")
@@ -42,6 +41,7 @@ private struct ClubStatsEntryView: View {
 
     var body: some View {
         ClubStatsView(family: family, stats: stats, style: style)
+            .containerBackground(for: .widget) { ClubWidgetBackground() }
     }
 }
 
@@ -49,7 +49,6 @@ struct ClubPaceWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: ClubWidgetStats.paceKind, provider: StatsProvider()) { entry in
             ClubStatsEntryView(stats: entry.stats, style: .pace)
-                .containerBackground(for: .widget) { Color(red: 0.09, green: 0.095, blue: 0.11) }
         }
         .configurationDisplayName("My pace")
         .description("Latest time, change and average for up to eight results.")
@@ -61,7 +60,6 @@ struct ClubOverviewWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: ClubWidgetStats.overviewKind, provider: StatsProvider()) { entry in
             ClubStatsEntryView(stats: entry.stats, style: .overview)
-                .containerBackground(for: .widget) { Color(red: 0.09, green: 0.095, blue: 0.11) }
         }
         .configurationDisplayName("Driver overview")
         .description("Club statistics, pace and three recent results.")
@@ -73,7 +71,6 @@ struct ClubLatestWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: ClubWidgetStats.latestKind, provider: StatsProvider()) { entry in
             ClubStatsEntryView(stats: entry.stats, style: .latest)
-                .containerBackground(for: .widget) { Color(red: 0.09, green: 0.095, blue: 0.11) }
         }
         .configurationDisplayName("Latest result")
         .description("Latest time with the lap number, finishing position or kart when available.")
@@ -85,7 +82,6 @@ struct ClubConsistencyWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: ClubWidgetStats.consistencyKind, provider: StatsProvider()) { entry in
             ClubStatsEntryView(stats: entry.stats, style: .consistency)
-                .containerBackground(for: .widget) { Color(red: 0.09, green: 0.095, blue: 0.11) }
         }
         .configurationDisplayName("Consistency")
         .description("Time spread across up to eight results. Taller bars mean faster times.")
@@ -97,7 +93,6 @@ struct ClubTopWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: ClubWidgetStats.topKind, provider: StatsProvider()) { entry in
             ClubStatsEntryView(stats: entry.stats, style: .top)
-                .containerBackground(for: .widget) { Color(red: 0.09, green: 0.095, blue: 0.11) }
         }
         .configurationDisplayName("Personal top 3")
         .description("Your three fastest times among the last eight results.")

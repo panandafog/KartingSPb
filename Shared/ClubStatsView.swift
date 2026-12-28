@@ -3,12 +3,27 @@ import WidgetKit
 
 enum ClubWidgetStyle { case summary, pace, overview, latest, consistency, top }
 
+struct ClubWidgetBackground: View {
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        scheme == .dark ? Color(red: 0.09, green: 0.095, blue: 0.11) : Color.white
+    }
+}
+
 struct ClubStatsView: View {
+    @Environment(\.colorScheme) private var scheme
     let family: WidgetFamily
     let stats: ClubWidgetStats?
     var strings: Bundle = .main
     var style: ClubWidgetStyle = .summary
     private let accent = Color(.accent)
+
+    // Keep the brand orange on fills, with darker inks for values on white.
+    private var captionInk: Color { scheme == .dark ? .secondary : .primary.opacity(0.58) }
+    private var accentInk: Color { scheme == .dark ? accent : Color(red: 0.80, green: 0.35, blue: 0) }
+    private var faster: Color { scheme == .dark ? .mint : Color(red: 0, green: 0.44, blue: 0.36) }
+    private var slower: Color { scheme == .dark ? .pink : Color(red: 0.77, green: 0.12, blue: 0.29) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -36,13 +51,13 @@ struct ClubStatsView: View {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(stats.lastSession ? "Last race best" : "Best lap", bundle: strings)
-                                .font(.caption).foregroundStyle(.secondary)
+                                .font(.caption).foregroundStyle(captionInk)
                             Text(verbatim: stats.best ?? "—")
                                 .font(.system(size: family == .systemSmall ? 33 : 42, weight: .bold, design: .rounded))
-                                .monospacedDigit().foregroundStyle(accent).widgetAccentable()
+                                .monospacedDigit().foregroundStyle(accentInk).widgetAccentable()
                         }
                         if family != .systemSmall {
-                            Divider().overlay(.white.opacity(0.18)).frame(maxHeight: 75)
+                            Divider().overlay(.primary.opacity(0.18)).frame(maxHeight: 75)
                             VStack(alignment: .leading, spacing: 10) {
                                 if let races = stats.races { metric("Races", races) }
                                 if let wins = stats.wins { metric("Wins", wins) }
@@ -56,12 +71,12 @@ struct ClubStatsView: View {
                         else if let laps = stats.laps { metric("Laps", laps) }
                     }
                 } else {
-                    Text(emptyMessage, bundle: strings).font(.subheadline).foregroundStyle(.secondary).lineLimit(3)
+                    Text(emptyMessage, bundle: strings).font(.subheadline).foregroundStyle(captionInk).lineLimit(3)
                 }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.65)
+        .foregroundStyle(.primary).lineLimit(1).minimumScaleFactor(0.65)
     }
 
     private var emptyMessage: LocalizedStringKey {
@@ -71,7 +86,7 @@ struct ClubStatsView: View {
 
     private func metric(_ label: LocalizedStringKey, _ value: String) -> some View {
         HStack(spacing: 4) {
-            Text(label, bundle: strings).font(.caption).foregroundStyle(.secondary)
+            Text(label, bundle: strings).font(.caption).foregroundStyle(captionInk)
             Spacer(minLength: 0)
             Text(verbatim: value).font(.headline.monospacedDigit())
         }
@@ -81,12 +96,12 @@ struct ClubStatsView: View {
         HStack(spacing: 4) {
             Text(stats.lastSession ? "Laps" : "Race bests", bundle: strings)
             Text(verbatim: "· \(stats.recent.count)")
-        }.font(.caption).foregroundStyle(.secondary)
+        }.font(.caption).foregroundStyle(captionInk)
     }
 
     private func average(_ stats: ClubWidgetStats) -> some View {
         HStack(spacing: 5) {
-            Text("Average", bundle: strings).foregroundStyle(.secondary)
+            Text("Average", bundle: strings).foregroundStyle(captionInk)
             Text(verbatim: stats.average ?? "—").monospacedDigit().bold()
         }.font(.caption)
     }
@@ -95,16 +110,16 @@ struct ClubStatsView: View {
         if index > 0 {
             let change = samples[index].milliseconds - samples[index - 1].milliseconds
             Text(verbatim: ClubWidgetStats.delta(change))
-                .foregroundStyle(change < 0 ? Color.mint : change > 0 ? Color.pink : Color.secondary)
+                .foregroundStyle(change < 0 ? faster : change > 0 ? slower : captionInk)
                 .monospacedDigit().bold()
         }
     }
 
     private func hero(_ label: LocalizedStringKey, _ time: String) -> some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(label, bundle: strings).font(.caption).foregroundStyle(.secondary)
+            Text(label, bundle: strings).font(.caption).foregroundStyle(captionInk)
             Text(verbatim: time).font(.system(size: 36, weight: .bold, design: .rounded))
-                .monospacedDigit().foregroundStyle(accent).widgetAccentable()
+                .monospacedDigit().foregroundStyle(accentInk).widgetAccentable()
         }
     }
 
@@ -115,7 +130,7 @@ struct ClubStatsView: View {
                 hero(stats.lastSession ? "Last lap" : "Last race best", series.last?.time ?? "—")
                 HStack(spacing: 4) {
                     delta(series, at: series.count - 1)
-                    if series.count > 1 { Text("vs previous", bundle: strings).foregroundStyle(.secondary) }
+                    if series.count > 1 { Text("vs previous", bundle: strings).foregroundStyle(captionInk) }
                 }.font(.caption)
             }
             VStack(alignment: .trailing, spacing: 4) {
@@ -124,7 +139,7 @@ struct ClubStatsView: View {
                     average(stats)
                 } else {
                     Text("More results needed for a trend", bundle: strings)
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(3)
+                        .font(.caption).foregroundStyle(captionInk).lineLimit(3)
                 }
             }.frame(maxWidth: .infinity)
         }.frame(maxHeight: .infinity)
@@ -143,7 +158,7 @@ struct ClubStatsView: View {
                     if let rank = stats.lastRank { metric("Position", rank) }
                 }
             }
-            Divider().overlay(.white.opacity(0.18))
+            Divider().overlay(.primary.opacity(0.18))
             HStack {
                 seriesTitle(stats)
                 Spacer(minLength: 0)
@@ -153,12 +168,12 @@ struct ClubStatsView: View {
                 graph(series)
             } else {
                 Text("More results needed for a trend", bundle: strings)
-                    .font(.caption).foregroundStyle(.secondary).frame(maxHeight: .infinity)
+                    .font(.caption).foregroundStyle(captionInk).frame(maxHeight: .infinity)
             }
             ForEach(series.indices.suffix(3).reversed(), id: \.self) { index in
                 let sample = series[index]
                 HStack(spacing: 6) {
-                    Text(verbatim: sample.label).foregroundStyle(.secondary)
+                    Text(verbatim: sample.label).foregroundStyle(captionInk)
                     if let position = sample.position { Text(verbatim: "P\(position)") }
                     if let kart = sample.kart { Text(verbatim: "№\(kart)") }
                     Spacer(minLength: 0)
@@ -187,8 +202,8 @@ struct ClubStatsView: View {
                 area.addLine(to: CGPoint(x: 5, y: size.height))
                 area.closeSubpath()
             }.fill(LinearGradient(colors: [accent.opacity(0.38), .clear], startPoint: .top, endPoint: .bottom))
-            line.stroke(accent, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
-            Circle().fill(accent).frame(width: 8, height: 8).position(points.last ?? .zero)
+            line.stroke(accentInk, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+            Circle().fill(accentInk).frame(width: 8, height: 8).position(points.last ?? .zero)
         }.widgetAccentable().accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(verbatim: samples.map(\.time).joined(separator: ", ")))
     }
@@ -202,7 +217,7 @@ private extension ClubStatsView {
             hero(stats.lastSession ? "Last lap" : "Last race best", last.time)
             Spacer(minLength: 0)
             HStack(spacing: 4) {
-                Text(verbatim: last.label).foregroundStyle(.secondary)
+                Text(verbatim: last.label).foregroundStyle(captionInk)
                 Spacer(minLength: 0)
                 if let badge {
                     Text(verbatim: badge).bold().padding(.horizontal, 6).padding(.vertical, 2)
@@ -227,7 +242,7 @@ private extension ClubStatsView {
                             ForEach(series.indices, id: \.self) { i in
                                 let ms = series[i].milliseconds
                                 let ratio = span == 0 ? 1 : CGFloat(range.upperBound - ms) / CGFloat(span)
-                                let color = ms == range.lowerBound ? Color.mint : ms == range.upperBound ? .pink : accent
+                                let color = ms == range.lowerBound ? faster : ms == range.upperBound ? slower : accent
                                 Capsule().fill(color)
                                     .frame(maxWidth: 18)
                                     .frame(height: proxy.size.height * (0.18 + ratio * 0.82))
@@ -237,10 +252,10 @@ private extension ClubStatsView {
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(Text(verbatim: series.map(\.time).joined(separator: ", ")))
                     HStack(spacing: 4) {
-                        Text(verbatim: ClubWidgetStats.time(range.lowerBound)).foregroundStyle(.mint)
+                        Text(verbatim: ClubWidgetStats.time(range.lowerBound)).foregroundStyle(faster)
                         if span > 0 {
-                            Text("–").foregroundStyle(.secondary)
-                            Text(verbatim: ClubWidgetStats.time(range.upperBound)).foregroundStyle(.pink)
+                            Text("–").foregroundStyle(captionInk)
+                            Text(verbatim: ClubWidgetStats.time(range.upperBound)).foregroundStyle(slower)
                         }
                     }.font(.caption.monospacedDigit().bold())
                 }.padding(.top, 6).frame(maxWidth: .infinity)
@@ -256,7 +271,7 @@ private extension ClubStatsView {
         return HStack(alignment: .bottom, spacing: 6) {
             ForEach([1, 0, 2].filter { $0 < top.count }, id: \.self) { index in
                 VStack(spacing: 3) {
-                    Text(verbatim: top[index].label).font(.caption2).foregroundStyle(.secondary)
+                    Text(verbatim: top[index].label).font(.caption2).foregroundStyle(captionInk)
                     Text(verbatim: top[index].time).font(.system(size: 21, weight: .bold, design: .rounded))
                         .monospacedDigit()
                     Text(verbatim: String(index + 1)).font(.headline.bold())

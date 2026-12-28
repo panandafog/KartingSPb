@@ -19,21 +19,15 @@ final class WidgetIntegrationTests: XCTestCase {
             for key in ["Best lap", "Last race best", "Races", "Wins", "Laps", "Set up your profile in the app"] {
                 XCTAssertNotEqual(strings.localizedString(forKey: key, value: "missing", table: nil), "missing")
             }
-            for (name, stats) in [("pit", linked), ("primo", primo), ("empty", ClubWidgetStats(club: "Drive"))] {
+            let cases: [(String, ClubWidgetStats?)] = [
+                ("pit", linked), ("primo", primo), ("empty", ClubWidgetStats(club: "Drive")),
+                ("no-results", ClubWidgetStats(club: "Drive", linked: true)), ("first-launch", nil)
+            ]
+            for (name, stats) in cases {
                 for width in [155, 329] {
-                    let view = ClubStatsView(family: width == 155 ? .systemSmall : .systemMedium, stats: stats, strings: strings)
-                        .padding(16).background(Color(red: 0.09, green: 0.095, blue: 0.11))
-                        .environment(\.locale, Locale(identifier: language))
-                        .environment(\.colorScheme, .dark)
-                    let renderer = ImageRenderer(content: view)
-                    renderer.proposedSize = .init(width: CGFloat(width), height: 155)
-                    renderer.scale = 2
-                    let image = try XCTUnwrap(renderer.uiImage)
-                    XCTAssertEqual(image.size, CGSize(width: CGFloat(width), height: 155))
-                    let file = XCTAttachment(image: image)
-                    file.name = "\(language)-\(name)-\(width)"
-                    file.lifetime = .keepAlways
-                    add(file)
+                    let widget = ClubStatsView(family: width == 155 ? .systemSmall : .systemMedium, stats: stats, strings: strings)
+                    try checkAppearance(widget, size: CGSize(width: CGFloat(width), height: 155),
+                                        language: language, name: "\(name)-\(width)")
                 }
             }
         }
@@ -91,21 +85,48 @@ final class WidgetIntegrationTests: XCTestCase {
                 for style in [ClubWidgetStyle.pace, .overview, .latest, .consistency, .top] {
                     let height: CGFloat = style == .overview ? 345 : 155
                     let width: CGFloat = style == .latest ? 155 : 329
-                    let view = ClubStatsView(family: style == .latest ? .systemSmall : style == .overview ? .systemLarge : .systemMedium,
-                                             stats: stats, strings: strings, style: style)
-                        .padding(16).background(Color(red: 0.09, green: 0.095, blue: 0.11))
-                        .environment(\.locale, Locale(identifier: language))
-                        .environment(\.colorScheme, .dark)
-                    let renderer = ImageRenderer(content: view)
-                    renderer.proposedSize = .init(width: width, height: height)
-                    renderer.scale = 2
-                    let image = try XCTUnwrap(renderer.uiImage)
-                    XCTAssertEqual(image.size, CGSize(width: width, height: height))
-                    let file = XCTAttachment(image: image)
-                    file.name = "\(language)-\(name)-\(style)"
-                    file.lifetime = .keepAlways
-                    add(file)
+                    let widget = ClubStatsView(family: style == .latest ? .systemSmall : style == .overview ? .systemLarge : .systemMedium,
+                                               stats: stats, strings: strings, style: style)
+                    try checkAppearance(widget, size: CGSize(width: width, height: height),
+                                        language: language, name: "\(name)-\(style)")
                 }
+            }
+        }
+    }
+
+    @MainActor
+    private func checkAppearance(_ widget: ClubStatsView, size: CGSize, language: String, name: String) throws {
+        for scheme in [ColorScheme.light, .dark] {
+            let view = widget.padding(16).background(ClubWidgetBackground())
+                .environment(\.locale, Locale(identifier: language))
+                .environment(\.colorScheme, scheme)
+            let renderer = ImageRenderer(content: view)
+            renderer.proposedSize = .init(size)
+            renderer.scale = 2
+            let image = try XCTUnwrap(renderer.uiImage)
+            let id = "\(language)-\(name)-\(scheme)"
+            XCTAssertEqual(image.size, size, id)
+            let file = XCTAttachment(image: image)
+            file.name = id
+            file.lifetime = .keepAlways
+            add(file)
+
+            // Check the empty margin and the club title without matching exact glyph pixels.
+            let rect = CGRect(x: 0, y: 0, width: size.width * renderer.scale, height: 40 * renderer.scale)
+            let header = try XCTUnwrap(image.cgImage?.cropping(to: rect))
+            var gray = [UInt8](repeating: 128, count: header.width * header.height)
+            try gray.withUnsafeMutableBytes { bytes in
+                let context = try XCTUnwrap(CGContext(data: bytes.baseAddress, width: header.width, height: header.height,
+                                                      bitsPerComponent: 8, bytesPerRow: header.width, space: CGColorSpaceCreateDeviceGray(),
+                                                      bitmapInfo: CGImageAlphaInfo.none.rawValue))
+                context.draw(header, in: CGRect(x: 0, y: 0, width: header.width, height: header.height))
+            }
+            if scheme == .light {
+                XCTAssertGreaterThan(gray[0], 225, id)
+                XCTAssertTrue(gray.contains { $0 < 65 }, id)
+            } else {
+                XCTAssertLessThan(gray[0], 55, id)
+                XCTAssertTrue(gray.contains { $0 > 190 }, id)
             }
         }
     }
