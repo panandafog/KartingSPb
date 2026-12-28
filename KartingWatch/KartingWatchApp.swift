@@ -12,39 +12,30 @@ private let raceAccent = Color(red: 247 / 255, green: 130 / 255, blue: 27 / 255)
 private struct EngineerDashboard: View {
     @Environment(\.scenePhase) private var phase
     @State private var phone = PhoneConnection()
+    @ScaledMetric(relativeTo: .footnote) private var regularReadoutHeight = 115.0
 
     var body: some View {
-        ZStack {
-            if phone.disconnected {
+        // Only the readout scrolls. A new lap or a longer status can't displace the control.
+        VStack(spacing: 4) {
+            GeometryReader { area in
+                // Use spare space below the clock on short displays and at larger text sizes.
+                let compact = area.size.height < regularReadoutHeight
+                let extra = compact ? min(12, max(0, area.safeAreaInsets.top - 28)) : 0
                 ScrollView {
-                    VStack(spacing: 5) {
-                        if phone.needsUnlock {
-                            Label("Разблокируйте iPhone", systemImage: "lock")
-                        } else if phone.missingCompanion {
-                            Label("Установите или обновите приложение на iPhone", systemImage: "iphone")
-                        } else {
-                            Label("Нет связи с iPhone", systemImage: "iphone.slash")
-                            if phone.snapshot == nil {
-                                Text("Откройте приложение на iPhone и проверьте обновления.").font(.caption2)
-                            }
-                            if let snapshot = phone.snapshot, let race = snapshot.race {
-                                Text(verbatim: snapshot.club).font(.headline)
-                                Text("Последние данные").font(.caption2).foregroundStyle(.yellow)
-                                RaceReadout(race: race).opacity(0.7)
-                            }
-                        }
-                        if phone.unconfirmed { commandWarning }
-                        Button("Повторить", action: phone.retry).controlSize(.small)
-                    }
-                    .font(.footnote)
-                    .padding(.horizontal, 8)
+                    readout(compact: compact)
+                        .padding(.horizontal, 6)
+                        .frame(maxWidth: .infinity, minHeight: area.size.height + extra)
                 }
-            } else if let snapshot = phone.snapshot {
-                WatchPanel(snapshot: snapshot, phone: phone)
-            } else {
-                ProgressView().accessibilityLabel("Подключение к iPhone")
+                .scrollBounceBehavior(.basedOnSize)
+                .clipped()
+                .contentShape(Rectangle())
+                .padding(.top, -extra)
             }
+            controls
+                .padding(.horizontal, 8)
         }
+        .padding(.bottom, 12)
+        .ignoresSafeArea(.container, edges: .bottom)
         .multilineTextAlignment(.center)
         .task(id: phase) {
             if phase == .active { await phone.follow() }
@@ -52,6 +43,84 @@ private struct EngineerDashboard: View {
         .task(id: phase == .active ? phone.controlsExpireAt : nil) {
             if phase == .active, let deadline = phone.controlsExpireAt { await phone.checkFreshness(at: deadline) }
         }
+    }
+
+    @ViewBuilder private func readout(compact: Bool) -> some View {
+        if phone.disconnected {
+            VStack(spacing: compact ? 2 : 5) {
+                if phone.unconfirmed { commandWarning }
+                if phone.needsUnlock {
+                    Label("Разблокируйте iPhone", systemImage: "lock")
+                } else if phone.missingCompanion {
+                    Label("Установите или обновите приложение на iPhone", systemImage: "iphone")
+                } else {
+                    Label("Нет связи с iPhone", systemImage: "iphone.slash")
+                    if phone.snapshot == nil {
+                        Text("Откройте приложение на iPhone и проверьте обновления.").foregroundStyle(.secondary)
+                    }
+                    if let snapshot = phone.snapshot, let race = snapshot.race {
+                        Text(verbatim: snapshot.club).font(compact ? .footnote.bold() : .headline)
+                        Text("Последние данные").font(.footnote).foregroundStyle(.yellow)
+                        RaceReadout(race: race, compact: compact).opacity(0.7)
+                    }
+                }
+            }
+            .font(.footnote)
+        } else if let snapshot = phone.snapshot {
+            WatchPanel(snapshot: snapshot, phone: phone, compact: compact)
+        } else {
+            ProgressView().accessibilityLabel("Подключение к iPhone")
+        }
+    }
+
+    @ViewBuilder private var controls: some View {
+        if phone.disconnected {
+            Button(action: phone.retry) {
+                Label("Повторить", systemImage: "arrow.clockwise")
+            }
+            .buttonStyle(DashboardButtonStyle(primary: false))
+        } else if let snapshot = phone.snapshot, let action = snapshot.action {
+            Button {
+                phone.submit(action, selection: snapshot.selection)
+            } label: {
+                if phone.refreshing {
+                    Label("Обновляю…", systemImage: "arrow.triangle.2.circlepath")
+                } else if phone.sending {
+                    ProgressView().accessibilityLabel("Ожидание ответа")
+                } else if action == .stop {
+                    Label("Остановить", systemImage: "stop.fill")
+                } else if snapshot.race?.phase == .finished {
+                    Label("Ждать заезд", systemImage: "play.fill")
+                        .accessibilityLabel("Запустить инженера для следующего заезда")
+                } else {
+                    Label("Запустить", systemImage: "play.fill")
+                        .accessibilityLabel("Запустить голосового инженера")
+                }
+            }
+            .buttonStyle(DashboardButtonStyle(primary: action == .start))
+            .disabled(phone.sending || phone.refreshing)
+            .id(action)
+            .id(snapshot.selection)
+        }
+    }
+}
+
+private struct DashboardButtonStyle: ButtonStyle {
+    let primary: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.headline)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .foregroundStyle(primary ? .black : .white)
+            .tint(primary ? .black : .white)
+            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity)
+            .frame(height: 44)
+            .background(primary ? raceAccent : Color(white: 0.19), in: Capsule())
+            .contentShape(Capsule())
+            .opacity(configuration.isPressed ? 0.75 : 1)
     }
 }
 
@@ -62,13 +131,15 @@ private var commandWarning: some View {
 private struct WatchPanel: View {
     let snapshot: WatchSnapshot
     let phone: PhoneConnection
+    let compact: Bool
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: snapshot.race == nil ? 6 : 2) {
-                Text(verbatim: snapshot.club)
-                    .font(snapshot.race == nil ? .headline : .subheadline.weight(.semibold))
-                    .lineLimit(1).minimumScaleFactor(0.65)
+        VStack(spacing: 0) {
+            Text(verbatim: snapshot.club)
+                .font(compact ? .footnote.bold() : .subheadline.weight(.semibold))
+                .lineLimit(1).minimumScaleFactor(0.65)
+            Spacer(minLength: 2)
+            VStack(spacing: snapshot.race == nil ? 5 : (compact ? 0 : 2)) {
                 if phone.unconfirmed { commandWarning }
                 if phone.retryTap && !phone.refreshing {
                     Text("Повторите нажатие").font(.footnote).foregroundStyle(.yellow)
@@ -80,60 +151,43 @@ private struct WatchPanel: View {
                 }
                 if !phone.refreshing { status }
                 if let race = snapshot.race {
-                    RaceReadout(race: race)
+                    RaceReadout(race: race, compact: compact)
                         .opacity(snapshot.signalLost || phone.refreshing ? 0.65 : 1)
-                    if !phone.refreshing, let interval = snapshot.lapProgress(at: .now) {
-                        ProgressView(timerInterval: interval, countsDown: false) {
-                            EmptyView()
-                        } currentValueLabel: {
-                            EmptyView()
-                        }
-                        .progressViewStyle(.linear)
-                        .tint(raceAccent)
-                        .scaleEffect(x: 1, y: 0.3)
-                        .frame(height: 4)
-                        .accessibilityLabel("Прогресс круга, оценка")
-                    }
                 }
-                if let action = snapshot.action { button(action) }
             }
-            .padding(.horizontal, 8)
-            .padding(.top, snapshot.race == nil ? 5 : 0)
+            Spacer(minLength: 2)
+            if !phone.refreshing, let interval = snapshot.lapProgress(at: .now) {
+                ProgressView(timerInterval: interval, countsDown: false) {
+                    EmptyView()
+                } currentValueLabel: {
+                    EmptyView()
+                }
+                .progressViewStyle(.linear)
+                .tint(raceAccent)
+                .scaleEffect(x: 1, y: 0.3)
+                .frame(height: 4)
+                .padding(.horizontal, 2)
+                .accessibilityLabel("Прогресс круга, оценка")
+            }
         }
-        .scrollBounceBehavior(.basedOnSize)
     }
 
-    private func button(_ action: WatchCommand.Action) -> some View {
-        Button {
-            phone.submit(action, selection: snapshot.selection)
-        } label: {
-            if phone.refreshing {
-                Label("Обновляю…", systemImage: "arrow.triangle.2.circlepath")
-            } else if phone.sending {
-                ProgressView().accessibilityLabel("Ожидание ответа")
-            } else if action == .stop {
-                Label("Остановить", systemImage: "stop.fill")
-            } else if snapshot.race?.phase == .finished {
-                Label("Ждать заезд", systemImage: "play.fill")
-                    .accessibilityLabel("Запустить инженера для следующего заезда")
-            } else {
-                Label("Запустить", systemImage: "play.fill")
-                    .accessibilityLabel("Запустить голосового инженера")
+    @ViewBuilder private func audioStatus(_ title: LocalizedStringKey, icon: String, color: Color) -> some View {
+        if snapshot.race == nil && !snapshot.signalLost {
+            VStack(spacing: 4) {
+                Image(systemName: icon).font(.title2).accessibilityHidden(true)
+                Text(title)
             }
+            .foregroundStyle(color)
+        } else {
+            Label(title, systemImage: icon).foregroundStyle(color)
         }
-        .buttonStyle(.borderedProminent)
-        .controlSize(snapshot.race == nil ? .regular : .small)
-        .tint(action == .start ? raceAccent : Color(white: 0.19))
-        .foregroundStyle(action == .start ? .black : .white)
-        .font(.headline).lineLimit(1).minimumScaleFactor(0.7)
-        .disabled(phone.sending || phone.refreshing)
-        .id(snapshot.selection)
     }
 
     @ViewBuilder private var status: some View {
         Group {
             if snapshot.preparingAudio == true {
-                Label("Подготовка звука", systemImage: "speaker.wave.1").foregroundStyle(.yellow)
+                audioStatus("Подготовка звука", icon: "speaker.wave.1", color: .yellow)
             } else {
                 switch snapshot.audio {
                 case .off where snapshot.signalLost, .running where snapshot.signalLost: EmptyView()
@@ -161,11 +215,11 @@ private struct WatchPanel: View {
                     }
                 case .waiting:
                     if snapshot.race == nil || snapshot.signalLost {
-                        Label("Жду заезд", systemImage: "waveform").foregroundStyle(raceAccent)
+                        audioStatus("Жду заезд", icon: "waveform", color: raceAccent)
                     } else {
                         Label("Заезд найден", systemImage: "flag").foregroundStyle(raceAccent)
                     }
-                case .running: Label("В эфире", systemImage: "waveform").foregroundStyle(.green)
+                case .running: audioStatus("В эфире", icon: "waveform", color: .green)
                 case .headphones: Text("Подключите наушники к iPhone")
                 case .interrupted: Text("Проверьте звук на iPhone")
                 }
@@ -233,9 +287,11 @@ private struct ReadinessRow: View {
 
 private struct RaceReadout: View {
     let race: WatchSnapshot.Race
+    let compact: Bool
+    @ScaledMetric(relativeTo: .caption2) private var caption = 11.0
 
     var body: some View {
-        VStack(spacing: 2) {
+        VStack(spacing: compact ? 0 : 2) {
             HStack(spacing: 6) {
                 if let position = race.position {
                     Text(verbatim: "P\(position)").foregroundStyle(raceAccent)
@@ -253,11 +309,17 @@ private struct RaceReadout: View {
                         Text("Заезд идёт")
                     }
                 }
-                .font(.caption2)
+                .font(.system(size: compact ? caption : caption + 1))
             }
-            .font(.title3.bold())
-            if let best = race.best { row("Лучший", best) }
-            if let last = race.last { row("Последний", last) }
+            .font(compact ? .headline.bold() : .title3.bold())
+            if race.best != nil || race.last != nil {
+                HStack(spacing: 4) {
+                    if let best = race.best { metric("Лучший", best) }
+                    if race.best != nil && race.last != nil { Divider().padding(.vertical, 3) }
+                    if let last = race.last { metric("Последний", last) }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .font(.footnote)
         .monospacedDigit()
@@ -265,12 +327,12 @@ private struct RaceReadout: View {
         .minimumScaleFactor(0.65)
     }
 
-    private func row(_ title: LocalizedStringKey, _ time: String) -> some View {
-        HStack {
-            Text(title).foregroundStyle(.secondary)
-            Spacer(minLength: 4)
-            Text(verbatim: time).fontWeight(.semibold)
+    private func metric(_ title: LocalizedStringKey, _ time: String) -> some View {
+        VStack(spacing: 0) {
+            Text(title).font(.system(size: compact ? caption : caption + 1)).foregroundStyle(.secondary)
+            Text(verbatim: time).font(.headline).fontDesign(.rounded)
         }
+        .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
     }
 }

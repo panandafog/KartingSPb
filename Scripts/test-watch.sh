@@ -52,8 +52,10 @@ expect() {
     echo "$2 passed"
 }
 expect "poll off grid 0" readiness
-expect "start waiting grid 0" waiting
+expect "start waiting grid 0" start
+expect "poll waiting grid 0" waiting
 expect "poll running racing 0" grid
 expect "poll running racing 1" first-lap
 expect "poll off finished 2" finish
 test "$(grep -c '^fixture start ' "$out/messages")" -eq 1
+xcrun swift Scripts/test-watch-layout.swift "$out"/*.png
