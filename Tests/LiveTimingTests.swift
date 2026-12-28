@@ -1018,13 +1018,17 @@ struct PersonalRaceTests {
             var row = driver
             row.position = 12
             row.lastLap = 32_040
-            for previous in [30_000, 32_500] {
-                for remaining in [1, 2] {
-                    let text = try #require(phrases.lap(row, previous: previous, record: true, remaining: remaining))
-                    #expect(EngineerClip.assemble(text, from: clips) != nil)
+            for precision in EngineerTimeFormat.Precision.allCases {
+                settings.timeFormat.precision = precision
+                let spoken = EngineerPhrases(settings: settings)
+                for previous in [30_000, 32_500] {
+                    for remaining in [1, 2] {
+                        let text = try #require(spoken.lap(row, previous: previous, record: true, remaining: remaining))
+                        #expect(EngineerClip.assemble(text, from: clips) != nil)
+                    }
                 }
+                #expect(EngineerClip.assemble(spoken.finish(row), from: clips) != nil)
             }
-            #expect(EngineerClip.assemble(phrases.finish(row), from: clips) != nil)
             #expect(EngineerClip.assemble("Unknown 1.", from: clips) == nil)
         }
     }
@@ -1502,7 +1506,10 @@ struct PersonalRaceTests {
         let engineer = RaceEngineer(settings: settings, audio: .stub { [.builtInSpeaker] })
         #expect(engineer.settings.requiresHeadphones)
         let utterance = try #require(engineer.settings.sampleUtterance())
-        #expect(!utterance.speechString.isEmpty)
+        #expect(utterance.speechString.contains("32 point 8 5"))
+        var short = settings
+        short.timeFormat = .init(precision: .tenths, rounding: .up)
+        #expect(short.sampleUtterance()?.speechString == "Position 3. 32 point 9.")
         #expect(utterance.voice?.language.hasPrefix("en") == true)
         #expect(utterance.rate == Float(settings.rate))
         #expect(!engineer.shouldAutoStart(sample(driver)))

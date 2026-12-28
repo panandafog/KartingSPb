@@ -58,6 +58,8 @@ struct RaceEngineerSettings: View {
                 Toggle("Финиш", isOn: $engineer.settings.finish)
             }
             .disabled(!engineer.settings.enabled)
+            EngineerTimeSettings(format: $engineer.settings.timeFormat)
+                .disabled(!engineer.settings.enabled)
             Section("Голос") {
                 Picker("Язык", selection: $engineer.settings.language) {
                     Text(verbatim: "Русский").tag("ru")
@@ -100,6 +102,39 @@ struct RaceEngineerSettings: View {
         speaker.usesApplicationAudioSession = false
         sampleSpeaker = speaker
         speaker.speak(utterance)
+    }
+}
+
+private struct EngineerTimeSettings: View {
+    @Binding var format: EngineerTimeFormat
+
+    var body: some View {
+        Section {
+            Picker("Точность", selection: $format.precision) {
+                Text("Секунды").tag(EngineerTimeFormat.Precision.seconds)
+                Text("Десятые").tag(EngineerTimeFormat.Precision.tenths)
+                Text("Сотые").tag(EngineerTimeFormat.Precision.hundredths)
+                Text("Тысячные").tag(EngineerTimeFormat.Precision.thousandths)
+            }
+            if format.precision != .thousandths {
+                Picker("Округление", selection: $format.rounding) {
+                    Text("До ближайшего").tag(EngineerTimeFormat.Rounding.nearest)
+                    Text("Вниз").tag(EngineerTimeFormat.Rounding.down)
+                    Text("Вверх").tag(EngineerTimeFormat.Rounding.up)
+                }
+            }
+        } header: {
+            Text("Время круга и интервалы")
+        } footer: {
+            if let lap = DisplayReadings.sample.driver.lastLap, let result = format.text(lap) {
+                HStack {
+                    Text("Пример")
+                    Text(verbatim: format.precision == .thousandths ? result : "\(liveLapTime(lap)) → \(result)")
+                        .monospacedDigit()
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
     }
 }
 

@@ -20,6 +20,12 @@ struct EngineerSettings: Codable, Equatable {
     var voiceID = ""
     var rate = 0.50
     var frequency = 1
+    // Older saved settings predate configurable time announcements.
+    private var timeFormatPreference: EngineerTimeFormat?
+    var timeFormat: EngineerTimeFormat {
+        get { timeFormatPreference ?? .init() }
+        set { timeFormatPreference = newValue }
+    }
     var position = true
     var lapTime = true
     var delta = false
@@ -39,6 +45,39 @@ struct EngineerSettings: Codable, Equatable {
         guard let data = UserDefaults.standard.data(forKey: key),
               let saved = try? JSONDecoder().decode(Self.self, from: data) else { return Self() }
         return saved
+    }
+}
+
+struct EngineerTimeFormat: Codable, Equatable {
+    // Raw values are milliseconds per spoken unit.
+    enum Precision: Int, Codable, CaseIterable {
+        case seconds = 1_000, tenths = 100, hundredths = 10, thousandths = 1
+    }
+    enum Rounding: String, Codable, CaseIterable { case nearest, down, up }
+
+    var precision: Precision = .hundredths
+    var rounding: Rounding = .nearest
+
+    // Round the positive duration once. A gap that becomes zero should not
+    // produce an announcement such as "faster by zero".
+    func text(_ milliseconds: Int, point: String = ".", digitSeparator: String = "") -> String? {
+        guard milliseconds > 0 else { return nil }
+        let step = precision.rawValue
+        let (whole, remainder) = milliseconds.quotientAndRemainder(dividingBy: step)
+        let increment: Bool = switch rounding {
+        case .nearest: remainder * 2 >= step
+        case .down: false
+        case .up: remainder > 0
+        }
+        let units = whole + (increment ? 1 : 0)
+        guard units > 0 else { return nil }
+        if precision == .seconds { return String(units) }
+
+        let scale = 1_000 / step
+        let (seconds, fraction) = units.quotientAndRemainder(dividingBy: scale)
+        // Prefixing with the scale preserves all leading zeroes, e.g. 104 → 04.
+        let digits = String(scale + fraction).dropFirst().map(String.init)
+        return String(seconds) + point + digits.joined(separator: digitSeparator)
     }
 }
 
@@ -177,10 +216,8 @@ struct EngineerPhrases {
         return (bundle ?? .main).localizedString(forKey: key, value: nil, table: nil)
     }
 
-    // Speak hundredths as separate digits so a leading zero is never lost.
-    private func time(_ milliseconds: Int) -> String {
-        let hundredths = Int((Double(milliseconds) / 10).rounded())
-        return "\(hundredths / 100) \(phrase("точка")) \(hundredths / 10 % 10) \(hundredths % 10)"
+    private func time(_ milliseconds: Int) -> String? {
+        settings.timeFormat.text(milliseconds, point: " \(phrase("точка")) ", digitSeparator: " ")
     }
 
     private func position(_ row: LiveDriver) -> String? {
@@ -198,17 +235,17 @@ struct EngineerPhrases {
         }
         if record { parts.append(phrase("Личный рекорд заезда")) }
         if let last = row.lastLap, last > 0 {
-            if settings.lapTime { parts.append(time(last)) }
-            if settings.delta, let previous, previous > 0, abs(last - previous) >= 5 {
+            if settings.lapTime, let value = time(last) { parts.append(value) }
+            if settings.delta, let previous, previous > 0, let difference = time(abs(last - previous)) {
                 let change = last < previous ? phrase("Быстрее на") : phrase("Медленнее на")
-                parts.append(change + " " + time(abs(last - previous)))
+                parts.append(change + " " + difference)
             }
-            if settings.calls.contains(.bestDelta), let best = row.bestLap, best > 0, last - best >= 5 {
-                parts.append(phrase("От лучшего") + " " + time(last - best))
+            if settings.calls.contains(.bestDelta), let best = row.bestLap, best > 0, let difference = time(last - best) {
+                parts.append(phrase("От лучшего") + " " + difference)
             }
         }
-        if settings.calls.contains(.ahead), let ahead { parts.append(phrase("До пилота впереди") + " " + time(ahead)) }
-        if settings.calls.contains(.behind), let behind { parts.append(phrase("Отрыв от следующего") + " " + time(behind)) }
+        if settings.calls.contains(.ahead), let ahead, let gap = time(ahead) { parts.append(phrase("До пилота впереди") + " " + gap) }
+        if settings.calls.contains(.behind), let behind, let gap = time(behind) { parts.append(phrase("Отрыв от следующего") + " " + gap) }
         if let remaining {
             parts.append(remaining == 1 ? phrase("Последний круг") : phrase("Осталось два круга"))
         }
@@ -218,8 +255,8 @@ struct EngineerPhrases {
     func finish(_ row: LiveDriver) -> String {
         var parts = [phrase("Финиш")]
         if let position = position(row) { parts.append(position) }
-        if settings.lapTime, let best = row.bestLap, best > 0 {
-            parts.append(phrase("Лучший круг") + " " + time(best))
+        if settings.lapTime, let best = row.bestLap, let value = time(best) {
+            parts.append(phrase("Лучший круг") + " " + value)
         }
         return parts.joined(separator: ". ") + "."
     }

@@ -318,16 +318,121 @@ struct RaceReliabilityTests {
         }
     }
 
+    @Test func onlyTheCurrentLapDeadlineCanExpireFreshTiming() throws {
+        let fresh = RaceActivitySnapshot(sample(driver), showName: true)
+        let state = fresh.state
+        let expiry = try #require(state.staleDate)
+        #expect(state.status(stale: true, at: state.updatedAt) == .live)
+        #expect(state.status(stale: true, at: expiry.addingTimeInterval(-0.1)) == .live)
+        #expect(state.status(stale: true, at: expiry) == .stale)
+        #expect(fresh.reporting(.stale).state.status(stale: false, at: state.updatedAt) == .stale)
+        #expect(fresh.reporting(.disconnected).state.status(stale: true, at: state.updatedAt) == .disconnected)
+        let waiting = RaceActivitySnapshot(waitingAt: .revo).state
+        #expect(waiting.status(stale: true, at: waiting.updatedAt) == .waiting)
+        #expect(waiting.status(stale: true, at: waiting.updatedAt.addingTimeInterval(91)) == .stale)
+        var next = state
+        next.updatedAt = expiry.addingTimeInterval(-1)
+        #expect(next.status(stale: true, at: expiry) == .live)
+    }
+
     @Test func finishOutranksNetworkStateAndHasFixedRetention() {
         var state = sample(driver).state
         #expect(state.status(stale: false) == .live)
-        #expect(state.status(stale: true) == .stale)
+        #expect(state.status(stale: true, at: state.updatedAt.addingTimeInterval(91)) == .stale)
         state.disconnected = true
         #expect(state.status(stale: true) == .disconnected)
         let finish = sample(driver, flag: .finished).state
         #expect(finish.status(stale: true) == .finished)
         #expect(finish.staleDate == nil)
         #expect(finish.dismissalDate.timeIntervalSince(finish.updatedAt) == 300)
+    }
+
+    @Test func spokenTimeRoundingKeepsZerosAndCarriesIntoTheNextSecond() {
+        let cases: [(EngineerTimeFormat.Precision, Int, String, String, String)] = [
+            (.seconds, 32_499, "32", "32", "33"),
+            (.seconds, 32_500, "32", "33", "33"),
+            (.tenths, 32_049, "32.0", "32.0", "32.1"),
+            (.tenths, 32_050, "32.0", "32.1", "32.1"),
+            (.hundredths, 32_844, "32.84", "32.84", "32.85"),
+            (.hundredths, 32_845, "32.84", "32.85", "32.85"),
+            (.hundredths, 59_999, "59.99", "60.00", "60.00"),
+            (.thousandths, 32_005, "32.005", "32.005", "32.005")
+        ]
+        for (precision, time, down, nearest, up) in cases {
+            #expect(EngineerTimeFormat(precision: precision, rounding: .down).text(time) == down)
+            #expect(EngineerTimeFormat(precision: precision, rounding: .nearest).text(time) == nearest)
+            #expect(EngineerTimeFormat(precision: precision, rounding: .up).text(time) == up)
+        }
+        for precision in EngineerTimeFormat.Precision.allCases {
+            let up = EngineerTimeFormat(precision: precision, rounding: .up)
+            #expect(up.text(32_000) == EngineerTimeFormat(precision: precision, rounding: .down).text(32_000))
+            #expect(up.text(0) == nil && up.text(-1) == nil)
+        }
+    }
+
+    @Test func spokenGapsUseRawDifferencesAndSkipRoundedZero() throws {
+        var settings = EngineerSettings()
+        settings.language = "en"
+        settings.delta = true
+        settings.calls = [.bestDelta, .ahead, .behind]
+        var row = driver
+        row.lastLap = 32_049
+        row.bestLap = 32_048
+        func lap() -> String? {
+            EngineerPhrases(settings: settings).lap(row, previous: 32_051, record: false, remaining: nil, ahead: 1, behind: 90)
+        }
+        settings.timeFormat = .init(precision: .tenths, rounding: .nearest)
+        #expect(lap() == "Position 2. 32 point 0. Gap behind 0 point 1.")
+        settings.timeFormat.rounding = .down
+        #expect(lap() == "Position 2. 32 point 0.")
+        settings.timeFormat.rounding = .up
+        #expect(lap() == "Position 2. 32 point 1. Faster by 0 point 1. Off your best by 0 point 1. Gap ahead 0 point 1. Gap behind 0 point 1.")
+        settings.timeFormat.precision = .thousandths
+        let exact = try #require(lap())
+        #expect(exact.contains("Faster by 0 point 0 0 2. Off your best by 0 point 0 0 1."))
+        #expect(exact.contains("Gap ahead 0 point 0 0 1. Gap behind 0 point 0 9 0."))
+        settings.timeFormat = .init(precision: .seconds, rounding: .down)
+        #expect(EngineerPhrases(settings: settings).finish(row) == "Finish. Position 2. Best lap 32.")
+        settings.lapTime = false
+        settings.position = false
+        #expect(lap() == nil)
+    }
+
+    @Test func voicePrecisionCanChangeDuringARaceWithoutLosingTheBaseline() throws {
+        var settings = EngineerSettings()
+        settings.language = "ru"
+        settings.delta = true
+        var events = RaceAnnouncements()
+        var row = driver
+        row.lastLap = 32_005
+        events.start(sample(row), settings: settings)
+        settings.timeFormat = .init(precision: .thousandths, rounding: .up)
+        row.laps = 7
+        row.lastLap = 32_006
+        let crossing = events.next(sample(row), settings: settings)
+        #expect(crossing == "Позиция 2. 32 точка 0 0 6. Медленнее на 0 точка 0 0 1.")
+        settings.timeFormat.precision = .tenths
+        #expect(events.next(sample(row), settings: settings) == nil)
+        let finish = events.next(sample(row, flag: .finished), settings: settings)
+        #expect(finish == "Финиш. Позиция 2. Лучший круг 32 точка 1.")
+    }
+
+    @Test func spokenTimeSettingsUpgradeAndRoundTrip() throws {
+        var settings = EngineerSettings()
+        settings.frequency = 3
+        settings.automaticStart = false
+        settings.calls = [.ahead, .behind]
+        let oldData = try JSONEncoder().encode(settings)
+        var upgraded = try JSONDecoder().decode(EngineerSettings.self, from: oldData)
+        #expect(upgraded.timeFormat == EngineerTimeFormat(precision: .hundredths, rounding: .nearest))
+        #expect(!upgraded.automaticStart && upgraded.frequency == 3 && upgraded.calls == settings.calls)
+        upgraded.timeFormat.rounding = .up
+        upgraded.timeFormat.precision = .thousandths
+        let saved = try JSONEncoder().encode(upgraded)
+        var restored = try JSONDecoder().decode(EngineerSettings.self, from: saved)
+        #expect(restored == upgraded)
+        restored.timeFormat.precision = .seconds
+        #expect(restored.timeFormat.rounding == .up)
     }
 
     @Test func optionalSpeechUsesCorrectDirectionAndBestLap() throws {
