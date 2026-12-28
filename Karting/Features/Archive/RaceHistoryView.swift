@@ -110,33 +110,13 @@ private struct ClubView: View {
             }
             .buttonStyle(.borderless)
             if showsHours {
-                DisclosureGroup {
-                    DataSourceNotice(.activityBoxClub)
-                    if failedHours {
-                        Text("Не удалось загрузить часы работы.")
-                    } else if let hours {
-                        if hours.days.isEmpty { Text("Нет расписания") }
-                        ForEach(Array(hours.days.enumerated()), id: \.offset) { _, day in
-                            LabeledContent(day.day, value: day.value ?? hours.closed ?? "—")
-                                .fontWeight(day.isCurrent == true ? .bold : .regular)
-                        }
-                    } else {
-                        LoadingIndicator("Загрузка…")
-                    }
-                } label: {
-                    LabeledContent("Часы работы", value: todayHours)
-                }
+                ClubHoursView(hours: hours, failedHours: failedHours)
             }
         }
     }
 
     private var showsHours: Bool {
         !demo.active && api.effective(on: track) == .activityBox && library.hasActivityBoxSession(on: track)
-    }
-
-    private var todayHours: String {
-        guard !failedHours, let hours, let today = hours.days.first(where: { $0.isCurrent == true }) else { return "" }
-        return today.value ?? hours.closed ?? "—"
     }
 
     private func loadHours() async {
@@ -274,7 +254,7 @@ struct ActivityBoxProtocolSearchLink: View {
     var query = ""
 
     var body: some View {
-        NavigationLink(String(localized: "Поиск по протоколам Activity Box")) {
+        NavigationLink(String(localized: "Поиск по протоколам клуба")) {
             ActivityBoxProtocolSearchView(track: track, query: query)
         }
     }
@@ -332,7 +312,7 @@ private struct ActivityBoxProtocolSearchView: View {
                 }
             }
         }
-        .navigationTitle("Протоколы Activity Box")
+        .navigationTitle("Протоколы клуба")
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $search, prompt: "Заезд или пилот")
         .refreshable { await loadRaces() }
@@ -350,7 +330,7 @@ private struct ActivityBoxProtocolSearchView: View {
             let protocols = try await services.activityBoxAccounts.personalProtocols(on: track)
             try Task.checkCancellation()
             personal = protocols
-            personalStatus = protocols == nil ? String(localized: "Войдите в Activity Box во вкладке «Профиль».") : nil
+            personalStatus = protocols == nil ? String(localized: "Войдите в аккаунт клуба на вкладке «Профиль».") : nil
         } catch {
             if !Task.isCancelled { personalStatus = String(localized: "Не удалось загрузить личные протоколы.") }
         }

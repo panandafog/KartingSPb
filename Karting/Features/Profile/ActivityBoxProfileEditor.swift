@@ -89,7 +89,7 @@ struct ActivityBoxProfileEditor: View {
                     if demo.active {
                         Text("Изменения видны только в деморежиме и удалятся при выходе.")
                     } else {
-                        Text("Изменения сохранятся в Activity Box для этого клуба.")
+                        Text("Изменения сохранятся в вашем профиле в этом клубе.")
                     }
                 }
                 if let error { Text(error).foregroundStyle(.red) }

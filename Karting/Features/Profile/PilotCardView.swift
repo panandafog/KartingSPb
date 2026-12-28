@@ -60,7 +60,7 @@ struct PilotCardView: View {
             } else if let archive, archive.reference.track.usesActivityBox {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { linking = .archive(archive) } label: {
-                        Label("Связать с профилем Activity Box", systemImage: "link")
+                        Label("Связать с профилем клуба", systemImage: "link")
                     }
                 }
             }
@@ -101,7 +101,7 @@ private struct ActivityBoxPilotLinkSheet: View {
     var body: some View {
         NavigationStack {
             ActivityBoxPilotDirectoryView(track: archive.reference.track, initialSearch: archive.nickname ?? archive.name ?? "", onSelectPilot: link)
-                .navigationTitle("Связать с Activity Box")
+                .navigationTitle("Связать с профилем клуба")
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } }
                 }

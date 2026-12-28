@@ -154,7 +154,7 @@ struct ActivityBoxProfileHistory: View {
             Section("Мои заезды") {
                 DataSourceNotice(saved ? .onDevice : .activityBoxHistory)
                 if pilot.races.isEmpty {
-                    Text("В Activity Box пока нет заездов.").foregroundStyle(.secondary)
+                    Text("В истории клуба пока нет заездов.").foregroundStyle(.secondary)
                 }
                 let visible = selected.prefix(expanded ? selected.count : 5)
                 let scale = LapTimeScale(visible.compactMap(\.personalBestLap))

@@ -3,6 +3,11 @@ import SwiftUI
 
 /// Own one live feed per eligible club, shared with the visible timing screen.
 struct ClubLiveFeeds: View {
+    private struct MonitorKey: Equatable {
+        let phase: ScenePhase
+        let session: UUID?
+    }
+
     let selected: RaceTrack
     let api: ArchiveAPI
     let monitor: PersonalRaceMonitor
@@ -35,6 +40,9 @@ struct ClubLiveFeeds: View {
             }
             .onChange(of: monitor.engineer.settings.automaticStart) { _, _ in
                 monitor.automaticStartChanged()
+            }
+            .onChange(of: monitor.engineer.waitingFor) { _, _ in
+                if !demo.active { monitor.waitingActivityChanged() }
             }
             .onChange(of: phase) { _, next in
                 if monitor.engineer.monitoredTrack != nil { EngineerJournal.shared.record("App: \(next)") }
@@ -74,8 +82,14 @@ struct ClubLiveFeeds: View {
                     await monitor.board(track).watchEngineerIdentity(accounts: services.activityBoxAccounts, engineer: monitor.engineer)
                 }
             }
-            .task(id: phase) {
+            // Publish a manual start before the driver locks the phone, without
+            // waiting for the next three-second board poll.
+            .task(id: MonitorKey(phase: phase, session: demo.active ? nil : monitor.engineer.sessionID)) {
                 guard phase == .active else { return }
+                #if DEBUG && targetEnvironment(simulator)
+                // ActivityKit tests own the system cards. The host's empty board would end them on its next poll.
+                if ProcessInfo.processInfo.environment["KARTING_ACTIVITY_TEST"] == "1" { return }
+                #endif
                 if demo.active {
                     await monitor.stop()
                 } else {

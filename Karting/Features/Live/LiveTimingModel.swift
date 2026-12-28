@@ -19,9 +19,16 @@ final class LiveTimingModel {
     private(set) var origin: LiveTimingOrigin?
     private(set) var race: LiveRace?
     private(set) var lastPacketAt: Date?
+    // Transport heartbeats keep an idle connection alive but carry no standings.
+    private(set) var lastSnapshotAt: Date?
     private(set) var scope: Scope?
     @ObservationIgnored private var listener: Task<Void, Error>?
+    @ObservationIgnored private var watchID: UUID?
     @ObservationIgnored private var attemptStarted = Date.distantPast
+    // A reconnect invalidates the displayed snapshot until the source replies,
+    // but repeated short outages must not restart the age of a running board.
+    @ObservationIgnored private var lastRunningChangeAt: Date?
+    @ObservationIgnored private var awaitingChangedStandings = false
     @ObservationIgnored private var lastGridReport = Date.distantPast
     @ObservationIgnored private var lastGridState = ""
     #if DEBUG
@@ -38,20 +45,6 @@ final class LiveTimingModel {
         return start...start.addingTimeInterval(duration)
     }
 
-    func follow(_ selected: PersonalRace, now: Date = .now) -> PersonalRace? {
-        guard connection == .connected, let scope, let origin, let race, let received = lastPacketAt,
-              now.timeIntervalSince(received) < 90, !race.timingIsStale(at: now) else { return nil }
-        return selected.selectedUpdate(scope: scope, race: race, origin: origin, received: received)
-    }
-
-    func engineerEntries(now: Date = .now) -> [PersonalRace] {
-        guard let scope, let origin, let race, let received = lastPacketAt else { return [] }
-        return race.drivers.compactMap { driver in
-            let entry = PersonalRace(scope: scope, driver: driver, race: race, origin: origin, received: received)
-            return entry.canStartEngineer ? follow(entry, now: now) : nil
-        }
-    }
-
     private(set) var links = LiveBoardLinks()
     private var portraits: ActivityBoxRacePortraits?
 
@@ -64,6 +57,7 @@ final class LiveTimingModel {
 
     struct PortraitRequest: Equatable {
         let track: RaceTrack
+        let heat: LiveHeat
         let date: Date
         let finished: Bool
     }
@@ -71,7 +65,7 @@ final class LiveTimingModel {
     var portraitRequest: PortraitRequest? {
         guard let scope, origin == .activityBox, scope.signedIntoActivityBox, let race, let date = rankingDate,
               race.drivers.contains(where: { $0.activityBoxPersonID == nil && $0.kart != nil && $0.bestLap != nil }) else { return nil }
-        return .init(track: scope.track, date: date, finished: race.flag == .finished)
+        return .init(track: scope.track, heat: LiveHeat(race), date: date, finished: race.flag == .finished)
     }
 
     func refreshPortraits(_ request: PortraitRequest, accounts: any ActivityBoxAccounts) async {
@@ -148,20 +142,44 @@ final class LiveTimingModel {
     }
 
     var hasRecentTiming: Bool {
-        connection == .connected && lastPacketAt.map { Date.now.timeIntervalSince($0) < 45 } == true
+        hasRecentTiming(at: .now)
     }
 
-    // A socket may answer ping frames without delivering timing data.
-    func recoverSilentFeed(now: Date = .now) {
-        guard let listener, !listener.isCancelled,
-              now.timeIntervalSince(max(attemptStarted, lastPacketAt ?? .distantPast)) >= 45 else { return }
-        EngineerJournal.shared.record("Timing: silent feed, reconnecting")
+    func hasRecentTiming(at now: Date) -> Bool {
+        connection == .connected && lastPacketAt.map { (-5..<45).contains(now.timeIntervalSince($0)) } == true
+    }
+
+    // A healthy socket can keep repeating a frozen running board. Retry it once
+    // and wait for an actual change before treating that board as fresh again.
+    func recoverSilentFeed(now: Date = .now, runningOnly: Bool = false) {
+        guard let listener, !listener.isCancelled else { return }
+        let running = race?.phase(at: now) == .running && race?.drivers.isEmpty == false
+        guard !runningOnly || running else { return }
+        let silent = now.timeIntervalSince(max(attemptStarted, lastPacketAt ?? .distantPast)) >= 45
+        let frozen = running && !awaitingChangedStandings && connection == .connected &&
+            now.timeIntervalSince(max(attemptStarted, lastSnapshotAt ?? .distantPast)) >= 90
+        guard silent || frozen else { return }
+        if frozen { awaitingChangedStandings = true }
+        EngineerJournal.shared.record(frozen ? "Timing: frozen standings, reconnecting" : "Timing: silent feed, reconnecting")
         connection = .reconnecting
         listener.cancel()
     }
 
     func watch(scope: Scope, source: any LiveTimingSource, engineer: RaceEngineer) async {
         guard !Task.isCancelled else { return }
+        // SwiftUI can replace a task before its predecessor has finished cancelling.
+        let id = UUID()
+        watchID = id
+        listener?.cancel()
+        defer {
+            if watchID == id {
+                watchID = nil
+                listener = nil
+                lastPacketAt = nil
+                lastSnapshotAt = nil
+                connection = .connecting
+            }
+        }
         if self.scope != scope {
             self.scope = scope
             origin = nil
@@ -171,14 +189,15 @@ final class LiveTimingModel {
             resetRace()
         }
         lastPacketAt = nil
+        lastSnapshotAt = nil
         connection = .connecting
         var retryDelay = 2
-        while !Task.isCancelled {
+        while !Task.isCancelled, watchID == id {
             attemptStarted = .now
             let attempt = Task {
                 try Task.checkCancellation()
                 try await source.listen(to: scope.track) { event in
-                    try await self.receive(event, scope: scope, engineer: engineer)
+                    try await self.receive(event, watch: id, scope: scope, engineer: engineer)
                 }
             }
             listener = attempt
@@ -187,14 +206,12 @@ final class LiveTimingModel {
             } onCancel: {
                 attempt.cancel()
             }
-            guard !Task.isCancelled, self.scope == scope else { return }
+            guard !Task.isCancelled, watchID == id else { return }
             listener = nil
             if let lastPacketAt, lastPacketAt >= attemptStarted { retryDelay = 2 }
             if engineer.monitoredTrack == scope.track {
                 retryDelay = min(retryDelay, 5)
-                if case .failure(let error) = result {
-                    EngineerJournal.shared.record("Timing: disconnected code=\((error as NSError).code), retry in \(retryDelay)s")
-                }
+                if case .failure(let error) = result { EngineerJournal.shared.disconnected(error, retry: retryDelay) }
             }
             connection = .reconnecting
             do {
@@ -223,8 +240,8 @@ final class LiveTimingModel {
         }
     }
 
-    private func receive(_ event: LiveTimingEvent, scope: Scope, engineer: RaceEngineer) throws {
-        guard !Task.isCancelled, self.scope == scope else { return }
+    private func receive(_ event: LiveTimingEvent, watch: UUID, scope: Scope, engineer: RaceEngineer) throws {
+        guard !Task.isCancelled, watchID == watch, self.scope == scope else { return }
         switch event {
         case .diagnostic(let message):
             recordDiagnostic(message)
@@ -245,12 +262,29 @@ final class LiveTimingModel {
             }
             if self.origin != origin { resetRace() }
             lastPacketAt = nil
+            lastSnapshotAt = nil
             estimates = LiveLapEstimates()
             self.origin = origin
             connection = .connected
         case .update(let receivedAt, let snapshot):
+            if let lastPacketAt, receivedAt < lastPacketAt { return }
             lastPacketAt = receivedAt
-            if let snapshot {
+            if var snapshot {
+                snapshot.identifySession(after: race, at: receivedAt)
+                if lastSnapshotAt == nil, let change = lastRunningChangeAt, snapshot.repeatsStandings(of: race) {
+                    if !awaitingChangedStandings, snapshot.hasFreshStandings(receivedAt: change, at: receivedAt) {
+                        lastSnapshotAt = change
+                    }
+                    return
+                }
+                awaitingChangedStandings = false
+                lastRunningChangeAt = snapshot.phase(at: receivedAt) == .running && !snapshot.drivers.isEmpty ? receivedAt : nil
+                lastSnapshotAt = receivedAt
+                if let race, LiveHeat(race) != LiveHeat(snapshot) {
+                    links = LiveBoardLinks()
+                    archiveStart = nil
+                    portraits = nil
+                }
                 if origin == .activityBox || scope.track == .drive { reconcile(snapshot, track: scope.track) }
                 estimates.update(snapshot, at: receivedAt)
                 #if DEBUG
@@ -279,48 +313,11 @@ final class LiveTimingModel {
         origin = sample.origin
         connection = .connected
         lastPacketAt = sample.received
+        lastSnapshotAt = sample.received
         estimates.update(sample.race, at: sample.received)
         race = sample.race
     }
 
-    func debugReport(for scope: Scope, at date: Date = .now) -> String {
-        let current = self.scope == scope
-        let board = current ? race : nil
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
-        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
-        let phase = board.map { String(describing: $0.phase(at: date)) } ?? "none"
-        let lapCounts = board?.drivers.prefix(20).map { $0.laps.map(String.init) ?? "-" }.joined(separator: ",") ?? "-"
-        let lastPacket = (current ? lastPacketAt : nil)?.formatted(.iso8601) ?? "none"
-        let header = [
-            "Live Timing · \(version) (\(build)) · \(date.formatted(.iso8601))",
-            "Track: \(scope.track.rawValue) · API: \(scope.api.rawValue)",
-            "Connection: \(current ? String(describing: connection) : "connecting") · source: \(current ? String(describing: origin) : "none")",
-            "Phase: \(phase) · drivers: \(board?.drivers.count ?? 0) · lap counts in board order: \(lapCounts)",
-            "Last timing packet: \(lastPacket)"
-        ]
-        let events = current ? diagnostics.map { "\($0.date.formatted(.iso8601)) \($0.message)" } : []
-        return (header + events + ["", EngineerJournal.shared.report]).joined(separator: "\n")
-    }
-
-    // Only explicit debug exports request rankings. Keep the final board available across an idle frame.
-    func exportReport(for scope: Scope, accounts: any ActivityBoxAccounts, at date: Date = .now) async -> String {
-        let base = debugReport(for: scope, at: date)
-        guard scope == self.scope, scope.signedIntoActivityBox, origin == .activityBox,
-              let board = lastBoard, (0...1800).contains(date.timeIntervalSince(board.received)) else { return base }
-        let race = board.race
-        let header = base + "\nActivity Box M check · board received " + board.received.formatted(.iso8601)
-        guard race.drivers.contains(where: { $0.diagnosticWebMemberID != nil }) else { return header + " · no M values" }
-        let actualStart = race.id == self.race?.id ? startedAt : race.startedAt
-        guard let start = race.rankingSlot ?? actualStart ?? race.startReceivedAt else { return header + " · start unavailable" }
-        guard race.drivers.contains(where: { $0.diagnosticWebMemberID != nil && $0.bestLap != nil && $0.kart != nil }) else {
-            return header + " · waiting for timed laps"
-        }
-        let windows = ActivityBoxRankingTime.raceWindows(start: start, end: min(board.received, start.addingTimeInterval(1800)))
-        let day = ArchiveTime.day(containing: start).map { [$0] } ?? []
-        guard let records = try? await accounts.publishedPilotRecords(on: scope.track, during: windows + day, raceID: nil),
-              scope == self.scope, !Task.isCancelled else { return header + " · ranking unavailable" }
-        return header + "\n" + race.memberComparison(track: scope.track, startedAt: start, records: records, windows: windows)
-    }
     #endif
 
     private func resetRace() {
@@ -328,7 +325,10 @@ final class LiveTimingModel {
         lastBoard = nil
         #endif
         race = nil
+        lastRunningChangeAt = nil
+        awaitingChangedStandings = false
         lastPacketAt = nil
+        lastSnapshotAt = nil
         archiveStart = nil
         portraits = nil
         publicBoard = nil
@@ -337,7 +337,44 @@ final class LiveTimingModel {
     }
 }
 
+private extension LiveRace {
+    // The local lap clock and previous-lap estimates reset with the socket.
+    // They cannot confirm that a provider has resumed publishing results.
+    func repeatsStandings(of old: LiveRace?) -> Bool {
+        guard let old, LiveHeat(self) == LiveHeat(old), flag == old.flag, progress == old.progress,
+              drivers.count == old.drivers.count else { return false }
+        if let startedAt, let prior = old.startedAt, startedAt != prior { return false }
+        return zip(drivers, old.drivers).allSatisfy { row, prior in
+            row.id == prior.id && row.name == prior.name && row.kart == prior.kart && row.position == prior.position &&
+                row.laps == prior.laps && row.lastLap == prior.lastLap && row.bestLap == prior.bestLap &&
+                row.currentLapTime == prior.currentLapTime && row.activityBoxPersonID == prior.activityBoxPersonID
+        }
+    }
+}
+
 extension LiveTimingModel {
+    func displayedProgress(at date: Date) -> LiveRace.Progress? {
+        let advancing = connection == .connected && signal(at: date) != .stale
+        guard let clock = advancing ? date : lastSnapshotAt else { return nil }
+        return race?.progress(at: clock)
+    }
+
+    func follow(_ selected: PersonalRace, now: Date = .now) -> PersonalRace? {
+        guard connection == .connected, let scope, let origin, let race, let received = lastSnapshotAt,
+              race.hasFreshStandings(receivedAt: received, at: now) else { return nil }
+        guard var entry = selected.selectedUpdate(scope: scope, race: race, origin: origin, received: received) else { return nil }
+        entry.lapInterval = lapInterval(for: entry.driver)
+        return entry
+    }
+
+    func engineerEntries(now: Date = .now) -> [PersonalRace] {
+        guard let scope, let origin, let race, let received = lastSnapshotAt else { return [] }
+        return race.drivers.compactMap { driver in
+            let entry = PersonalRace(scope: scope, driver: driver, race: race, origin: origin, received: received)
+            return entry.canStartEngineer ? follow(entry, now: now) : nil
+        }
+    }
+
     // Locked screens may not recompute the SwiftUI task ID when a new grid arrives.
     // Poll the model independently. Never block timing or audio on a rankings request.
     func watchEngineerIdentity(accounts: any ActivityBoxAccounts, engineer: RaceEngineer) async {
@@ -360,3 +397,47 @@ extension LiveTimingModel {
         }
     }
 }
+
+#if DEBUG
+extension LiveTimingModel {
+    func debugReport(for scope: Scope, at date: Date = .now) -> String {
+        let current = self.scope == scope
+        let board = current ? race : nil
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
+        let phase = board.map { String(describing: $0.phase(at: date)) } ?? "none"
+        let lapCounts = board?.drivers.prefix(20).map { $0.laps.map(String.init) ?? "-" }.joined(separator: ",") ?? "-"
+        let lastPacket = (current ? lastPacketAt : nil)?.formatted(.iso8601) ?? "none"
+        let header = [
+            "Live Timing · \(version) (\(build)) · \(date.formatted(.iso8601))",
+            "Track: \(scope.track.rawValue) · API: \(scope.api.rawValue)",
+            "Connection: \(current ? String(describing: connection) : "connecting") · source: \(current ? String(describing: origin) : "none")",
+            "Phase: \(phase) · drivers: \(board?.drivers.count ?? 0) · lap counts in board order: \(lapCounts)",
+            "Last timing packet: \(lastPacket)",
+            "Last standings: \((current ? lastSnapshotAt : nil)?.formatted(.iso8601) ?? "none")"
+        ]
+        let events = current ? diagnostics.map { "\($0.date.formatted(.iso8601)) \($0.message)" } : []
+        return (header + events + ["", EngineerJournal.shared.report]).joined(separator: "\n")
+    }
+
+    // Only explicit debug exports request rankings. Keep the final board available across an idle frame.
+    func exportReport(for scope: Scope, accounts: any ActivityBoxAccounts, at date: Date = .now) async -> String {
+        let base = debugReport(for: scope, at: date)
+        guard scope == self.scope, scope.signedIntoActivityBox, origin == .activityBox,
+              let board = lastBoard, (0...1800).contains(date.timeIntervalSince(board.received)) else { return base }
+        let race = board.race
+        let header = base + "\nActivity Box M check · board received " + board.received.formatted(.iso8601)
+        guard race.drivers.contains(where: { $0.diagnosticWebMemberID != nil }) else { return header + " · no M values" }
+        let actualStart = LiveHeat(race) == self.race.map(LiveHeat.init) ? startedAt : race.startedAt
+        guard let start = race.rankingSlot ?? actualStart ?? race.startReceivedAt else { return header + " · start unavailable" }
+        guard race.drivers.contains(where: { $0.diagnosticWebMemberID != nil && $0.bestLap != nil && $0.kart != nil }) else {
+            return header + " · waiting for timed laps"
+        }
+        let windows = ActivityBoxRankingTime.raceWindows(start: start, end: min(board.received, start.addingTimeInterval(1800)))
+        let day = ArchiveTime.day(containing: start).map { [$0] } ?? []
+        guard let records = try? await accounts.publishedPilotRecords(on: scope.track, during: windows + day, raceID: nil),
+              scope == self.scope, !Task.isCancelled else { return header + " · ranking unavailable" }
+        return header + "\n" + race.memberComparison(track: scope.track, startedAt: start, records: records, windows: windows)
+    }
+}
+#endif

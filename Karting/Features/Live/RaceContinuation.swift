@@ -33,8 +33,8 @@ final class NextHeatWait: Equatable {
 
     @MainActor func select(from board: LiveTimingModel, scope: LiveTimingModel.Scope, now: Date) -> PersonalRace? {
         guard board.scope == scope, board.connection == .connected, let race = board.race,
-              let origin = board.origin, let received = board.lastPacketAt, received >= armedAt,
-              now.timeIntervalSince(received) < 90, !race.timingIsStale(at: now) else { return nil }
+              let origin = board.origin, let received = board.lastSnapshotAt, received >= armedAt,
+              race.hasFreshStandings(receivedAt: received, at: now) else { return nil }
         // Apex generates a fresh UUID on every connection, even for the same race.
         let previous = baselines[origin]
         if previous == nil || (scope.track == .primo && previous?.connection != board.connectionNumber) {
@@ -285,74 +285,3 @@ final class RaceContinuation {
     }
 }
 #endif
-
-@MainActor
-final class RaceActivityPublisher {
-    typealias Live = Activity<RaceActivityAttributes>
-    private var lastMatch: Date? = .now
-    private var requested: RaceActivityAttributes?
-    private var dismissed: RaceActivityAttributes?
-
-    func isActive(_ race: PersonalRace) -> Bool {
-        Live.activities.contains { $0.attributes.matches(race.attributes) && $0.activityState == .active }
-    }
-
-    func updateInBackground(_ race: PersonalRace) async -> Bool {
-        await Self.updateExisting(race.attributes, state: race.state)
-    }
-
-    func refresh(_ race: PersonalRace?, immediately: Bool = false) async {
-        // Allow a short reconnect or a partial roster without recreating the island.
-        guard let race else {
-            guard immediately || lastMatch.map({ Date.now.timeIntervalSince($0) > 20 }) == true else { return }
-            lastMatch = nil
-            for item in Live.activities { await item.end(nil, dismissalPolicy: .immediate) }
-            requested = nil
-            if immediately { dismissed = nil }
-            return
-        }
-        lastMatch = .now
-        let attributes = race.attributes
-        for item in Live.activities where !item.attributes.matches(attributes) {
-            await item.end(nil, dismissalPolicy: .immediate)
-        }
-        guard !Task.isCancelled, ActivityAuthorizationInfo().areActivitiesEnabled,
-              dismissed?.matches(attributes) != true else { return }
-        let state = race.state
-        let content = ActivityContent(state: state, staleDate: race.received.addingTimeInterval(90))
-        if await Self.updateExisting(attributes, state: state) {
-            requested = attributes
-        } else {
-            guard !Task.isCancelled, UIApplication.shared.applicationState == .active else { return }
-            if requested?.matches(attributes) == true {
-                // A user-dismissed activity disappears from Activity.activities.
-                dismissed = attributes
-                return
-            }
-            do {
-                _ = try Live.request(attributes: attributes, content: content, pushType: nil)
-                requested = attributes
-            } catch {
-                // ActivityKit may deny a request. The in-app shortcut remains available.
-                dismissed = attributes
-            }
-        }
-    }
-
-    // Keep ActivityKit handles on the executor that performs the asynchronous update.
-    nonisolated private static func updateExisting(_ attributes: RaceActivityAttributes,
-                                                   state: RaceActivityAttributes.ContentState) async -> Bool {
-        guard let item = Live.activities.first(where: { $0.attributes.matches(attributes) }) else { return false }
-        var previous = item.content.state
-        let age = state.updatedAt.timeIntervalSince(previous.updatedAt)
-        previous.updatedAt = state.updatedAt
-        if previous != state || age >= 30 {
-            await item.update(ActivityContent(state: state, staleDate: state.updatedAt.addingTimeInterval(90)))
-        }
-        return true
-    }
-}
-
-extension RaceActivityAttributes {
-    func matches(_ other: Self) -> Bool { track == other.track && race == other.race }
-}

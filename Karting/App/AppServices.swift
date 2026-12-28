@@ -152,14 +152,14 @@ struct TabCache<Key: Hashable, Value> {
 @MainActor @Observable
 final class TabSnapshots {
     // One preview per club. These never suppress a network request.
-    @ObservationIgnored var profiles: [RaceTrack: (reference: TimingProfileReference, profile: TimingProfile)] = [:]
+    var profiles: [RaceTrack: (reference: TimingProfileReference, profile: TimingProfile)] = [:]
     @ObservationIgnored var races: [RaceTrack: [HeatSummary]] = [:]
     @ObservationIgnored var hours = TabCache<RaceTrack, ClubDashboardItem.Schedule>(seconds: 1800)
     @ObservationIgnored var pilots = TabCache<TimingRankingScope, [PilotRanking]>(seconds: 300)
     @ObservationIgnored var boxPilots = TabCache<TimingRankingScope, [ActivityBoxPilotRanking]>(seconds: 300)
     @ObservationIgnored var karts = TabCache<TimingRankingScope, [KartRanking]>(seconds: 300)
-    @ObservationIgnored var boxProfiles: [RaceTrack: ActivityBoxProfile] = [:]
-    @ObservationIgnored var history: [RaceTrack: (id: String, races: [ActivityBoxRaceSummary])] = [:]
+    var boxProfiles: [RaceTrack: ActivityBoxProfile] = [:]
+    var history: [RaceTrack: (id: String, races: [ActivityBoxRaceSummary])] = [:]
 
     func savedRaces(on track: RaceTrack, personID: String?) -> [ActivityBoxRaceSummary]? {
         guard let personID, let saved = history[track], saved.id == personID else { return nil }

@@ -14,11 +14,14 @@ extension EnvironmentValues {
 
 struct APISettingsView: View {
     @Environment(\.requestLocalReset) private var requestLocalReset
+    @AppStorage("experimentalKartTrends") private var kartTrends = false
+    @AppStorage("experimentalKartInsights") private var kartInsights = false
     @State private var confirmingReset = false
     @Binding var api: ArchiveAPI
     let track: RaceTrack
     @AppStorage(PilotIndexSchedule.setting) private var refreshPilotIndex = false
     @AppStorage(PersonalRace.bannerSetting) private var showsRaceBanner = true
+    @AppStorage(PersonalRace.activitySetting) private var autoActivity = true
     #if DEBUG
     @AppStorage("showsDataSources") private var showsDataSources = false
     @AppStorage("showsDebugOptions") private var showsDebugOptions = false
@@ -32,6 +35,7 @@ struct APISettingsView: View {
 
     var body: some View {
         Form {
+            #if DEBUG
             Section {
                 Picker("Предпочтительный API", selection: $api) {
                     ForEach(ArchiveAPI.allCases) { source in
@@ -43,16 +47,24 @@ struct APISettingsView: View {
                     if api == .activityBox {
                         Text("Войдите во вкладке «Профиль» для доступа к личной истории Activity Box.")
                     }
-                    #if DEBUG
                     Text("Primo — табло, рекорды, профили и история из Apex Timing, прогресс и круги с app.primokarting.ru, архив из Kart-Center.")
                     Text("Драйв: заезды и табло из Kart Chrono, профили и рейтинги из \(DataSource.publicArchiveHost).")
                     Text("Нарвская, Премиум, Пулково и Рево: Activity Box и публичный архив \(DataSource.publicArchiveHost).")
-                    #endif
                 }
             }
+            #endif
 
             Section("Экспериментальные функции") {
+                Toggle(isOn: $kartTrends) {
+                    Text("Динамика картов")
+                    Text("В рейтинге с поправкой откройте карт за неделю или две. Сравнение темпа и частых соперников не влияет на места.")
+                }
+                Toggle(isOn: $kartInsights) {
+                    Text("Аналитика картов")
+                    Text("В рейтинге откройте карт, чтобы увидеть лучшие круги по дням, время трёх пилотов и результаты обменов.")
+                }
                 Toggle("Баннер моего заезда", isOn: $showsRaceBanner)
+                Toggle("Автозапуск Live Activity", isOn: $autoActivity)
                 NavigationLink("Экран пилота") { DriverDisplaySettings() }
                 NavigationLink("Гоночный инженер") { RaceEngineerSettings() }
             }
@@ -60,7 +72,7 @@ struct APISettingsView: View {
             Section {
                 Toggle("Фоновое обновление профилей", isOn: $refreshPilotIndex)
             } footer: {
-                Text("Раз в сутки, пока приложение открыто, сверяем рейтинги Activity Box и ваши заезды, чтобы чаще находить профили пилотов.")
+                Text("Раз в сутки, пока приложение открыто, сверяем рейтинги клуба с вашими заездами, чтобы чаще находить профили пилотов.")
             }
 
             Section {

@@ -5,6 +5,8 @@ struct RankingsView: View {
     @Binding var track: RaceTrack
     let isSelected: Bool
     @Environment(\.archiveAPI) private var api
+    @AppStorage("experimentalKartTrends") private var kartTrends = false
+    @AppStorage("experimentalKartInsights") private var kartInsights = false
     @AppStorage("rankingCategory") private var category = Category.pilots
     @AppStorage("kartRankingPeriod") private var kartPeriod = TimingPeriod.fortnight
 
@@ -19,7 +21,8 @@ struct RankingsView: View {
                         PilotsView(track: track, isSelected: isSelected, usesActivityBox: usesActivityBox)
                     }
                 case .karts:
-                    KartsView(track: track, period: $kartPeriod, isSelected: isSelected)
+                    KartsView(track: track, period: $kartPeriod, isSelected: isSelected, trends: kartTrends, insights: kartInsights)
+                        .id([kartTrends, kartInsights])
                 }
             }
             .clubPickerInset(track: $track)

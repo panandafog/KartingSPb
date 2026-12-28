@@ -109,19 +109,56 @@ struct LiveDriverRow: View {
     }
 }
 
-private struct LiveLapProgressBar: View {
+struct LiveLapProgressBar: View {
     let interval: ClosedRange<Date>?
+    @Environment(\.scenePhase) private var phase
+    @State private var completed: ClosedRange<Date>?
 
     var body: some View {
-        if let interval {
-            LiveClock(interval: 0.2) { date in
-                let elapsed = date.timeIntervalSince(interval.lowerBound)
-                let duration = interval.upperBound.timeIntervalSince(interval.lowerBound)
-                ProgressView(value: min(1, max(0, elapsed / duration)))
-                    .accessibilityLabel(String(localized: "Оценка прогресса круга"))
+        if let interval, interval.lowerBound < interval.upperBound {
+            #if DEBUG && targetEnvironment(simulator)
+            if StoreScene.selected == .live {
+                bar(Self.fraction(in: interval, at: StoreScene.replayTime))
+            } else {
+                movingBar(interval)
             }
+            #else
+            movingBar(interval)
+            #endif
         } else {
             ProgressView(value: 0).accessibilityHidden(true)
         }
+    }
+
+    // Only the fill follows the display clock. A new lap or a resumed scene
+    // picks up its actual position without animating backwards from the last lap.
+    private func movingBar(_ interval: ClosedRange<Date>) -> some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: phase != .active || completed == interval)) { frame in
+            let fraction = Self.fraction(in: interval, at: frame.date)
+            bar(fraction)
+                .onChange(of: fraction >= 1 ? interval : nil, initial: true) { _, finished in
+                    completed = finished
+                }
+        }
+    }
+
+    static func fraction(in interval: ClosedRange<Date>, at date: Date) -> Double {
+        let duration = interval.upperBound.timeIntervalSince(interval.lowerBound)
+        guard duration > 0 else { return 0 }
+        return min(1, max(0, date.timeIntervalSince(interval.lowerBound) / duration))
+    }
+
+    private func bar(_ fraction: Double) -> some View {
+        GeometryReader { area in
+            Capsule().fill(.quaternary)
+                .overlay(alignment: .leading) {
+                    Capsule().fill(.tint).frame(width: area.size.width * fraction)
+                }
+        }
+        .frame(height: 4)
+        .transaction { $0.animation = nil }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(String(localized: "Оценка прогресса круга"))
+        .accessibilityValue(Text(fraction, format: .percent.precision(.fractionLength(0))))
     }
 }

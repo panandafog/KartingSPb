@@ -98,22 +98,3 @@ struct ArchiveRacePilotLookup: Hashable, Sendable {
         try await archive.pilots(on: track, startedAt: startedAt, matching: [0: finish])[0]
     }
 }
-
-extension HeatDetails {
-    func matchingRankingDrivers(alias: String, kart: String, best: Int) -> [DriverResult] {
-        drivers.filter { driver in
-            ArchiveTime.milliseconds(driver.bestLap) == best && ActivityBoxKartRecord.kartNumber(driver.kartForBestLap) == kart
-                && [driver.name, driver.nickname].compactMap { $0 }.contains {
-                    $0.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare(alias) == .orderedSame
-                }
-        }
-    }
-
-    func confirms(_ record: ActivityBoxPilotRanking, for pilot: Pilot) -> Bool {
-        guard let start = startedAt, let stamp = record.recordedAt, (-3600...1800).contains(stamp.timeIntervalSince(start)),
-              let alias = record.participant, let best = record.lapTime,
-              let kart = ActivityBoxKartRecord.kartNumber(record.kart) else { return false }
-        let matches = matchingRankingDrivers(alias: alias, kart: kart, best: best)
-        return matches.count == 1 && matches.first?.profile == pilot.reference
-    }
-}

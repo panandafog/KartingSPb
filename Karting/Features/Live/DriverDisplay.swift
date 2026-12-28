@@ -178,7 +178,7 @@ struct DriverDisplay: View {
         case .stopped: return String(localized: "Заезд остановлен")
         case .waiting: return String(localized: "Ожидаем заезд")
         default:
-            if let packet = model.lastPacketAt, date.timeIntervalSince(packet) > 60 {
+            if model.signal(at: date) == .stale || model.lastSnapshotAt.map({ date.timeIntervalSince($0) > 60 }) == true {
                 return String(localized: "Нет свежих данных")
             }
             return nil

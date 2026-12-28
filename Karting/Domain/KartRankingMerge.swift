@@ -37,7 +37,10 @@ struct CombinedKartRanking: Identifiable, Sendable {
     let heats: [KartRankingHeat]
     let missingArchiveSample: Bool
     let sources: [DataSource]
-    var adjusted: KartPaceAdjustment.Score?
+    let trend: KartPaceAdjustment.Trend?
+    let insights: [KartPaceAdjustment.Insight]
+    let matches: [KartPaceAdjustment.HeadToHead]
+    let adjustments: [KartPaceAdjustment.Method: KartPaceAdjustment.Score]
 
     var heatCount: Int? { heats.isEmpty || missingArchiveSample ? nil : heats.count }
 
@@ -49,9 +52,22 @@ struct CombinedKartRanking: Identifiable, Sendable {
 }
 
 enum KartRankingMerge {
+    /// When the period changes in an archive profile, the fleet comparison belongs to
+    /// the previous period. Use only results from the newly loaded kart profile.
+    static func profileInsights(_ profile: TimingProfile, for kart: TimingProfileReference, period: TimingPeriod,
+                                now: Date = .now) -> [KartPaceAdjustment.Insight] {
+        guard kart.kind == .kart else { return [] }
+        let number = String(kart.id)
+        let start = now.addingTimeInterval(-Double(period.days * 86_400))
+        let sample = KartSample(archiveDriverResults: profile.results)
+        let evidence = sample.paceSamples(kart: number, track: kart.track, dates: start...now)
+        return KartPaceAdjustment.insights(samples: evidence)[number] ?? []
+    }
+
     static func entries(
         archive: [KartRanking], finishes: [ActivityBoxObservedRace], observed: [ActivityBoxObservedKart],
-        published: [ActivityBoxKartRecord], for scope: TimingRankingScope, now: Date = .now
+        published: [ActivityBoxKartRecord], for scope: TimingRankingScope, now: Date = .now,
+        includeTrends: Bool = false, includeInsights: Bool = false
     ) -> [CombinedKartRanking] {
         var karts: [String: KartSample] = [:]
         for kart in archive where kart.id.track == scope.track {
@@ -76,14 +92,22 @@ enum KartRankingMerge {
         }
         for result in observed { karts[normalized(result.id), default: KartSample()].record(lap: result.bestLap, source: .activityBoxSaved) }
         for result in published { karts[normalized(result.id), default: KartSample()].record(lap: result.bestLap, source: .activityBoxRanking) }
-        let adjusted = KartPaceAdjustment.scores(samples: karts.flatMap {
+        let evidence = karts.flatMap {
             $0.value.paceSamples(kart: $0.key, track: scope.track, dates: start...now)
+        }
+        let trends = includeTrends ? KartPaceAdjustment.trends(samples: evidence, period: scope.period, now: now) : [:]
+        let insights = includeInsights ? KartPaceAdjustment.insights(samples: evidence) : [:]
+        let matches = KartPaceAdjustment.headToHead(samples: evidence)
+        let adjustments = Dictionary(uniqueKeysWithValues: KartPaceAdjustment.Method.allCases.map { method in
+            (method, KartPaceAdjustment.scores(samples: evidence, method: method))
         })
         return karts.compactMap { number, sample in
             guard let bestLap = sample.bestLap else { return nil }
             return CombinedKartRanking(id: number, archive: sample.archive, bestLap: bestLap,
                                        heats: sample.heats.sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) },
-                                       missingArchiveSample: sample.missingArchiveSample, sources: sample.sources, adjusted: adjusted[number])
+                                       missingArchiveSample: sample.missingArchiveSample, sources: sample.sources,
+                                       trend: trends[number], insights: insights[number] ?? [], matches: matches[number] ?? [],
+                                       adjustments: adjustments.compactMapValues { $0[number] })
         }
     }
 

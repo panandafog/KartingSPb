@@ -11,6 +11,12 @@ Karting SPb brings together timing APIs and public race archives from karting cl
 - Live standings, lap times, gaps, and estimated lap progress.
 - Race archives with lap-time and position charts. Sector times and pit stops are available where the timing source publishes them.
 - Driver profiles, favorites, and driver and kart leaderboards.
+- Driver-adjusted kart rankings offer **Balanced**, **Recent form** and **Classic**. Balanced reduces the effect of large time gaps and sparse comparisons. Recent form also halves the weight of older comparisons every two days. Classic preserves the original fit. Enable **3+ drivers** to hide karts with fewer than three distinct drivers contributing comparisons. Compare estimates within one group only.
+- Open a kart from the adjusted ranking to compare it directly with another kart. The opponent with the most shared drivers is selected first. Each driver contributes a single vote across matching days. The median time gap and the two driving orders describe observed results independently of the ranking method.
+- Enable **Kart trends** in **Experimental features** to see recurring opponents and relative lap time changes in driver-adjusted kart cards. One week compares two three-day windows and two weeks compares two six-day windows. Only completed days count. Shared races do not establish an official class. This option is off by default and leaves rankings unchanged.
+- Small and medium **My statistics** Home Screen widgets follow the last club selected in the app. Open the app to refresh results. Primo shows the best lap from the latest race.
+- **My pace** shows the latest time, change from the previous result, and a chart with the average of up to eight results. Faster times appear higher. **Driver overview** adds club totals and the three most recent results. Each point represents a race best, or an individual lap from the latest race at Primo. The charts appear once two results are available.
+- **Latest result** shows the newest time with its race date or lap number. **Consistency** shows the gap between the fastest and slowest of up to eight recent results. Taller bars indicate faster times. **Personal top 3** ranks your three fastest times from the same series.
 
 The iOS app supports Drive, Narvskaya, Premium, Pulkovo, Revo, and Primo Karting. Data coverage varies by track. Public sources include the [Kart Chrono archive for Drive](https://rodeodrive.kartchrono.com/archive/) and the [Saint Petersburg karting timing archive](https://timing.batyrshin.name/).
 
@@ -34,6 +40,16 @@ The app uses Swift 6, SwiftUI, and Swift Charts and requires iOS 17 or later. Op
 make build
 ```
 
+### Home Screen widget
+
+For device builds, enable the same App Group for `Karting` and `RaceWidget`. If you use another team, register a group for your team and set its identifier in both [ClubStats.entitlements](ClubStats.entitlements) and [ClubWidgetStats.swift](Shared/ClubWidgetStats.swift). Only the selected club and display statistics are shared with the extension. The app handles profile requests.
+
+### Race engineer voices
+
+On iPhone, choose Russian in **Race engineer → Voice** to try five speaking styles. By default, the engineer announces the position and lap time rounded to tenths of a second. Each language remembers its own voice. The two optional Russian voices use clips generated offline with [GigaEdge TTS](https://huggingface.co/ai-sage/GigaEdge-Models/tree/d73a095e41605a0c943b3058d37b63e62c77fb5f/tts/model) ([component notices](https://huggingface.co/ai-sage/GigaEdge-Models/blob/d73a095e41605a0c943b3058d37b63e62c77fb5f/tts/model/NOTICE)). The app bundles the recordings and their indexes. It assembles announcements locally without downloading a model or sending timing data to a speech service.
+
+Each [voice file](Karting/Resources/Engineer) is a 24 kHz mono AAC recording. Its matching JSON maps each phrase to a starting frame and a frame count in decoded audio. Keep both voices in sync when changing the vocabulary. `RussianEngineerTests` checks phrase coverage and compares the preview with the audio assembled for a race.
+
 ## Tests and contributions
 
 Run the `KartingTests` suite with `make test` or `make ci`. The runner uses an available simulator from the newest installed iOS runtime. The shared package runs its own offline tests separately.
@@ -41,6 +57,8 @@ Run the `KartingTests` suite with `make test` or `make ci`. The runner uses an a
 ```sh
 make test
 ```
+
+The widget tests render the small, medium and large layouts in Russian and English and save previews as test attachments.
 
 Xcode writes a fresh `.xcresult` bundle under `DerivedData/Tests/TestRuns/` for each run. Automatic simulator selection uses Python 3. To choose another simulator, run `make test TEST_DESTINATION='platform=iOS Simulator,name=iPhone 17'`.
 
@@ -60,7 +78,7 @@ The Xcode project is checked into Git. After adding, moving, or removing iOS sou
 | --- | --- |
 | `Karting/App` | App entry point, tab navigation, and dependency configuration |
 | `Karting/Features` | Screens and shared presentation components |
-| `Shared` and `RaceWidget` | Types shared by the iOS targets and the Live Activity widget |
+| `Shared` and `RaceWidget` | Shared types, Live Activity and Home Screen statistics widgets |
 | `Karting/Domain` | iOS data interfaces, domain extensions and source-specific logic |
 | `Karting/Data` | Source adapters, networking, local storage, and iOS-specific parsers |
 | `Tests` | Tests for parsing, race data, and app behavior |

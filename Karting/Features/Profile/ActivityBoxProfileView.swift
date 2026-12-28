@@ -234,7 +234,7 @@ extension ActivityBoxProfileView {
             Section {
                 DataSourceNotice(showingSavedProfile ? .onDevice : .activityBoxProfile)
                 if raceLicenseQR == nil && !loading {
-                    Text("Activity Box пока не вернул QR-код лицензии.").font(.footnote).foregroundStyle(.secondary)
+                    Text("QR-код гоночной лицензии пока недоступен.").font(.footnote).foregroundStyle(.secondary)
                 }
                 if showingSavedProfile && !loading {
                     Text("Показан сохранённый профиль").font(.footnote).foregroundStyle(.secondary)
@@ -247,7 +247,9 @@ extension ActivityBoxProfileView {
             if showingSavedProfile && loading && !pilot.races.isEmpty {
                 Section { LoadingIndicator("Обновление профиля…") }
             }
-            if pilot.historyUnavailable && !loading {
+            if showingSavedProfile && !loading && error != nil {
+                Button("Повторить") { action = .reload }
+            } else if pilot.historyUnavailable && !loading {
                 Button("Повторить загрузку заездов") { action = .reload }
             }
             ActivityBoxClubLinks(track: track, memberships: pilot.memberships, saved: showingSavedProfile)
@@ -257,7 +259,7 @@ extension ActivityBoxProfileView {
                 if demo.active {
                     Button("Выйти из деморежима", action: demo.toggle)
                 } else {
-                    Button("Выйти из Activity Box", role: .destructive) { action = .signOut }
+                    Button("Выйти из аккаунта клуба", role: .destructive) { action = .signOut }
                         .disabled(loading)
                 }
             }
@@ -320,7 +322,9 @@ extension ActivityBoxProfileView {
             }
             try await refreshAccount(using: accounts)
         } catch {
-            if !Task.isCancelled { self.error = error.localizedDescription }
+            guard !Task.isCancelled else { return }
+            showingSavedProfile = personalPilot != nil
+            self.error = error.localizedDescription
         }
     }
 

@@ -34,33 +34,30 @@ struct EngineerClip: Sendable {
         return Self(rate: rate, samples: Array(samples[range]))
     }
 
-    static func assemble(_ text: String, from clips: [String: Self]) -> Self? {
-        guard let rate = clips.values.first?.rate else { return nil }
-        var result = Self(rate: rate, samples: [])
-        func append(_ key: String) -> Bool {
-            guard let clip = clips[key], clip.rate == rate else { return false }
-            if !result.samples.isEmpty { result.samples.append(contentsOf: repeatElement(0, count: Int(rate * 0.045))) }
-            result.samples += clip.samples
-            return true
+    // A downloaded voice and the startup tone can use different rates. Keep the
+    // running output graph alive when the phone locks between them.
+    func playbackBuffer(matching output: AVAudioFormat?) -> AVAudioPCMBuffer? {
+        guard !samples.isEmpty, let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1),
+              let source = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count)),
+              let channel = source.floatChannelData?[0] else { return nil }
+        source.frameLength = source.frameCapacity
+        samples.withUnsafeBufferPointer { data in
+            if let start = data.baseAddress { channel.update(from: start, count: data.count) }
         }
-        for sentence in text.split(separator: ".") {
-            var words: [Substring] = []
-            for word in sentence.split(separator: " ") {
-                if word.allSatisfy(\.isNumber) {
-                    if !words.isEmpty && !append(words.joined(separator: " ")) { return nil }
-                    words.removeAll()
-                    if !append(String(word)) {
-                        for digit in word {
-                            guard append(String(digit)) else { return nil }
-                        }
-                    }
-                } else {
-                    words.append(word)
-                }
-            }
-            if !words.isEmpty && !append(words.joined(separator: " ")) { return nil }
+        guard let output, output != format else { return source }
+        let frames = ceil(Double(samples.count) * output.sampleRate / rate)
+        guard let converter = AVAudioConverter(from: format, to: output),
+              let converted = AVAudioPCMBuffer(pcmFormat: output, frameCapacity: AVAudioFrameCount(frames)) else { return nil }
+        var sent = false
+        var error: NSError?
+        let status = converter.convert(to: converted, error: &error) { _, flag in
+            if sent { flag.pointee = .endOfStream; return nil }
+            sent = true
+            flag.pointee = .haveData
+            return source
         }
-        return result.samples.isEmpty ? nil : result
+        guard status != .error, error == nil, converted.frameLength > 0 else { return nil }
+        return converted
     }
 }
 
@@ -68,29 +65,48 @@ struct EngineerClip: Sendable {
 final class EngineerSpeechPlayer {
     private(set) var ready = false
     private(set) var unavailable = false
+    private(set) var resolvingVoice = false
     private struct Voice: Equatable {
         let language: String
         let identifier: String
         let rate: Float
+        let calls: Set<EngineerSettings.Call>
+        let style: RussianEngineerStyle?
 
         init(_ settings: EngineerSettings) {
-            language = settings.language == "ru" ? "ru-RU" : "en-US"
+            language = settings.speechLocale
             identifier = settings.voiceID
-            rate = Float(settings.rate)
+            // Both recorded voices have every style and use the output graph for speed.
+            let system = settings.recording == nil
+            rate = system ? Float(settings.rate) : 1
+            calls = system ? settings.calls : []
+            style = system && settings.language == "ru" ? settings.russianStyle : nil
         }
     }
 
     private let journal: EngineerJournal
     private var voice: Voice?
+    private(set) var resolvedVoiceID: String?
     private var clips: [String: EngineerClip] = [:]
     private var preparation: Task<Void, Never>?
     private var engine: AVAudioEngine?
     var outputRunning: Bool { engine?.isRunning == true }
     private var node: AVAudioPlayerNode?
+    private var tempo: AVAudioUnitTimePitch?
     private var playbackID: UUID?
     private var timeout: Task<Void, Never>?
 
     init(journal: EngineerJournal) { self.journal = journal }
+
+    // The first voice lookup can synchronously wait for the system speech service.
+    // Keep the main actor free to process the live feed.
+    private nonisolated static func resolve(_ voice: Voice) async -> sending AVSpeechSynthesisVoice? {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                continuation.resume(returning: EngineerVoiceCatalog.resolve(locale: voice.language, identifier: voice.identifier))
+            }
+        }
+    }
 
     func prepare(_ settings: EngineerSettings, waiting: Bool, onIntroduction: @escaping @MainActor (String) -> Void) {
         let next = Voice(settings)
@@ -103,33 +119,48 @@ final class EngineerSpeechPlayer {
         clearVocabulary()
         voice = next
         let essentials = phrases.essentialVocabulary
-        let prompts = waiting ? [phrases.waiting, phrases.introduction, phrases.listening, phrases.disconnected] : []
-        let vocabulary = prompts + (waiting ? Array(essentials.dropFirst()) : essentials) + (10...60).map(String.init)
+        let prompts = waiting ? phrases.waitingVocabulary : []
+        let vocabulary = prompts + (waiting ? Array(essentials.dropFirst()) : essentials) + phrases.additionalVocabulary
+        resolvingVoice = true
+        journal.record("PCM: loading voice, waiting=\(waiting)")
         preparation = Task { [weak self] in
-            guard let selected = AVSpeechSynthesisVoice(identifier: next.identifier)
-                ?? AVSpeechSynthesisVoice(language: next.language) else {
-                if !Task.isCancelled {
-                    self?.unavailable = true
-                    self?.journal.record("PCM: voice unavailable")
-                    onIntroduction(greeting)
-                }
+            if let recording = settings.recording {
+                let bank = try? await recording.clips()
+                guard !Task.isCancelled, let self else { return }
+                resolvingVoice = false
+                clips = bank ?? [:]
+                ready = vocabulary.allSatisfy { clips[$0] != nil }
+                unavailable = !ready
+                journal.record("PCM: recorded voice, ready=\(ready) clips=\(clips.count)")
+                onIntroduction(greeting)
+                // A race may have started while preparing the waiting acknowledgement.
+                if waiting { onIntroduction(phrases.introduction) }
                 return
             }
+            let selected = await Self.resolve(next)
+            guard !Task.isCancelled else { return }
+            self?.resolvingVoice = false
+            guard let selected else {
+                self?.unavailable = true
+                self?.journal.record("PCM: voice unavailable")
+                onIntroduction(greeting)
+                return
+            }
+            self?.resolvedVoiceID = selected.identifier
+            self?.journal.record("PCM: voice quality=\(selected.quality.rawValue) locale=\(selected.language)")
             let renderer = AVSpeechSynthesizer()
             let start = ContinuousClock.now
             var failures = 0
             for key in vocabulary {
                 guard !Task.isCancelled else { return }
-                let utterance = AVSpeechUtterance(string: key)
-                utterance.voice = selected
-                utterance.rate = next.rate
-                let clip = await Self.render(utterance, with: renderer)
+                let clip = await Self.render(key, voice: selected, rate: next.rate, with: renderer)
                 guard !Task.isCancelled, let self else { return }
                 if let clip {
                     clips[key] = clip
                     failures = 0
                 } else {
                     failures += 1
+                    journal.record("PCM: render failed, consecutive=\(failures) greeting=\(key == greeting)")
                     if failures >= 3 { break }
                 }
                 if key == phrases.introduction || key == greeting { onIntroduction(key) }
@@ -144,7 +175,33 @@ final class EngineerSpeechPlayer {
         }
     }
 
-    private static func render(_ utterance: AVSpeechUtterance, with renderer: AVSpeechSynthesizer) async -> EngineerClip? {
+    // The preview needs just one lap, not the full vocabulary. Use the same
+    // audio fragments, trimming and pauses a driver will hear on track.
+    static func previewClip(_ settings: EngineerSettings) async -> EngineerClip? {
+        let text = settings.sampleText
+        if let recording = settings.recording {
+            guard let bank = try? await recording.clips(for: text) else { return nil }
+            return EngineerClip.assemble(text, from: bank)
+        }
+        let next = Voice(settings)
+        guard let voice = await resolve(next), !Task.isCancelled else { return nil }
+        let phrases = EngineerPhrases(settings: settings)
+        let available = Set(phrases.essentialVocabulary + phrases.additionalVocabulary)
+        guard let parts = EngineerClip.fragments(text, available: available.contains) else { return nil }
+        let renderer = AVSpeechSynthesizer()
+        var clips: [String: EngineerClip] = [:]
+        for key in parts.map(\.key) where clips[key] == nil {
+            guard !Task.isCancelled, let clip = await render(key, voice: voice, rate: next.rate, with: renderer) else { return nil }
+            clips[key] = clip
+        }
+        return EngineerClip.assemble(text, from: clips)
+    }
+
+    private static func render(_ text: String, voice: AVSpeechSynthesisVoice, rate: Float,
+                               with renderer: AVSpeechSynthesizer) async -> EngineerClip? {
+        let utterance = AVSpeechUtterance(string: text)
+        utterance.voice = voice
+        utterance.rate = rate
         let (stream, sink) = AsyncStream<EngineerClip?>.makeStream()
         let deadline = Task {
             do { try await Task.sleep(for: .seconds(4)) } catch { return }
@@ -171,15 +228,18 @@ final class EngineerSpeechPlayer {
     }
 
     func clearVocabulary() {
+        resolvingVoice = false
         ready = false
         unavailable = false
         preparation?.cancel()
         preparation = nil
         clips.removeAll()
         voice = nil
+        resolvedVoiceID = nil
     }
 
     func cancelAnnouncement() {
+        if playbackID != nil { journal.audio("PCM: playback cancelled, running=\(outputRunning)") }
         playbackID = nil
         timeout?.cancel()
         timeout = nil
@@ -191,37 +251,57 @@ final class EngineerSpeechPlayer {
         engine?.stop()
         engine = nil
         node = nil
+        tempo = nil
     }
 
     // Open the output for the greeting in the foreground. Starting a new graph on each
     // crossing can fail with OSStatus 'what' after locking. No audio is queued between cues.
-    private func playbackNode(format: AVAudioFormat, canPlay: () -> Bool) -> AVAudioPlayerNode? {
-        guard canPlay() else { return nil }
-        if let engine, engine.isRunning, let node, node.outputFormat(forBus: 0) == format {
+    private func playbackNode(format: AVAudioFormat, speed: Float, canPlay: () -> Bool) -> AVAudioPlayerNode? {
+        guard canPlay() else {
+            journal.audio("PCM: route or interruption blocked playback")
+            return nil
+        }
+        if let engine, engine.isRunning, let node, node.outputFormat(forBus: 0) == format, speed == 1 || tempo != nil {
+            tempo?.rate = speed
+            tempo?.bypass = speed == 1
             return node
         }
         if engine != nil { journal.record("PCM: output changed, reopening") }
         stop()
         let session = AVAudioSession.sharedInstance()
         guard session.outputNumberOfChannels > 0 else {
-            journal.record("PCM: output unavailable")
+            journal.audio("PCM: output unavailable")
             return nil
         }
         let graph = AVAudioEngine()
         let player = AVAudioPlayerNode()
         graph.attach(player)
-        graph.connect(player, to: graph.mainMixerNode, format: format)
+        // Change the pace of prerecorded speech without changing the pitch of the voice.
+        if speed == 1 {
+            graph.connect(player, to: graph.mainMixerNode, format: format)
+        } else {
+            let unit = AVAudioUnitTimePitch()
+            unit.rate = speed
+            graph.attach(unit)
+            graph.connect(player, to: unit, format: format)
+            graph.connect(unit, to: graph.mainMixerNode, format: format)
+            tempo = unit
+        }
         do {
             try graph.start()
         } catch {
             let failure = error as NSError
-            journal.record("PCM: start failed \(failure.domain) \(failure.code), background=\(UIApplication.shared.applicationState != .active)")
+            journal.audio("PCM: start failed \(failure.domain) \(failure.code)")
             return nil
         }
-        guard canPlay() else { graph.stop(); return nil }
+        guard canPlay() else {
+            journal.audio("PCM: blocked while starting output")
+            graph.stop()
+            return nil
+        }
         engine = graph
         node = player
-        journal.record("PCM: output started, background=\(UIApplication.shared.applicationState != .active)")
+        journal.audio("PCM: output started")
         return player
     }
 
@@ -230,12 +310,13 @@ final class EngineerSpeechPlayer {
             journal.record("PCM: incomplete vocabulary (\(clips.count))")
             return false
         }
-        return play(clip, canPlay: canPlay, completion: completion)
+        return play(clip, speed: settings.playbackRate, canPlay: canPlay, completion: completion)
     }
 
     // Immediate audible confirmation, even when iOS is still loading its voice database.
-    func acknowledgeWait(canPlay: () -> Bool) {
+    func acknowledgeWait(speed: Float, canPlay: () -> Bool) {
         guard !outputRunning else { return }
+        journal.record("PCM: acknowledgement tone")
         let rate = 22_050.0
         let count = Int(rate * 0.18)
         let samples: [Float] = (0..<count).map { index in
@@ -243,43 +324,60 @@ final class EngineerSpeechPlayer {
             let envelope = sin(.pi * Double(index) / Double(count))
             return Float(0.13 * envelope * sin(2 * .pi * (540 + 620 * time) * time))
         }
-        _ = play(EngineerClip(rate: rate, samples: samples), canPlay: canPlay) { _ in }
+        _ = play(EngineerClip(rate: rate, samples: samples), speed: speed, canPlay: canPlay) { _ in }
     }
 
-    private func play(_ clip: EngineerClip, canPlay: () -> Bool, completion: @escaping @MainActor (Bool) -> Void) -> Bool {
+    func play(_ clip: EngineerClip, speed: Float, canPlay: () -> Bool, completion: @escaping @MainActor (Bool) -> Void) -> Bool {
         cancelAnnouncement()
-        guard let format = AVAudioFormat(standardFormatWithSampleRate: clip.rate, channels: 1),
-              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(clip.samples.count)),
-              let output = buffer.floatChannelData else {
-            journal.record("PCM: incomplete vocabulary (\(clips.count))")
+        guard let buffer = clip.playbackBuffer(matching: outputRunning ? node?.outputFormat(forBus: 0) : nil) else {
+            journal.record("PCM: buffer unavailable")
             return false
         }
-        buffer.frameLength = buffer.frameCapacity
-        clip.samples.withUnsafeBufferPointer { samples in
-            if let source = samples.baseAddress { output[0].update(from: source, count: samples.count) }
-        }
-        guard let player = playbackNode(format: format, canPlay: canPlay) else { return false }
+        guard let player = playbackNode(format: buffer.format, speed: speed, canPlay: canPlay) else { return false }
+        let duration = Int(Double(clip.milliseconds) / Double(speed))
         let id = UUID()
         playbackID = id
         let start = ContinuousClock.now
         let done: @MainActor (Bool) -> Void = { [weak self] success in
             guard let self, self.playbackID == id else { return }
             let elapsed = start.duration(to: .now)
+            let plausible = success && elapsed >= .milliseconds(duration / 2)
+            let result = success ? (plausible ? "played" : "early callback") : "timeout"
+            self.journal.audio("PCM: \(result) elapsed=\(elapsed) running=\(self.outputRunning) playing=\(self.node?.isPlaying == true)")
+            self.playbackID = nil
             self.cancelAnnouncement()
-            let plausible = success && elapsed >= .milliseconds(clip.milliseconds / 2)
             if !plausible { self.stop() }
-            self.journal.record("PCM: completed=\(success), elapsed=\(elapsed), durationOK=\(plausible)")
             completion(plausible)
         }
         player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { @Sendable _ in
             Task { @MainActor in done(true) }
         }
         player.play()
-        journal.record("PCM: \(clip.samples.count) frames, \(clip.milliseconds) ms, background=\(UIApplication.shared.applicationState != .active)")
+        journal.audio("PCM: scheduled \(duration) ms")
         timeout = Task {
-            do { try await Task.sleep(for: .milliseconds(clip.milliseconds + 2_000)) } catch { return }
+            do { try await Task.sleep(for: .milliseconds(duration + 2_000)) } catch { return }
             done(false)
         }
         return true
     }
+}
+
+extension EngineerSettings {
+    func utterance(_ text: String) -> AVSpeechUtterance? {
+        // A missing recording should still let the driver hear an announcement from iOS.
+        guard let voice = EngineerVoiceCatalog.resolve(locale: speechLocale, identifier: recording == nil ? voiceID : "") else { return nil }
+        let utterance = AVSpeechUtterance(string: text)
+        utterance.voice = voice
+        utterance.rate = Float(rate)
+        return utterance
+    }
+
+    var sampleText: String {
+        let phrases = EngineerPhrases(settings: self)
+        let example = DisplayReadings.sample
+        return phrases.lap(example.driver, previous: example.previous, record: false, remaining: nil)
+            ?? phrases.finish(example.driver)
+    }
+
+    func sampleUtterance() -> AVSpeechUtterance? { utterance(sampleText) }
 }

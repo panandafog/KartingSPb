@@ -13,20 +13,23 @@ final class PrimoSession {
     @ObservationIgnored private let client: PrimoBestTimesClient
     @ObservationIgnored private var account: PrimoBestTimesClient.Account?
     @ObservationIgnored private var remembersLogin = true
+    @ObservationIgnored private var persistedCookies: PrimoCookies?
     @ObservationIgnored private var credentials: PrimoBestTimesClient.Credentials?
     @ObservationIgnored private(set) var thumbnails = PrimoThumbnails()
     private struct Dashboard {
         var times = TabCache<PrimoBestTimesClient.Selection, PrimoBestTimesClient.Page>(seconds: 300)
         var profile: PrimoMemberProfile?
+        var linkedProfiles = TabCache<String, PrimoMemberProfile>(seconds: 300)
         var progress: [PrimoProgressSeries]?
         var history: (count: Int, page: PrimoPersonalRacePage)?
     }
 
-    @ObservationIgnored private var dashboard = Dashboard()
+    private var dashboard = Dashboard()
     @ObservationIgnored private var mobileCookies = PrimoCookies()
     @ObservationIgnored private var mobileLogin: Task<PrimoCookies, Error>?
     @ObservationIgnored private var restoration: Task<Void, Never>?
     @ObservationIgnored private var recovery: Task<PrimoBestTimesClient.Account, Error>?
+    @ObservationIgnored private var profileReads: [String?: Task<PrimoMemberProfile, Error>] = [:]
     @ObservationIgnored private var revision = 0
     @ObservationIgnored private var generation = 0
 
@@ -57,11 +60,14 @@ final class PrimoSession {
 
     private func restoreSavedLogin(revision attempt: Int) async {
         do {
+            try checkRevision(attempt)
             guard let saved = try client.savedLogin() else {
                 status = .signedOut
                 return
             }
             credentials = saved.credentials
+            remembersLogin = true
+            persistedCookies = saved.cookies
             do {
                 guard let cookies = saved.cookies else { throw PrimoAccountError.expired }
                 let restored = try await client.restore(cookies: cookies)
@@ -69,7 +75,7 @@ final class PrimoSession {
                 if let credentials, credentials.memberID != restored.ranking.memberID {
                     throw PrimoAccountError.expired
                 }
-                try accept(restored, credentials: credentials)
+                accept(restored, credentials: credentials)
             } catch PrimoAccountError.expired {
                 _ = try await reconnect(revision: attempt, generation: generation)
             }
@@ -85,9 +91,15 @@ final class PrimoSession {
         let signedIn = try await client.signIn(login: login, password: password)
         try checkRevision(attempt)
         let credentials = PrimoBestTimesClient.Credentials(login: login, password: password, memberID: signedIn.ranking.memberID)
-        if !remember { try client.clear() }
+        if remember {
+            try client.save(cookies: signedIn.cookies, credentials: credentials)
+        } else {
+            try client.clear()
+        }
+        if account != nil { cancelPendingConnections() }
         remembersLogin = remember
-        try accept(signedIn, credentials: credentials)
+        persistedCookies = remember ? signedIn.cookies : nil
+        accept(signedIn, credentials: credentials)
     }
 
     func signOut() throws {
@@ -95,6 +107,7 @@ final class PrimoSession {
         cancelPendingConnections()
         account = nil
         credentials = nil
+        persistedCookies = nil
         status = .signedOut
         didExpire = false
     }
@@ -110,13 +123,37 @@ final class PrimoSession {
     var lastProfile: PrimoMemberProfile? { dashboard.profile }
     var lastProgress: [PrimoProgressSeries]? { dashboard.progress }
 
+    func profilePreview(linkedMemberID: String?) -> PrimoMemberProfile? {
+        guard let linkedMemberID else { return lastProfile }
+        return dashboard.linkedProfiles.value(for: linkedMemberID)
+    }
+
     func lastHistory(count: Int) -> PrimoPersonalRacePage? {
         dashboard.history?.count == count ? dashboard.history?.page : nil
     }
 
     func memberProfile(linkedMemberID: String? = nil) async throws -> PrimoMemberProfile {
-        let profile = try await withAccount { try await client.memberProfile(account: $0, linkedMemberID: linkedMemberID) }
-        if linkedMemberID == nil { dashboard.profile = profile }
+        try Task.checkCancellation()
+        let attempt = revision
+        let request: Task<PrimoMemberProfile, Error>
+        if let current = profileReads[linkedMemberID] {
+            request = current
+        } else {
+            request = Task {
+                defer { if revision == attempt { profileReads[linkedMemberID] = nil } }
+                let profile = try await withAccount { try await client.memberProfile(account: $0, linkedMemberID: linkedMemberID) }
+                try checkRevision(attempt)
+                if let linkedMemberID {
+                    dashboard.linkedProfiles.save(profile, for: linkedMemberID)
+                } else {
+                    dashboard.profile = profile
+                }
+                return profile
+            }
+            profileReads[linkedMemberID] = request
+        }
+        let profile = try await request.value
+        try checkRevision(attempt)
         return profile
     }
 
@@ -209,9 +246,10 @@ final class PrimoSession {
         guard !account.cookies.isEmpty else { throw PrimoAccountError.expired }
         let (value, cookies) = try await load(account)
         try checkRevision(attempt)
-        if generation == session, self.account?.cookies == account.cookies, cookies != account.cookies {
-            if remembersLogin { try client.save(cookies: cookies, credentials: credentials) }
+        if generation == session, self.account?.cookies == account.cookies {
+            guard !cookies.isEmpty else { throw PrimoAccountError.expired }
             self.account?.cookies = cookies
+            persistIfChanged(cookies)
         }
         return value
     }
@@ -230,7 +268,7 @@ final class PrimoSession {
                 let renewed = try await client.signIn(login: credentials.login, password: credentials.password)
                 try checkRevision(attempt)
                 guard renewed.ranking.memberID == credentials.memberID else { throw PrimoAccountError.credentials }
-                try accept(renewed, credentials: credentials)
+                accept(renewed, credentials: credentials)
                 return renewed
             } catch PrimoAccountError.credentials {
                 try checkRevision(attempt)
@@ -247,10 +285,20 @@ final class PrimoSession {
         guard revision == attempt else { throw CancellationError() }
     }
 
-    private func accept(_ account: PrimoBestTimesClient.Account, credentials: PrimoBestTimesClient.Credentials?) throws {
-        if remembersLogin { try client.save(cookies: account.cookies, credentials: credentials) }
+    // A verified, previously remembered login remains usable if Keychain is
+    // temporarily unavailable. The next successful read retries the write.
+    private func persistIfChanged(_ cookies: PrimoCookies) {
+        guard remembersLogin, cookies != persistedCookies else { return }
+        do {
+            try client.save(cookies: cookies, credentials: credentials)
+            persistedCookies = cookies
+        } catch { return }
+    }
+
+    private func accept(_ account: PrimoBestTimesClient.Account, credentials: PrimoBestTimesClient.Credentials?) {
         self.account = account
         self.credentials = credentials
+        persistIfChanged(account.cookies)
         generation += 1
         didExpire = false
         status = .signedIn(account.ranking)
@@ -261,8 +309,10 @@ final class PrimoSession {
             try signOut()
             didExpire = true
         } catch {
+            cancelPendingConnections()
             account = nil
             credentials = nil
+            persistedCookies = nil
             status = .unavailable(error.localizedDescription)
             throw error
         }
@@ -273,6 +323,8 @@ final class PrimoSession {
     private func cancelPendingConnections() {
         clearTabCache()
         revision += 1
+        for read in profileReads.values { read.cancel() }
+        profileReads.removeAll()
         thumbnails.cache.clear()
         thumbnails = PrimoThumbnails()
         mobileCookies = PrimoCookies()
@@ -282,5 +334,35 @@ final class PrimoSession {
         restoration = nil
         recovery?.cancel()
         recovery = nil
+    }
+}
+
+// The dashboard can issue a new QR while the same member remains signed in.
+@MainActor
+@Observable
+final class PrimoCardState {
+    private(set) var payload: String?
+    private(set) var portrait: URL?
+    private(set) var request = 0
+    private(set) var loading = true
+    var failed: Bool { !loading && payload == nil }
+    var expanded = false {
+        didSet { if expanded && !oldValue { refresh() } }
+    }
+
+    func refresh() {
+        payload = nil
+        loading = true
+        request += 1
+    }
+
+    func load(_ fetch: () async throws -> PrimoMemberCard) async {
+        guard loading else { return }
+        let current = request
+        let result = try? await fetch()
+        guard !Task.isCancelled, current == request else { return }
+        if let result { portrait = result.portrait }
+        payload = result?.qrPayload
+        loading = false
     }
 }

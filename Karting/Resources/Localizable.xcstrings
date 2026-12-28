@@ -1,6 +1,776 @@
 {
   "sourceLanguage" : "ru",
   "strings" : {
+    "Быстрее · %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Faster · %@"
+          }
+        }
+      }
+    },
+    "%@ · Медленнее" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · Slower"
+          }
+        }
+      }
+    },
+    "Выделена оценка этого карта. Вертикальная черта показывает середину группы." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The highlighted dot is this kart. The vertical line marks the group median."
+          }
+        }
+      }
+    },
+    "На каком карте пилоты были быстрее" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Which kart was faster for each driver?"
+          }
+        }
+      }
+    },
+    "Аналитика картов" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kart insights"
+          }
+        }
+      }
+    },
+    "В рейтинге откройте карт, чтобы увидеть лучшие круги по дням, время трёх пилотов и результаты обменов." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open a kart in Rankings to see daily bests, a three-driver benchmark and results of kart swaps."
+          }
+        }
+      }
+    },
+    "Аналитика карта · Эксперимент" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kart insights · Experimental"
+          }
+        }
+      }
+    },
+    "Выборка" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Results"
+          }
+        }
+      }
+    },
+    "Сохранённые заезды" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved races"
+          }
+        }
+      }
+    },
+    "Архив заездов" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Race archive"
+          }
+        }
+      }
+    },
+    "Учитываются только заезды с известными пилотами. Рекорд в рейтинге может отличаться." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only results with identified drivers count here. The record in Rankings may differ."
+          }
+        }
+      }
+    },
+    "Минимум три пилота проехали за это время или быстрее." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "At least three drivers matched or beat this time."
+          }
+        }
+      }
+    },
+    "Пилотов: %lld · Дней с заездами: %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drivers: %lld · Active days: %lld"
+          }
+        }
+      }
+    },
+    "Как получено время" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How this time is calculated"
+          }
+        }
+      }
+    },
+    "Лучший круг в выборке" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fastest lap in this sample"
+          }
+        }
+      }
+    },
+    "Второй пилот" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Second driver"
+          }
+        }
+      }
+    },
+    "Третий пилот" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Third driver"
+          }
+        }
+      }
+    },
+    "Берём лучший круг каждого пилота и показываем третий результат. Один пилот не может занять несколько мест." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We take each driver’s best lap and show the third-fastest time. Each driver counts once."
+          }
+        }
+      }
+    },
+    "Лучшие круги по дням" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Daily best laps"
+          }
+        }
+      }
+    },
+    "Медиана по дням" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Median daily best"
+          }
+        }
+      }
+    },
+    "Время в секундах. Чем ниже точка, тем быстрее круг. Коснитесь графика, чтобы выбрать день." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Times are in seconds. Lower points mean faster laps. Tap the chart to select a day."
+          }
+        }
+      }
+    },
+    "Обмен картами" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kart swaps"
+          }
+        }
+      }
+    },
+    "Обмен" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swap"
+          }
+        }
+      }
+    },
+    "Средняя разница для №%@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mean gap for #%@"
+          }
+        }
+      }
+    },
+    "Оба пилота быстрее на №%@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Both drivers were faster in #%@."
+          }
+        }
+      }
+    },
+    "Есть совпадение времён на двух картах." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "At least one driver set the same time in both karts."
+          }
+        }
+      }
+    },
+    "Пилоты показали лучшие времена на разных картах." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The two drivers were faster in different karts."
+          }
+        }
+      }
+    },
+    "Между стартами прошло до 45 минут. Стрелки показывают порядок смены картов. Минус означает, что №%@ был быстрее." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The races started within 45 minutes of each other. Arrows show the driving order. Negative gaps mean #%@ was faster."
+          }
+        }
+      }
+    },
+    "Полная смена картов" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Full kart rotation"
+          }
+        }
+      }
+    },
+    "Каждый из %lld пилотов проехал на каждом карте." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All %lld drivers drove every kart."
+          }
+        }
+      }
+    },
+    "Среднее по серии" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Series average"
+          }
+        }
+      }
+    },
+    "Место №%@ при пересчёте" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rank range for #%@"
+          }
+        }
+      }
+    },
+    "Минус означает, что карт быстрее среднего по серии. При пересчёте по очереди исключаем одного пилота или один заезд." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Negative gaps mean faster than the series average. The rank range shows what happens when we omit one driver or one race at a time."
+          }
+        }
+      }
+    },
+    "Медиана" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Median"
+          }
+        }
+      }
+    },
+    "Динамика картов" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kart trends"
+          }
+        }
+      }
+    },
+    "В рейтинге с поправкой откройте карт за неделю или две. Сравнение темпа и частых соперников не влияет на места." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open a kart in the driver-adjusted rankings for one or two weeks. Pace changes and frequent opponents do not affect ranks."
+          }
+        }
+      }
+    },
+    "Динамика карта · Эксперимент" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kart trends · Experimental"
+          }
+        }
+      }
+    },
+    "Последние 3 полных дня к предыдущим 3" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last 3 complete days vs previous 3"
+          }
+        }
+      }
+    },
+    "Последние 6 полных дней к предыдущим 6" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last 6 complete days vs previous 6"
+          }
+        }
+      }
+    },
+    "Изменение времени круга" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lap time change"
+          }
+        }
+      }
+    },
+    "Пилотов раньше и сейчас" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drivers before and after"
+          }
+        }
+      }
+    },
+    "Совпадение по направлению" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peers with the same trend"
+          }
+        }
+      }
+    },
+    "Частые соперники" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frequent opponents"
+          }
+        }
+      }
+    },
+    "Общих заездов: %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shared races: %lld"
+          }
+        }
+      }
+    },
+    "Минус означает ускорение относительно тех же картов. Учитываем порядок заездов. Состав пилотов мог измениться." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Negative means faster relative to the same karts. Driving order is matched. Drivers may differ between periods."
+          }
+        }
+      }
+    },
+    "Минимум три общих заезда в разные дни. Карты могут быть разных классов." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "At least three shared races across multiple days. Kart classes may differ."
+          }
+        }
+      }
+    },
+    "Для оценки изменения темпа мало сопоставимых заездов." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too few comparable races to estimate a pace change."
+          }
+        }
+      }
+    },
+    "Изменение темпа · %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pace change · %@"
+          }
+        }
+      }
+    },
+    "%lld из %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld of %lld"
+          }
+        }
+      }
+    },
+    "Прямое сравнение" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Head-to-head"
+          }
+        }
+      }
+    },
+    "Сравнить с" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compare with"
+          }
+        }
+      }
+    },
+    "Быстрее на №%@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Faster in kart %@"
+          }
+        }
+      }
+    },
+    "Одинаковое время" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tied"
+          }
+        }
+      }
+    },
+    "Разница для №%@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gap for kart %@"
+          }
+        }
+      }
+    },
+    "Сначала №%@ · пилотов %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kart %@ first · drivers %lld"
+          }
+        }
+      }
+    },
+    "При обратном порядке заездов быстрее оказался другой карт." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The faster kart changed when the driving order was reversed."
+          }
+        }
+      }
+    },
+    "Меньше трёх общих пилотов. Данных мало." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fewer than three drivers tried both karts. Limited data."
+          }
+        }
+      }
+    },
+    "Один пилот даёт один голос. Показана медианная разница за один и тот же день. Минус означает, что выбранный карт быстрее." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Each driver counts once. The gap is the median of same-day differences. A negative gap favors the selected kart."
+          }
+        }
+      }
+    },
+    "%@ с" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ s"
+          }
+        }
+      }
+    },
+    "Сбалансированный" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Balanced"
+          }
+        }
+      }
+    },
+    "Свежие заезды" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recent form"
+          }
+        }
+      }
+    },
+    "Тысячные" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thousandths"
+          }
+        }
+      }
+    },
+    "У больших разрывов меньше вес. При малом числе сравнений оценка ближе к среднему по группе." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Large gaps carry less weight. With few comparisons, estimates stay closer to the group average."
+          }
+        }
+      }
+    },
+    "Как в сбалансированном режиме, но каждые два дня вес старых заездов уменьшается вдвое." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uses the balanced method and halves the weight of older results every two days."
+          }
+        }
+      }
+    },
+    "Все дни равнозначны. Один необычно медленный заезд может сильно повлиять на оценку." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All days count equally. One unusually slow race can have a large effect."
+          }
+        }
+      }
+    },
+    "От 3 пилотов" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3+ drivers"
+          }
+        }
+      }
+    },
+    "Нет картов со сравнениями от трёх пилотов. Попробуйте увеличить период или снять фильтр." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No karts have comparisons from three drivers. Try a longer period or turn off the filter."
+          }
+        }
+      }
+    },
+    "Пилотов: %lld · Сопоставлений: %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drivers: %lld · Comparisons: %lld"
+          }
+        }
+      }
+    },
+    "Метод расчёта" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scoring method"
+          }
+        }
+      }
+    },
+    "Пилотов в сравнении" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drivers compared"
+          }
+        }
+      }
+    },
     "Вход по QR-коду" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -34,13 +804,13 @@
         }
       }
     },
-    "Не показывайте этот код на ресепшене. Он даёт доступ к вашему аккаунту." : {
+    "Никому не показывайте этот QR-код. Он даёт доступ к вашему аккаунту." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Keep this code private. It grants access to your account. Do not show it at reception."
+            "value" : "Do not share this QR code with anyone. It grants access to your account."
           }
         }
       }
@@ -485,6 +1255,17 @@
         }
       }
     },
+    "Остановить пример" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop sample"
+          }
+        }
+      }
+    },
     "Остановить проверку" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -580,6 +1361,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Slower by"
+          }
+        }
+      }
+    },
+    "Округление" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rounding"
           }
         }
       }
@@ -782,6 +1574,17 @@
         }
       }
     },
+    "Озвучивает" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Current voice"
+          }
+        }
+      }
+    },
     "Озвучивать" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -844,6 +1647,105 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Final two laps"
+          }
+        }
+      }
+    },
+    "Стиль речи" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speech style"
+          }
+        }
+      }
+    },
+    "Целые и доли" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Decimal"
+          }
+        }
+      }
+    },
+    "Коротко" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Concise"
+          }
+        }
+      }
+    },
+    "Сначала время" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lap time first"
+          }
+        }
+      }
+    },
+    "Командный" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Team radio"
+          }
+        }
+      }
+    },
+    "Подробно" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Detailed"
+          }
+        }
+      }
+    },
+    "Мужской · GigaEdge" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Male · GigaEdge"
+          }
+        }
+      }
+    },
+    "Женский · GigaEdge" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Female · GigaEdge"
+          }
+        }
+      }
+    },
+    "Фразы синтезированы заранее и хранятся на iPhone. Для озвучки интернет не нужен." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "These phrases are synthesized in advance and stored on your iPhone. Speech works offline."
           }
         }
       }
@@ -1086,6 +1988,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Race progress"
+          }
+        }
+      }
+    },
+    "До ближайшего" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nearest"
           }
         }
       }
@@ -1651,13 +2564,13 @@
         }
       }
     },
-    "Раз в сутки, пока приложение открыто, сверяем рейтинги Activity Box и ваши заезды, чтобы чаще находить профили пилотов." : {
+    "Раз в сутки, пока приложение открыто, сверяем рейтинги клуба с вашими заездами, чтобы чаще находить профили пилотов." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Once a day while the app is open, we compare Activity Box rankings with your races to find more driver profiles."
+            "value" : "Once a day while the app is open, we compare club rankings with your races to find more driver profiles."
           }
         }
       }
@@ -1817,6 +2730,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ · no ivId"
+          }
+        }
+      }
+    },
+    "%@ · Стандартный" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · Standard"
+          }
+        }
+      }
+    },
+    "%@ · Улучшенный" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · Enhanced"
+          }
+        }
+      }
+    },
+    "%@ · Премиум" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · Premium"
           }
         }
       }
@@ -2167,24 +3113,24 @@
         }
       }
     },
-    "Activity Box не загрузил времена кругов. Потяните вниз, чтобы повторить." : {
+    "Не удалось загрузить времена кругов. Потяните вниз, чтобы повторить." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Activity Box couldn't load lap times. Pull down to retry."
+            "value" : "Couldn’t load lap times. Pull down to retry."
           }
         }
       }
     },
-    "Activity Box пока не вернул QR-код лицензии." : {
+    "QR-код гоночной лицензии пока недоступен." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Activity Box hasn’t provided a race license QR code yet."
+            "value" : "Your race license QR code isn’t available yet."
           }
         }
       }
@@ -2195,7 +3141,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Activity Box is currently unavailable. Try again."
+            "value" : "The club service is unavailable. Try again."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сервис клуба сейчас недоступен. Попробуйте ещё раз."
           }
         }
       }
@@ -2335,24 +3287,24 @@
       }
     },
     "ID %@" : {},
-    "ID Activity Box" : {
+    "ID в клубе" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Activity Box ID"
+            "value" : "Club ID"
           }
         }
       }
     },
-    "ID Activity Box %@" : {
+    "ID в клубе %@" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Activity Box ID %@"
+            "value" : "Club ID %@"
           }
         }
       }
@@ -2375,6 +3327,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Driver ID"
+          }
+        }
+      }
+    },
+    "ID в архиве" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Archive ID"
           }
         }
       }
@@ -2638,13 +3601,13 @@
         }
       }
     },
-    "В Activity Box пока нет заездов." : {
+    "В истории клуба пока нет заездов." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No races in Activity Box yet."
+            "value" : "No races at this club yet."
           }
         }
       }
@@ -2814,6 +3777,17 @@
         }
       }
     },
+    "Вверх" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Up"
+          }
+        }
+      }
+    },
     "Веб-кабинет Primo" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2836,6 +3810,17 @@
         }
       }
     },
+    "Вниз" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Down"
+          }
+        }
+      }
+    },
     "Войдите в Activity Box во вкладке «Профиль», чтобы увидеть свои заезды." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2847,13 +3832,13 @@
         }
       }
     },
-    "Войдите в Activity Box во вкладке «Профиль»." : {
+    "Войдите в аккаунт клуба на вкладке «Профиль»." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sign in to Activity Box in the Profile tab."
+            "value" : "Sign in to your club account in the Profile tab."
           }
         }
       }
@@ -2864,7 +3849,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sign in to Activity Box again."
+            "value" : "Sign in to your club account again."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Войдите в аккаунт клуба заново."
           }
         }
       }
@@ -2942,6 +3933,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lap time"
+          }
+        }
+      }
+    },
+    "Время круга и интервалы" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lap times and gaps"
           }
         }
       }
@@ -3100,6 +4102,17 @@
         }
       }
     },
+    "Выбранный голос недоступен. После загрузки он включится снова." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The selected voice is unavailable. It will be used again once downloaded."
+          }
+        }
+      }
+    },
     "Выбранный круг" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3166,13 +4179,13 @@
         }
       }
     },
-    "Выйти из Activity Box" : {
+    "Выйти из аккаунта клуба" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sign out of Activity Box"
+            "value" : "Sign out of club account"
           }
         }
       }
@@ -3374,6 +4387,17 @@
         }
       }
     },
+    "Десятые" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tenths"
+          }
+        }
+      }
+    },
     "Джокер" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3546,6 +4570,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Drive uses Kart Chrono for race results and live timing, and %@ for profiles and rankings."
+          }
+        }
+      }
+    },
+    "Голоса Siri недоступны для объявлений. Попробуйте загрузить улучшенный или премиальный голос." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siri voices are unavailable for race announcements. Try downloading an Enhanced or Premium voice."
+          }
+        }
+      }
+    },
+    "Настройки iPhone → Универсальный доступ → Чтение вслух → Голоса" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone Settings → Accessibility → Read & Speak → Voices"
+          }
+        }
+      }
+    },
+    "Настройки iPhone → Универсальный доступ → Устный контент → Голоса" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone Settings → Accessibility → Spoken Content → Voices"
           }
         }
       }
@@ -3759,13 +4816,13 @@
         }
       }
     },
-    "Загрузка пилотов Activity Box…" : {
+    "Загрузка каталога пилотов…" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Loading Activity Box drivers…"
+            "value" : "Loading driver catalog…"
           }
         }
       }
@@ -3825,13 +4882,13 @@
         }
       }
     },
-    "Загрузка рейтинга Activity Box…" : {
+    "Загрузка рейтинга клуба…" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Loading Activity Box rankings…"
+            "value" : "Loading club rankings…"
           }
         }
       }
@@ -4277,13 +5334,13 @@
         }
       }
     },
-    "Изменения сохранятся в Activity Box для этого клуба." : {
+    "Изменения сохранятся в вашем профиле в этом клубе." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Changes will be saved to your Activity Box profile for this club."
+            "value" : "Changes will be saved to your profile at this club."
           }
         }
       }
@@ -4625,17 +5682,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Driver catalog"
-          }
-        }
-      }
-    },
-    "Каталог пилотов Activity Box" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Activity Box driver catalog"
           }
         }
       }
@@ -5577,13 +6623,13 @@
         }
       }
     },
-    "Не удалось загрузить каталог Activity Box." : {
+    "Не удалось загрузить каталог пилотов." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Couldn't load the Activity Box catalog."
+            "value" : "Couldn’t load the driver catalog."
           }
         }
       }
@@ -5599,24 +6645,24 @@
         }
       }
     },
-    "Не удалось загрузить рейтинг Activity Box." : {
+    "Не удалось загрузить рейтинг клуба." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Couldn't load Activity Box rankings."
+            "value" : "Couldn’t load the club rankings."
           }
         }
       }
     },
-    "Не удалось загрузить рекорды Activity Box." : {
+    "Не удалось загрузить рекорды клуба." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Couldn't load Activity Box records."
+            "value" : "Couldn’t load club records."
           }
         }
       }
@@ -5727,6 +6773,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "no"
+          }
+        }
+      }
+    },
+    "Недоступен" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unavailable"
           }
         }
       }
@@ -5940,13 +6997,13 @@
         }
       }
     },
-    "Обновить Activity Box" : {
+    "Обновить рейтинг клуба" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Refresh Activity Box"
+            "value" : "Refresh club rankings"
           }
         }
       }
@@ -6502,13 +7559,13 @@
         }
       }
     },
-    "Пилоты Activity Box" : {
+    "Пилоты клуба" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Activity Box drivers"
+            "value" : "Club drivers"
           }
         }
       }
@@ -6634,13 +7691,13 @@
         }
       }
     },
-    "По опубликованным рейтингам и победителям из ваших протоколов Activity Box." : {
+    "В каталог входят пилоты из рейтингов клуба и победители ваших заездов." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Based on published rankings and winners from your Activity Box race results."
+            "value" : "The catalog includes drivers from club rankings and winners of your races."
           }
         }
       }
@@ -6788,13 +7845,13 @@
         }
       }
     },
-    "Повторить поиск в Activity Box" : {
+    "Повторить поиск по клубу" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Retry Activity Box search"
+            "value" : "Retry club search"
           }
         }
       }
@@ -7031,13 +8088,13 @@
         }
       }
     },
-    "Поиск по протоколам Activity Box" : {
+    "Поиск по протоколам клуба" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Search Activity Box race results"
+            "value" : "Search club race results"
           }
         }
       }
@@ -7218,13 +8275,13 @@
         }
       }
     },
-    "Последний результат в Activity Box" : {
+    "Последний результат в клубе" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Latest Activity Box result"
+            "value" : "Latest club result"
           }
         }
       }
@@ -7451,13 +8508,13 @@
         }
       }
     },
-    "Протоколы Activity Box" : {
+    "Протоколы клуба" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Activity Box race results"
+            "value" : "Club race results"
           }
         }
       }
@@ -7490,7 +8547,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Activity Box profile"
+            "value" : "Club profile"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Профиль клуба"
           }
         }
       }
@@ -7693,17 +8756,6 @@
         }
       }
     },
-    "Результат по табло Activity Box" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Activity Box live timing result"
-          }
-        }
-      }
-    },
     "Результатов за этот период пока нет" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7792,13 +8844,13 @@
         }
       }
     },
-    "Рекорд Activity Box" : {
+    "Рекорд клуба" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Activity Box record"
+            "value" : "Club record"
           }
         }
       }
@@ -7836,13 +8888,13 @@
         }
       }
     },
-    "Рекорды Activity Box" : {
+    "Рекорды клуба" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Activity Box records"
+            "value" : "Club records"
           }
         }
       }
@@ -8166,24 +9218,13 @@
         }
       }
     },
-    "Связать с Activity Box" : {
+    "Связать с профилем клуба" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Link to Activity Box"
-          }
-        }
-      }
-    },
-    "Связать с профилем Activity Box" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Link an Activity Box profile"
+            "value" : "Link to club profile"
           }
         }
       }
@@ -8601,6 +9642,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "roster not recognized"
+          }
+        }
+      }
+    },
+    "Сотые" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hundredths"
           }
         }
       }
@@ -9067,6 +10119,17 @@
         }
       }
     },
+    "Точность" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Precision"
+          }
+        }
+      }
+    },
     "Трасса" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9342,6 +10405,28 @@
         }
       }
     },
+    "Закрыто" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closed"
+          }
+        }
+      }
+    },
+    "Показать расписание" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show opening hours"
+          }
+        }
+      }
+    },
     "Часы работы" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9503,6 +10588,215 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Loading preview"
+          }
+        }
+      }
+    },
+    "Статистика в клубе" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Club statistics"
+          }
+        }
+      }
+    },
+    "Автозапуск Live Activity" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start Live Activities automatically"
+          }
+        }
+      }
+    },
+    "Готов к работе" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ready"
+          }
+        }
+      }
+    },
+    "До пилота впереди" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gap ahead"
+          }
+        }
+      }
+    },
+    "Жёлтый флаг на пройденном круге" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yellow flag on a completed lap"
+          }
+        }
+      }
+    },
+    "Изменение позиции" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Position change"
+          }
+        }
+      }
+    },
+    "К лучшему кругу заезда" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delta to personal best this race"
+          }
+        }
+      }
+    },
+    "Минус" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Minus"
+          }
+        }
+      }
+    },
+    "Объявления выключены" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Announcements off"
+          }
+        }
+      }
+    },
+    "Ожидание начала заезда" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for the race to start"
+          }
+        }
+      }
+    },
+    "От лучшего" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off your best by"
+          }
+        }
+      }
+    },
+    "Отрыв от следующего" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gap behind"
+          }
+        }
+      }
+    },
+    "Отрыв от следующего пилота" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gap to the driver behind"
+          }
+        }
+      }
+    },
+    "Отставание от пилота впереди" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gap to the driver ahead"
+          }
+        }
+      }
+    },
+    "Плюс" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plus"
+          }
+        }
+      }
+    },
+    "Проверьте наушники" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check your headphones"
+          }
+        }
+      }
+    },
+    "На круге был жёлтый флаг" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yellow flag on a completed lap"
+          }
+        }
+      }
+    },
+    "Только это устройство Bluetooth" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only this Bluetooth device"
+          }
+        }
+      }
+    },
+    "Снять ограничение Bluetooth" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow other Bluetooth devices"
           }
         }
       }

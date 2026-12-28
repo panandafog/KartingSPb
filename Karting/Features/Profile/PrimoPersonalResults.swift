@@ -5,42 +5,35 @@ import SwiftUI
 struct PrimoPersonalResults: View {
     @Environment(PrimoSession.self) private var session
     @State private var profile: PrimoMemberProfile?
-    @State private var card: PrimoMemberCard?
+    @State private var card = PrimoCardState()
     @State private var portrait: UIImage?
-    @State private var showingCard = false
-    @State private var cardFailed = false
     @State private var failure: String?
     @State private var attempt = 0
-    @State private var cardAttempt = 0
     let nickname: String?
     var linkedMemberID: String?
 
     private var name: String { profile?.nickname ?? nickname ?? String(localized: "Пилот") }
-    private var portraitURL: URL? { card?.portrait ?? profile?.portrait }
+    private var portraitURL: URL? { card.portrait ?? profile?.portrait }
 
     var body: some View {
         Section {
-            ProfileHeader(name: name, payload: card?.qrPayload,
-                          waitingForCode: linkedMemberID == nil && card == nil && !cardFailed,
-                          label: "Карта участника", expanded: $showingCard) { size in
+            ProfileHeader(name: name, payload: card.payload,
+                          waitingForCode: linkedMemberID == nil && card.loading,
+                          label: "Карта участника", expanded: $card.expanded) { size in
                 avatar(size: size)
             }
-            .sheet(isPresented: $showingCard) {
-                if let payload = card?.qrPayload {
-                    PrimoMemberCardSheet(name: name, portrait: portrait, payload: payload)
-                }
+            .sheet(isPresented: $card.expanded) {
+                PrimoMemberCardSheet(name: name, portrait: portrait, card: card)
             }
-            .refreshTab(id: attempt, every: 120) {
-                if linkedMemberID == nil || profile == nil { await load() }
-            }
-            .task(id: cardAttempt) {
-                if linkedMemberID == nil, card == nil { await loadCard() }
+            .refreshTab(id: attempt, every: 120) { await load() }
+            .task(id: card.request) {
+                if linkedMemberID == nil { await card.load { try await session.memberCard() } }
             }
             .task(id: portraitURL) { await loadPortrait() }
         }
-        DataSourceNotice(sources: card == nil ? [.apexMemberProfile] : [.apexMemberProfile, .apexMemberCard])
-        if cardFailed {
-            Button("Повторить загрузку карты") { cardAttempt += 1 }
+        DataSourceNotice(sources: card.payload == nil ? [.apexMemberProfile] : [.apexMemberProfile, .apexMemberCard])
+        if card.failed {
+            Button("Повторить загрузку карты", action: card.refresh)
         }
         if linkedMemberID == nil { PrimoProgressView() }
         Section("Статистика") {
@@ -52,6 +45,13 @@ struct PrimoPersonalResults: View {
                 value("Гонки", profile.races)
                 value("Круги", profile.lapCount)
                 value("Дистанция", profile.distance)
+                if let failure {
+                    HStack {
+                        Text(failure).font(.footnote).foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Повторить") { attempt += 1 }
+                    }
+                }
             } else if let failure {
                 LoadErrorView(message: failure) { attempt += 1 }
             } else {
@@ -81,15 +81,6 @@ struct PrimoPersonalResults: View {
         }
     }
 
-    private func loadCard() async {
-        cardFailed = false
-        do {
-            card = try await session.memberCard()
-        } catch {
-            if !Task.isCancelled { cardFailed = true }
-        }
-    }
-
     private func loadPortrait() async {
         guard let url = portraitURL else { portrait = nil; return }
         let thumbnails = session.thumbnails
@@ -106,7 +97,7 @@ struct PrimoPersonalResults: View {
     private func load() async {
         failure = nil
         do {
-            if linkedMemberID == nil, profile == nil { profile = session.lastProfile }
+            if profile == nil { profile = session.profilePreview(linkedMemberID: linkedMemberID) }
             let loaded = try await session.memberProfile(linkedMemberID: linkedMemberID)
             try Task.checkCancellation()
             profile = loaded
@@ -123,6 +114,7 @@ struct PrimoPublishedPilotView: View {
     var body: some View {
         List {
             PrimoPersonalResults(nickname: name, linkedMemberID: memberID)
+                .id(memberID)
         }
         .navigationTitle(name)
         .navigationBarTitleDisplayMode(.inline)
@@ -133,7 +125,7 @@ private struct PrimoMemberCardSheet: View {
     @Environment(\.dismiss) private var dismiss
     let name: String
     let portrait: UIImage?
-    let payload: String
+    let card: PrimoCardState
 
     var body: some View {
         NavigationStack {
@@ -143,13 +135,22 @@ private struct PrimoMemberCardSheet: View {
                         .accessibilityHidden(true)
                 }
                 Text(verbatim: name).font(.title3.bold())
-                if let image = KartingQRCode.image(for: payload) {
-                    Image(image, scale: 1, label: Text("QR-код карты участника"))
-                        .interpolation(.none)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(maxWidth: 250)
+                ZStack {
+                    if card.loading {
+                        ProgressView().tint(.black)
+                    } else if let payload = card.payload, let image = KartingQRCode.image(for: payload) {
+                        Image(image, scale: 1, label: Text("QR-код карты участника"))
+                            .interpolation(.none).resizable().scaledToFit()
+                    } else {
+                        VStack(spacing: 12) {
+                            Text("Не удалось показать QR-код.")
+                            Button("Повторить загрузку карты", action: card.refresh).buttonStyle(.bordered)
+                        }.multilineTextAlignment(.center)
+                    }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .aspectRatio(1, contentMode: .fit)
+                .frame(maxWidth: 250)
             }
             .foregroundStyle(.black)
             .padding(28)

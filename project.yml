@@ -6,13 +6,13 @@ options:
 settings:
   base:
     SWIFT_VERSION: '6.0'
-    MARKETING_VERSION: 0.2.0
-    CURRENT_PROJECT_VERSION: 17
+    MARKETING_VERSION: 0.2.1
+    CURRENT_PROJECT_VERSION: 19
     DEVELOPMENT_TEAM: 3HG9ZBM8AV
 packages:
   KartingCore:
     url: https://github.com/panandafog/KartingCore.git
-    exactVersion: 0.14.2
+    exactVersion: 0.20.1
 targets:
   Karting:
     type: application
@@ -34,6 +34,7 @@ targets:
           INFOPLIST_FILE: ReleaseRace.plist
       base:
         INFOPLIST_KEY_NSSupportsLiveActivities: YES
+        CODE_SIGN_ENTITLEMENTS: ClubStats.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         PRODUCT_BUNDLE_IDENTIFIER: com.panandafog.karting
@@ -57,6 +58,7 @@ targets:
       base:
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         PRODUCT_BUNDLE_IDENTIFIER: com.panandafog.karting.race
+        CODE_SIGN_ENTITLEMENTS: ClubStats.entitlements
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_FILE: RaceWidget/Info.plist
         INFOPLIST_KEY_CFBundleDisplayName: Karting SPb
