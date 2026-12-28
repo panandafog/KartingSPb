@@ -235,6 +235,138 @@ struct WatchPhoneTests {
         return PersonalRace(scope: scope, driver: row, race: board, origin: scope.track == .primo ? .standard : .activityBox, received: now)
     }
 
+    private func followedRace(_ scope: LiveTimingModel.Scope, heat: String = "test", laps: Int = 3,
+                              phase: LiveRace.Phase = .running, at now: Date = .now) -> PersonalRace {
+        let row = LiveDriver(id: "guest-id", position: 4, name: "  Alex Kart  ", kart: "8", laps: laps,
+                             lastLap: 30205, bestLap: 29804, lapStartedAt: now.addingTimeInterval(-12), activityBoxPersonID: "123456789")
+        let race = LiveRace(id: heat, name: "Test", drivers: [row], flag: phase)
+        return PersonalRace(scope: scope, driver: row, race: race, origin: .activityBox, received: now)
+    }
+
+    @Test func manualPhoneDriverOverridesPersonalTimingUntilAConfirmedStop() async throws {
+        cache.prepare(try #require(WatchRacePilot(track: .premium, id: "42")))
+        let session = try phone(.premium)
+        let monitor = session.monitor
+        defer { session.enabled = false; monitor.disconnect() }
+        let scope = LiveTimingModel.Scope(track: .premium, api: .activityBox, signedIntoActivityBox: true)
+        let board = monitor.board(.premium)
+        let personal = race(in: scope)
+        board.simulate(personal)
+        let preview = await session.respond(to: status)
+        #expect(preview.race?.kart == "14" && preview.race?.driverName == nil)
+        let guest = followedRace(scope)
+        board.simulate(guest)
+        #expect(monitor.startSelectedEngineer(guest))
+        let active = await session.respond(to: .init(action: .status, acceptsRaceHaptic: true))
+        #expect(active.audio == .running && active.action == .stop && active.selection != preview.selection)
+        #expect(active.race?.driverName == "Alex Kart" && active.race?.kart == "8" && active.race?.position == 4)
+        #expect(active.race?.laps == 3 && active.race?.best == liveLapTime(29804) && active.race?.last == liveLapTime(30205))
+        #expect(active.lapProgress(at: .now) != nil && active.raceDetected == nil && !active.signalLost)
+        let data = try JSONEncoder().encode(active)
+        #expect(try JSONDecoder().decode(WatchSnapshot.self, from: data) == active)
+        let json = String(decoding: data, as: UTF8.self)
+        #expect(!json.contains("guest-id") && !json.contains("123456789"))
+        let staleStart = await session.respond(to: .init(action: .start, selection: preview.selection))
+        #expect(staleStart.acknowledged == nil && staleStart.action == .stop)
+        board.simulate(followedRace(scope, laps: 4))
+        let update = await session.respond(to: status)
+        #expect(update.race?.laps == 4 && update.selection == active.selection)
+        board.simulate(personal)
+        let lost = await session.respond(to: status)
+        #expect(lost.signalLost && lost.race?.kart == "8" && lost.race?.laps == 4 && lost.lapProgress(at: .now) == nil)
+        let stopped = await session.respond(to: .init(action: .stop, selection: update.selection))
+        #expect(stopped.acknowledged == .stop && stopped.action == .start && stopped.selection != active.selection)
+        #expect(stopped.race?.driverName == nil && stopped.race?.kart == "14")
+        #expect(monitor.engineer.monitoredTrack == nil)
+        let own = await session.respond(to: .init(action: .start, selection: stopped.selection))
+        #expect(own.acknowledged == .start && monitor.engineer.entry?.driver.id == personal.driver.id)
+        #expect(monitor.engineer.selectedEntry == nil)
+    }
+
+    @Test func randomNextHeatOnPhoneMirrorsOnlyTheNewDriverEvenAfterSwitchingClub() async throws {
+        let session = try phone(.premium)
+        let monitor = session.monitor
+        defer { session.enabled = false; monitor.disconnect() }
+        let scope = LiveTimingModel.Scope(track: .premium, api: .activityBox, signedIntoActivityBox: true)
+        let board = monitor.board(.premium)
+        board.simulate(followedRace(scope, heat: "previous"))
+        monitor.waitForNextHeat(in: scope)
+        let waiting = await session.respond(to: status)
+        #expect(waiting.audio == .waiting && waiting.race == nil && waiting.action == .stop)
+        #expect(waiting.waitingForNextHeat == true && !monitor.startNextHeatIfReady())
+        session.selectClub(.drive)
+        let stillWaiting = await session.respond(to: status)
+        #expect(stillWaiting.club == RaceTrack.premium.clubName && stillWaiting.waitingForNextHeat == true)
+        board.simulate(followedRace(scope, heat: "new"))
+        #expect(monitor.startNextHeatIfReady())
+        let active = await session.respond(to: .init(action: .status, acceptsRaceHaptic: true))
+        #expect(active.audio == .running && active.race?.driverName == "Alex Kart" && active.raceDetected == nil)
+        #expect(active.waitingForNextHeat != true && active.club == RaceTrack.premium.clubName)
+        #expect(active.selection != stillWaiting.selection)
+        #expect(monitor.watchPilot == nil && monitor.watchFeed == nil && monitor.current == nil)
+        let oldStop = await session.respond(to: .init(action: .stop, selection: stillWaiting.selection))
+        #expect(oldStop.acknowledged == nil && monitor.engineer.selectedEntry != nil)
+        let stopped = await session.respond(to: .init(action: .stop, selection: active.selection))
+        #expect(stopped.acknowledged == .stop && stopped.club == RaceTrack.drive.clubName && stopped.action == nil)
+        #expect(stopped.race == nil && stopped.availability == .unsupported && monitor.engineer.entry == nil)
+    }
+
+    @Test func aDebugPilotCanOnlyBeStartedOnThePhone() async throws {
+        let session = try phone(.premium, ports: [.builtInSpeaker])
+        let monitor = session.monitor
+        defer { session.enabled = false; monitor.disconnect() }
+        let scope = LiveTimingModel.Scope(track: .premium, api: .activityBox, signedIntoActivityBox: false)
+        let driver = followedRace(scope)
+        monitor.board(.premium).simulate(driver)
+        monitor.startPilotTest(driver)
+        let preview = await session.respond(to: status)
+        #expect(preview.action == nil && preview.race?.driverName == "Alex Kart" && preview.audio == .off)
+        let rejected = await session.respond(to: .init(action: .start, selection: preview.selection))
+        #expect(rejected.acknowledged == nil && monitor.engineer.entry == nil)
+        monitor.startEngineer(for: driver)
+        let active = await session.respond(to: status)
+        #expect(active.audio == .headphones && active.action == .stop && active.race?.driverName == "Alex Kart")
+        let stopped = await session.respond(to: .init(action: .stop, selection: active.selection))
+        #expect(stopped.acknowledged == .stop && stopped.action == nil && monitor.testPilot != nil)
+        monitor.stopPilotTest()
+        let idle = await session.respond(to: status)
+        #expect(idle.race == nil && idle.availability == .openPhone)
+    }
+
+    @Test func oneStopCannotAffectAnotherDriverAndFinishSurvivesWatchSleep() async throws {
+        let session = try phone(.premium)
+        let monitor = session.monitor
+        defer { session.enabled = false; monitor.disconnect() }
+        let scope = LiveTimingModel.Scope(track: .premium, api: .activityBox, signedIntoActivityBox: true)
+        let board = monitor.board(.premium)
+        let first = followedRace(scope, heat: "first")
+        board.simulate(first)
+        #expect(monitor.startSelectedEngineer(first))
+        let old = await session.respond(to: status)
+        monitor.stopEngineer()
+        let second = followedRace(scope, heat: "second")
+        board.simulate(second)
+        #expect(monitor.startSelectedEngineer(second))
+        let rejected = await session.respond(to: .init(action: .stop, selection: old.selection))
+        #expect(rejected.acknowledged == nil && rejected.selection != old.selection && rejected.audio == .running)
+        let expired = await session.respond(to: .init(action: .stop, selection: rejected.selection, sentAt: Date.now.addingTimeInterval(-11)))
+        #expect(expired.acknowledged == nil && monitor.engineer.selectedEntry != nil)
+        let finish = followedRace(scope, heat: "second", laps: 6, phase: .finished)
+        board.simulate(finish)
+        _ = monitor.updateForegroundEngineer()
+        let result = await session.respond(to: status)
+        #expect(result.audio == .off && result.action == nil && result.race?.phase == .finished)
+        #expect(result.race?.driverName == "Alex Kart" && result.race?.laps == 6)
+        #expect(monitor.watchFollowedFinish(on: .premium, now: finish.received.addingTimeInterval(301)) == nil)
+        #expect(monitor.watchFollowedFinish(on: .revo) == nil)
+        #expect(monitor.watchResults.value(for: .init(scope: scope, profile: .activityBox("42")), now: .now) == nil)
+        cache.prepare(try #require(WatchRacePilot(track: .premium, id: "42")))
+        let personal = await session.respond(to: status)
+        #expect(personal.action == .start && personal.race?.driverName == "Alex Kart")
+        let start = await session.respond(to: .init(action: .start, selection: personal.selection))
+        #expect(start.race == nil && monitor.engineer.waitingFor?.profile == .activityBox("42"))
+    }
+
     @Test func coldPhoneWaitsForVerifiedPilotThenReportsRaceAndStops() async throws {
         let pilot = try #require(WatchRacePilot(track: .premium, id: "42"))
         cache.prepare(pilot, endpoint: try watchBoard())

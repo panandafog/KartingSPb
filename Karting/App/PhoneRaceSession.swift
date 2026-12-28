@@ -127,7 +127,8 @@ final class PhoneRaceSession: NSObject, WCSessionDelegate {
     }
 
     private var displayTrack: RaceTrack {
-        if monitor.engineer.selectedEntry == nil, let active = monitor.engineer.entry { return active.id }
+        if let track = monitor.watchFollowedTrack { return track }
+        if let active = monitor.engineer.entry { return active.id }
         // A personal Live Activity may come from a different club than the last open tab.
         if monitor.engineer.monitoredTrack == nil, let race = monitor.current, race.id != selected,
            monitor.publisher.isActive(race) { return race.id }
@@ -185,9 +186,18 @@ final class PhoneRaceSession: NSObject, WCSessionDelegate {
     }
 
     func respond(to command: WatchCommand) async -> WatchSnapshot {
+        guard enabled else { return unavailable(.openPhone) }
+        let before = monitor.engineer.monitoredTrack
+        if let followed = controls.followPhone(command, monitor: monitor) {
+            updateBackground(after: followed, previous: before)
+            guard followed.acknowledged == .stop else { return followed }
+            // Revalidate the personal Start button. Never reuse the driver's Stop token.
+            var refreshed = await respond(to: .init(action: .status))
+            refreshed.acknowledged = .stop
+            return refreshed
+        }
         let track = displayTrack
         let change = clubChange
-        guard enabled else { return unavailable(.openPhone) }
         #if DEBUG
         if let simulation = monitor.simulation, simulation.scope.track == track {
             let request = EngineerRequest(scope: simulation.scope, profile: .simulation)
@@ -204,6 +214,8 @@ final class PhoneRaceSession: NSObject, WCSessionDelegate {
         }
         let scope = scope(for: track)
         let identity = await restoreIdentity(for: track)
+        // A pilot may have been picked on iPhone while the account was being restored.
+        if enabled, monitor.watchFollowedTrack != nil { return await respond(to: command) }
         guard enabled, displayTrack == track, clubChange.date == change.date else {
             return unavailable(.openPhone)
         }
@@ -228,7 +240,8 @@ final class PhoneRaceSession: NSObject, WCSessionDelegate {
         default: .openPhone
         }
         let readiness = WatchReadiness(profile: profile, output: monitor.engineer.watchOutput, board: monitor.board(track).watchStatus(at: .now))
-        return WatchSnapshot(club: track.clubName, availability: access, readiness: readiness)
+        let finish = enabled ? monitor.watchFollowedFinish(on: track) : nil
+        return WatchSnapshot(club: track.clubName, availability: access, race: finish, readiness: readiness)
     }
 
     private func handle(_ command: WatchCommand, request: EngineerRequest) -> WatchSnapshot {
@@ -236,14 +249,18 @@ final class PhoneRaceSession: NSObject, WCSessionDelegate {
         let sample = monitor.candidate(track, library: library, primo: primo)
         let before = monitor.engineer.monitoredTrack
         let response = controls.respond(to: command, request: request, monitor: monitor, sample: sample)
-        let resume = monitor.backgroundFinished && monitor.engineer.monitoredTrack == track && response.action == .stop
-        if UIApplication.shared.applicationState != .active, before != monitor.engineer.monitoredTrack || resume {
+        updateBackground(after: response, previous: before)
+        return response
+    }
+
+    private func updateBackground(after response: WatchSnapshot, previous: RaceTrack?) {
+        let resume = monitor.backgroundFinished && response.action == .stop
+        if UIApplication.shared.applicationState != .active, previous != monitor.engineer.monitoredTrack || resume {
             monitor.endBackgroundWork(resuming: true)
             if monitor.engineer.monitoredTrack != nil {
                 monitor.enterBackground(library: library, primo: primo)
             }
         }
-        return response
     }
 
     // Only keep a passive preview while the watch is requesting it. Active speech has
@@ -386,13 +403,14 @@ extension PhoneRaceSession {
     func startFromControl() async throws {
         typealias Failure = StartRaceEngineerIntent.StartError
         let change = clubChange.date
-        guard enabled, displayTrack == selected else { throw Failure.unavailable }
+        guard enabled, displayTrack == selected, monitor.watchFollowedTrack == nil else { throw Failure.unavailable }
         var state = await respond(to: .init(action: .status))
         guard !Task.isCancelled, change == clubChange.date, state.availability == .ready else { throw Failure.unavailable }
         if state.action == .start {
             state = await respond(to: .init(action: .start, selection: state.selection))
         }
-        guard enabled, change == clubChange.date, state.action == .stop, monitor.engineer.monitoredTrack == selected,
+        guard enabled, change == clubChange.date, state.action == .stop,
+              monitor.watchFollowedTrack == nil, monitor.engineer.monitoredTrack == selected,
               let snapshot = monitor.liveActivity else { throw Failure.unavailable }
         await monitor.publisher.startFromControl(snapshot)
         if state.audio == .headphones { throw Failure.headphones }

@@ -6,7 +6,7 @@ struct WatchClubChange: Codable, Sendable {
     let date: Date
 }
 
-// Only these values cross the device boundary. Identity and credentials stay on iPhone.
+// The watch sends only an action and an opaque token. It cannot pick a driver.
 struct WatchCommand: Codable, Sendable {
     static let lifetime: TimeInterval = 10
     enum Action: String, Codable { case status, start, stop }
@@ -40,6 +40,8 @@ struct WatchSnapshot: Codable, Equatable, Sendable {
         let best: String?
         var lapInterval: ClosedRange<Date>?
         var expiresAt: Date?
+        // Public timing-board label only for a driver chosen on iPhone.
+        var driverName: String?
     }
 
     let club: String
@@ -54,6 +56,7 @@ struct WatchSnapshot: Codable, Equatable, Sendable {
     var clubChangedAt: Date?
     var readiness: WatchReadiness?
     var raceDetected: Bool?
+    var waitingForNextHeat: Bool?
     #if DEBUG && targetEnvironment(simulator)
     var simulatedRace: Bool?
     #endif

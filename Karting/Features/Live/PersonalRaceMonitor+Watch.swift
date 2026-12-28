@@ -1,6 +1,27 @@
+import Foundation
 import KartingCore
 
 extension PersonalRaceMonitor {
+    // This is a readout of the phone's selection. Never use it as an account,
+    // a personal timing match, or a request to start a new engineer session.
+    var watchFollowedDriver: PersonalRace? {
+        if let selected = engineer.selectedEntry { return selected }
+        #if DEBUG
+        if simulation == nil, let testPilot { return engineer.entry ?? testPilot }
+        #endif
+        return nil
+    }
+
+    var watchFollowedTrack: RaceTrack? {
+        if let wait = engineer.waitingFor, wait.waitsForNextHeat { return wait.scope.track }
+        return watchFollowedDriver?.id
+    }
+
+    func watchFollowedFinish(on track: RaceTrack, now: Date = .now) -> WatchSnapshot.Race? {
+        guard engineer.monitoredTrack == nil else { return nil }
+        return watchResults.followedFinish(on: track, session: engineer.sessionID, now: now)
+    }
+
     // A prepared identity is local to the board being previewed or followed.
     // It must never add a signed-in club to the profile or authorize API requests.
     func preparedPilot(on track: RaceTrack) -> WatchRacePilot? {

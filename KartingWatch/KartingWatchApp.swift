@@ -95,6 +95,9 @@ private struct EngineerDashboard: View {
                     ProgressView().accessibilityLabel("Ожидание ответа")
                 } else if action == .stop {
                     Label("Остановить", systemImage: "stop.fill")
+                } else if snapshot.race?.driverName != nil {
+                    Label("Для себя", systemImage: "play.fill")
+                        .accessibilityLabel("Запустить инженера для себя")
                 } else if snapshot.race?.phase == .finished {
                     Label("Ждать заезд", systemImage: "play.fill")
                         .accessibilityLabel("Запустить инженера для следующего заезда")
@@ -192,8 +195,17 @@ private struct WatchPanel: View {
 
     @ViewBuilder private var status: some View {
         Group {
+            if snapshot.waitingForNextHeat == true {
+                Label("Случайный пилот", systemImage: "shuffle").foregroundStyle(.secondary)
+            }
             if snapshot.preparingAudio == true {
                 audioStatus("Подготовка звука", icon: "speaker.wave.1", color: .yellow)
+            } else if snapshot.audio == .off, let race = snapshot.race, race.driverName != nil {
+                if race.phase == .finished {
+                    Label("Финиш", systemImage: "flag.checkered").foregroundStyle(.green)
+                } else if !snapshot.signalLost {
+                    Text("Запуск на iPhone").foregroundStyle(.secondary)
+                }
             } else {
                 switch snapshot.audio {
                 case .off where snapshot.signalLost, .running where snapshot.signalLost: EmptyView()
@@ -220,7 +232,9 @@ private struct WatchPanel: View {
                     case .unsupported: Text("Выберите клуб с авторизацией на iPhone")
                     }
                 case .waiting:
-                    if snapshot.race == nil || snapshot.signalLost {
+                    if snapshot.waitingForNextHeat == true {
+                        audioStatus("Жду следующий заезд", icon: "waveform", color: raceAccent)
+                    } else if snapshot.race == nil || snapshot.signalLost {
                         audioStatus("Жду заезд", icon: "waveform", color: raceAccent)
                     } else {
                         Label("Заезд найден", systemImage: "flag").foregroundStyle(raceAccent)
@@ -298,6 +312,11 @@ private struct RaceReadout: View {
 
     var body: some View {
         VStack(spacing: compact ? 0 : 2) {
+            if let name = race.driverName {
+                Text(verbatim: name)
+                    .font(compact ? .caption.bold() : .footnote.bold())
+                    .truncationMode(.tail)
+            }
             HStack(spacing: 6) {
                 if let position = race.position {
                     Text(verbatim: "P\(position)").foregroundStyle(raceAccent)

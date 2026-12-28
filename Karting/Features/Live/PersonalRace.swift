@@ -33,6 +33,11 @@ struct PersonalRace: Identifiable {
         .init(club: id.clubName, track: id.rawValue, race: race.sessionKey, shortClub: id.name)
     }
 
+    var timingDisplayName: String {
+        let name = driver.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return name.isEmpty ? String(localized: "Без имени") : String(name.prefix(64))
+    }
+
     var state: RaceActivityAttributes.ContentState {
         var remaining: Int?
         if case .remainingLaps(let count, _) = race.progress, count >= 0 { remaining = count }
@@ -79,8 +84,8 @@ extension RaceTrack {
     }
 }
 
-/// Only the Live Activity follows a manually chosen driver. Personal banners,
-/// profile shortcuts and the companion watch still require an identity match.
+/// Live Activities and the watch can display a phone-selected driver.
+/// Personal banners, profile shortcuts and race alerts still require an identity match.
 struct RaceActivitySnapshot {
     let attributes: RaceActivityAttributes
     private(set) var state: RaceActivityAttributes.ContentState
@@ -94,10 +99,7 @@ struct RaceActivitySnapshot {
         }
         var content = race.state
         content.heat = attributes.race
-        if showName {
-            let name = race.driver.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            content.driverName = name.isEmpty ? String(localized: "Без имени") : String(name.prefix(64))
-        }
+        if showName { content.driverName = race.timingDisplayName }
         state = content
     }
 

@@ -224,7 +224,11 @@ final class PersonalRaceMonitor {
             resetEngineer()
             return
         }
+        let followedFinish = watchFollowedDriver != nil && sample?.race.flag == .finished
         engineer.observe(sample)
+        if followedFinish, engineer.entry == nil, let sample, sample.continuesEngineer(for: active) {
+            watchResults.recordFollowedFinish(sample, session: engineer.sessionID)
+        }
         #if DEBUG
         if simulation?.audioOnly == false, #available(iOS 26.0, *) {
             if let sample { RaceContinuation.shared.report(sample) }

@@ -1,6 +1,61 @@
 {
   "sourceLanguage" : "ru",
   "strings" : {
+    "Для себя" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start for me"
+          }
+        }
+      }
+    },
+    "Запустить инженера для себя" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start the engineer for me"
+          }
+        }
+      }
+    },
+    "Случайный пилот" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Random driver"
+          }
+        }
+      }
+    },
+    "Запуск на iPhone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start on iPhone"
+          }
+        }
+      }
+    },
+    "Жду следующий заезд" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for next race"
+          }
+        }
+      }
+    },
     "Повторите нажатие" : {
       "extractionState" : "manual",
       "localizations" : {

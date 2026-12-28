@@ -50,6 +50,8 @@ The `Karting` scheme embeds a watchOS 10+ companion. Install the iPhone app firs
 
 Before a race starts, the watch follows the club selected on iPhone. A wait started from the watch moves to the new club if a signed-in profile is available there. Otherwise the wait ends. A race already in progress stays with its original club. Changing clubs does not redirect a wait started on the phone.
 
+**Start** on the watch uses your own profile. To follow another driver, select them in Live on iPhone. The watch then shows their name, kart, lap times and audio status. **Stop** ends that session on iPhone. In Debug builds, the watch also follows a test driver or a wait for a random driver in the next race. These selections stay separate from your personal results and start alerts.
+
 With automatic Live Activities enabled, a detected race can appear in the Smart Stack on watchOS 11 and later. The compact card shows the kart, position and best lap when available. Starting with watchOS 11.1, tap the card to open the installed watch app. The tap only refreshes the dashboard. It never issues a voice command.
 
 When the watch app is open, it requests a single haptic for a newly detected personal race. Otherwise iPhone requests a Live Activity alert for the paired watch. System settings and Focus determine how the alert is delivered. A waiting card, a driver selected for observation and reconnections to the same race do not trigger another start alert.
