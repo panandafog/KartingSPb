@@ -1,0 +1,4 @@
+- Add Home Screen widgets to track your pace, consistency and recent results at the selected club.
+- Compare two karts using results from drivers who raced both. Choose from three ways to account for driver skill in kart rankings.
+- Choose how the race engineer rounds lap times and hear position changes and gaps to nearby drivers. Russian speakers can choose from two built-in voices and five speaking styles.
+- See when the engineer is waiting for a race and which driver you're following on the Lock Screen. We also improved race detection and recovery after a timing feed disconnects.

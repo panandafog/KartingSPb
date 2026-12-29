@@ -5,7 +5,7 @@
 | Field | Value |
 | --- | --- |
 | Name | Karting SPb |
-| Version / Build | 0.2.1 / 18 |
+| Version / Build | 0.3.0 / 20 |
 | Bundle ID | `com.panandafog.karting` |
 | Platforms | iPhone and iPad, iOS 17 or later |
 | Primary category | Sports |
@@ -81,9 +81,11 @@ Karting SPb is a free, independent app for karting in Saint Petersburg, Russia. 
 
 To try the local demo, tap the club name above the tab bar, choose PitStop Premium, then open Profile. Enter demo@demo.com and the password demo. Tap Sign In to Demo Mode. No email code is sent.
 
-Version 0.2.0 adds Live Activities and optional spoken race updates. Open Live and use the headphones button to select a driver. Connect headphones for spoken updates with the default settings. The background audio mode supports lap announcements while the screen is locked, including the wait for a selected race to begin. Timing updates depend on the club feed and connectivity.
+The demo uses fictional drivers and a race replay. Try Live, Club > My races, Rankings and Profile. The QR code is a sample. Edits stay local. The demo does not sign in to a club, retrieve orders, update widgets or run live voice tracking. Tap Demo · Exit to return to the real clubs.
 
-The demo uses fictional drivers and a race replay. Try Live, Club > My races, Rankings and Profile. The QR code is a sample. Edits stay local. Tap Demo · Exit to return to the real clubs. The demo does not sign in to a club or access real orders.
+Version 0.3.0 adds Home Screen widgets, direct kart comparisons and new race engineer options. To try the audio without a race, open Profile > Settings > Race Engineer and tap Play sample. Choose Russian to try the two built-in voices and five speaking styles.
+
+Outside Demo Mode, connect headphones and tap the headphones button in Live during a race to follow a driver. Live Activities show the waiting state and race progress. Background audio supports spoken updates while the screen is locked, including the wait for a race to begin. Timing updates depend on the club feed and connectivity.
 ```
 
 ## ru-RU
@@ -138,7 +140,9 @@ The demo uses fictional drivers and a race replay. Try Live, Club > My races, Ra
 
 Для локальной демонстрации нажмите название клуба над панелью вкладок, выберите «Пит-Стоп Премиум» и откройте «Профиль». Введите demo@demo.com и пароль demo. Нажмите «Войти в деморежим». Код из письма не нужен.
 
-В версии 0.2.0 появились Live Activity и голосовое сопровождение заезда. Откройте «Сейчас» и нажмите на значок наушников, чтобы выбрать пилота. При стандартных настройках подключите наушники. Фоновое аудио нужно для голосовых объявлений при заблокированном экране, в том числе при ожидании старта. Доступность данных зависит от табло клуба и связи.
+В деморежиме доступны вымышленные профили и повтор гонки. Откройте «Сейчас», «Клуб» → «Мои заезды», «Рейтинг» и «Профиль». QR-код демонстрационный. Правки остаются на устройстве. Деморежим не подключается к аккаунтам клубов, не открывает реальные заказы, не обновляет виджеты и не запускает голосовое сопровождение. Для выхода нажмите «Демо · Выйти».
 
-В деморежиме доступны вымышленные профили и повтор гонки. Откройте «Сейчас», «Клуб» → «Мои заезды», «Рейтинг» и «Профиль». QR-код демонстрационный. Правки остаются на устройстве. Для выхода нажмите «Демо · Выйти». Деморежим не подключается к аккаунтам клубов и не открывает реальные заказы.
+В версии 0.3.0 появились виджеты для экрана «Домой», прямое сравнение картов и новые настройки гоночного инженера. Чтобы проверить голос без заезда, откройте «Профиль» → «Настройки» → «Гоночный инженер» и нажмите «Прослушать пример». Для русского языка доступны два встроенных голоса и пять стилей речи.
+
+Вне деморежима подключите наушники, откройте «Сейчас» во время заезда и нажмите на значок наушников, чтобы выбрать пилота. В Live Activity видны ожидание старта и ход заезда. Фоновое аудио нужно для голосовых объявлений при заблокированном экране, в том числе при ожидании старта. Доступность данных зависит от табло клуба и связи.
 ```
