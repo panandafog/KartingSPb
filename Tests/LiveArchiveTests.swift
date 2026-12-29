@@ -186,3 +186,167 @@ struct LiveArchiveTests {
         #expect(result.drivers.last?.personID == nil)
     }
 }
+
+struct EngineerPreviousPilotTests {
+    // The public archive has its own driver IDs and no Activity Box account ID.
+    private struct Archive: RaceArchive {
+        let circuit = DemoCircuit(now: Date(timeIntervalSince1970: 1_767_225_600))
+        var olderDriverID = 41
+
+        func publicHistory(track: RaceTrack, before cursor: Int?) -> ArchivePage {
+            circuit.publicHistory(track: track, before: cursor)
+        }
+
+        func results(track: RaceTrack, heat: HeatSummary) throws -> HeatDetails {
+            var details = try circuit.results(track: track, heat: heat)
+            let id = heat.id == circuit.races[1].heat.id ? olderDriverID : 41
+            for index in details.drivers.indices {
+                details.drivers[index].activityBoxPersonID = nil
+                if details.drivers[index].id == 1 {
+                    details.drivers[index].profile = TimingProfileReference(track: track, kind: .driver, id: id)
+                }
+            }
+            return details
+        }
+
+        func history(track: RaceTrack, before cursor: Int?) -> ArchivePage { circuit.history(track: track, before: cursor) }
+        func startTime(track: RaceTrack, heatID: Int) -> Date? { circuit.startTime(track: track, heatID: heatID) }
+        func pilotSearchPage(track: RaceTrack, before cursor: Int?) -> (ArchivePage, [Pilot]) { (ArchivePage(days: []), []) }
+        func protocolPilots(track: RaceTrack, heatID: Int) -> [Pilot] { [] }
+
+        func ranking(_ index: Int, kart: String? = nil, extraMilliseconds: Int = 0) throws -> ActivityBoxPilotRanking {
+            let race = circuit.races[index]
+            let driver = try #require(race.details.drivers.first { $0.id == 1 })
+            let lap = try #require(ArchiveTime.milliseconds(driver.bestLap))
+            let slot = race.start.addingTimeInterval(-5 * 60)
+            return ActivityBoxPilotRanking(position: 1, participant: driver.name, profileID: .init("100"),
+                                           kart: kart ?? driver.kart, date: slot.ISO8601Format(),
+                                           score: ArchiveTime.formatted(lap + extraMilliseconds))
+        }
+    }
+
+    @Test func confirmsTheDriverWhenTheHeatStartsFiveMinutesAfterTheSlot() async throws {
+        let archive = Archive()
+        let link = await EngineerRequest.previousPilot(on: .premium, owner: "100", records: [try archive.ranking(0)], archive: archive)
+        #expect(link?.activityBox.id == "100")
+        #expect(link?.archive.reference == TimingProfileReference(track: .premium, kind: .driver, id: 41))
+    }
+
+    @Test func differentDriverIDsInTwoSlotsAreAmbiguous() async throws {
+        let archive = Archive(olderDriverID: 42)
+        let records = try [archive.ranking(0), archive.ranking(1)]
+        // A shorter online ranking must not hide a conflict already present in the cache.
+        let link = await EngineerRequest.previousPilot(on: .premium, owner: "100", records: records, archive: archive) {
+            [records[0]]
+        }
+        #expect(link == nil)
+    }
+
+    @Test func theSameDriverInTwoSlotsIsOneMatch() async throws {
+        let archive = Archive()
+        let records = try [archive.ranking(0), archive.ranking(1)]
+        let link = await EngineerRequest.previousPilot(on: .premium, owner: "100", records: records, archive: archive)
+        #expect(link?.archive.reference.id == 41)
+    }
+
+    @Test func bothTheKartAndTheExactBestLapMustMatch() async throws {
+        let archive = Archive()
+        for record in try [archive.ranking(0, kart: "99"), archive.ranking(0, extraMilliseconds: 1)] {
+            let link = await EngineerRequest.previousPilot(on: .premium, owner: "100", records: [record], archive: archive)
+            #expect(link == nil)
+        }
+    }
+
+    @Test func emptyCacheAndEmptyRankingTriggerOnlyOneRequest() async {
+        await confirmation("Ranking requested once", expectedCount: 1) { requested in
+            let link = await EngineerRequest.previousPilot(on: .premium, owner: "100", records: [], archive: Archive()) {
+                requested()
+                return []
+            }
+            #expect(link == nil)
+        }
+    }
+
+    @MainActor @Test func aRestartOnTheSameTrackRejectsThePreviousRequestAndFindsMeAgain() async throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let library = PilotLibrary(defaults: defaults)
+        let profile = try JSONDecoder().decode(ActivityBoxProfile.self, from: Data(#"{"personId":"100","name":"Nova"}"#.utf8))
+        library.setActivityBoxAccount(profile, on: .premium)
+        let archive = Archive()
+        let record = try archive.ranking(0)
+        let audio = EngineerAudioSession(outputPorts: { [.headphones] }, activate: {}, deactivate: {}, makeUtterance: { _, _ in nil })
+        let engineer = RaceEngineer(settings: .init(), audio: audio)
+        let scope = LiveTimingModel.Scope(track: .premium, api: .activityBox, signedIntoActivityBox: true)
+        let request = EngineerRequest(scope: scope, profile: .activityBox("100"))
+        engineer.waitForMe(request)
+        let first = try #require(engineer.waitingSessionID)
+        await engineer.prepareTimingPilot(library: library, archive: archive) { _ in
+            await MainActor.run {
+                guard let pending = engineer.waitingFor else {
+                    Issue.record("Expected an active wait during the first lookup")
+                    return
+                }
+                engineer.cancelWait()
+                engineer.waitForMe(pending)
+            }
+            return [record]
+        }
+        #expect(engineer.waitingSessionID != nil && engineer.waitingSessionID != first)
+        #expect(engineer.timingPilot == nil)
+
+        await engineer.prepareTimingPilot(library: library, archive: archive) { _ in [record] }
+        let reference = try #require(engineer.timingReference(on: .premium, owner: "100", library: library))
+        #expect(reference.id == 41)
+        #expect(engineer.timingReference(on: .premium, owner: "200", library: library) == nil)
+        #expect(engineer.timingReference(on: .revo, owner: "100", library: library) == nil)
+        #expect(library.myProfile(on: .premium) == nil)
+
+        let row = LiveDriver(id: "ab1", name: "Nova", kart: "9", laps: 1, bestLap: 32005)
+        let other = LiveDriver(id: "ab2", name: "Nova", kart: "3", laps: 1, bestLap: 32010)
+        let race = LiveRace(id: "current", name: "Race", drivers: [row, other], flag: .running)
+        let board = LiveRace(id: "150", name: "Race", drivers: [
+            LiveDriver(id: "42", name: "Nova", kart: "3", bestLap: 32010),
+            LiveDriver(id: "41", name: "Nova", kart: "9", bestLap: 32005)
+        ])
+        var links = LiveBoardLinks()
+        links.update(primary: race, secondary: board, track: .premium)
+        let identity = PersonalRace.Identity(person: "100", archive: reference)
+        let matched = try #require(PersonalRace.match(in: race, track: .premium, origin: .activityBox, links: links, identity: identity))
+        #expect(matched.id == row.id)
+        engineer.start(PersonalRace(scope: scope, driver: matched, race: race, origin: .activityBox, received: .now))
+        #expect(engineer.waitingSessionID == nil)
+        #expect(engineer.timingPilot?.archive.reference == reference)
+        engineer.stop()
+        #expect(engineer.timingPilot == nil && library.myProfile(on: .premium) == nil)
+    }
+
+    @MainActor @Test func aCachedRankingCanStartAManualLookupWithoutPersistingALink() async throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        let directory = FileManager.default.temporaryDirectory.appending(path: suite)
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let library = PilotLibrary(defaults: defaults, cacheDirectory: directory)
+        let owner = ActivityBoxFavoritePilot(track: .premium, id: "100", name: "Nova")
+        library.setActivityBoxSession(true, on: .premium)
+        library.unlink(owner)
+        let archive = Archive()
+        library.indexResults(on: .premium, rankings: [try archive.ranking(0)])
+        library.releaseIndex()
+        let records = await library.timingRecords(on: .premium, owner: owner.id)
+        #expect(records.count == 1)
+        #expect(await library.timingRecords(on: .revo, owner: owner.id).isEmpty)
+        #expect(await library.timingRecords(on: .premium, owner: "200").isEmpty)
+        let link = await EngineerRequest.previousPilot(on: .premium, owner: owner.id, records: records, archive: archive) {
+            Issue.record("A confirmed cached ranking must not trigger a weekly ranking request")
+            return nil
+        }
+        #expect(link?.archive.reference.id == 41)
+        #expect(!library.allowsAutoLink(owner))
+        #expect(library.archivePilot(for: owner) == nil)
+    }
+}

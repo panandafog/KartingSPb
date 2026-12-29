@@ -17,6 +17,9 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
 
     private(set) var sessionID = UUID()
     private(set) var waitingFor: EngineerRequest?
+    // One "Me" session only. Never persisted as a link between the two profiles.
+    private(set) var timingPilot: PilotLink?
+    var waitingSessionID: UUID? { waitingFor == nil ? nil : sessionID }
     private var announcements = RaceAnnouncements()
     var entry: PersonalRace? { announcements.entry }
     private(set) var startedAutomatically = false
@@ -88,6 +91,23 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
         if waitingFor != nil { reset() }
     }
 
+    func prepareTimingPilot(library: PilotLibrary, archive: any RaceArchive,
+                            loadRankings: @Sendable (RaceTrack) async -> [ActivityBoxPilotRanking]?) async {
+        guard !Task.isCancelled, let request = waitingFor, request.scope.signedIntoActivityBox,
+              case .activityBox(let owner) = request.profile, timingPilot == nil else { return }
+        let track = request.scope.track
+        let session = sessionID
+        guard library.account(on: track)?.id == owner, library.myProfile(on: track) == nil else { return }
+        let records = await library.timingRecords(on: track, owner: owner)
+        let pilot = await EngineerRequest.previousPilot(on: track, owner: owner, records: records, archive: archive) {
+            await loadRankings(track)
+        }
+        guard !Task.isCancelled, waitingSessionID == session, library.account(on: track)?.id == owner,
+              library.myProfile(on: track) == nil else { return }
+        timingPilot = pilot
+        journal.record(pilot == nil ? "Grid: no confirmed previous result" : "Grid: confirmed previous result for this session")
+    }
+
     // Only candidates verified by PersonalTiming are eligible. Never follow a row by name.
     func requestedRace(in candidates: [PersonalRace], profile: EngineerRequest?, now: Date = .now) -> PersonalRace? {
         guard let request = waitingFor, !request.waitsForNextHeat else { return nil }
@@ -111,6 +131,7 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
 
     func start(_ race: PersonalRace, automatically: Bool = false, selected: Bool = false) {
         guard settings.enabled, race.canStartEngineer else { return }
+        let prepared = !selected && waitingFor?.scope == race.scope ? timingPilot : nil
         // Preserve the output opened before lock. Reopening it in the background can fail.
         let continuing = waitingFor?.scope == race.scope && active && (!selected || waitingFor?.waitsForNextHeat == true)
         if continuing {
@@ -119,6 +140,7 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
         } else {
             reset()
         }
+        timingPilot = prepared
         followsSelection = selected
         stoppedHeats[race.id] = nil
         startedAutomatically = automatically
@@ -166,6 +188,7 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
             issue = prepareAudio()
         }
         if entry == nil {
+            timingPilot = nil
             sessionID = UUID()
             player?.clearVocabulary()
             journal.record("End: \(race.map { String(describing: $0.race.phase(at: $0.received)) } ?? "timing timeout")")
@@ -182,6 +205,7 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
     }
 
     func reset() {
+        timingPilot = nil
         journal.audioBlock(nil)
         if waitingFor != nil { journal.record("Grid: waiting ended") }
         sessionID = UUID()

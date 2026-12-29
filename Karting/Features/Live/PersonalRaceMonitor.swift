@@ -100,7 +100,8 @@ final class PersonalRaceMonitor {
             verified = primoMatch?.reference
         }
         let person = scope.signedIntoActivityBox ? library.account(on: track)?.id : nil
-        let identity = PersonalRace.Identity(person: person, archive: library.myProfile(on: track)?.reference,
+        let archive = library.myProfile(on: track)?.reference ?? engineer.timingReference(on: track, owner: person, library: library)
+        let identity = PersonalRace.Identity(person: person, archive: archive,
                                              verifiedPrimo: verified, portraits: model.racePortraits)
         guard let driver = PersonalRace.match(in: race, track: track, origin: origin, links: model.links,
                                               identity: identity) else { return nil }

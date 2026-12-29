@@ -82,6 +82,11 @@ final class PilotLibrary {
                                  selected: legacyProfile(on: track), links: (saved.links ?? []) + (automaticLinks[track] ?? []))
     }
 
+    // Read only previous results. This does not create a profile link or change the user's link preferences.
+    func timingRecords(on track: RaceTrack, owner: String) async -> [ActivityBoxPilotRanking] {
+        await cache.timingRecords(on: track, owner: owner)
+    }
+
     func legacyProfile(on track: RaceTrack) -> Pilot? { saved.myProfiles.first { $0.reference.track == track } }
 
     func hasActivityBoxSession(on track: RaceTrack) -> Bool { signedInTracks.contains(track) }
@@ -352,6 +357,22 @@ struct PilotIndexCache {
 
     func loadIndex(on track: RaceTrack) -> PilotResultIndex? {
         read("results", track: track, limit: Self.resultLimit)
+    }
+
+    // The per-club index predates the optional scope field. Decode only ranking rows,
+    // keeping other drivers in the same slots so the matcher can reject conflicts.
+    func timingRecords(on track: RaceTrack, owner: String) async -> [ActivityBoxPilotRanking] {
+        struct Rankings: Decodable {
+            let scope: RaceTrack?
+            let rankings: [PilotResultIndex.Result]
+        }
+        guard !Task.isCancelled, let rows: Rankings = read("results", track: track, limit: Self.resultLimit),
+              rows.scope == nil || rows.scope == track else { return [] }
+        let dates = Set(rows.rankings.lazy.filter { $0.personID == owner }.map(\.date)).sorted(by: >).prefix(2)
+        return rows.rankings.filter { dates.contains($0.date) }.map {
+            ActivityBoxPilotRanking(position: 0, participant: $0.name, profileID: .init($0.personID), kart: $0.kart,
+                                    date: $0.date.formatted(.iso8601), score: ArchiveTime.formatted($0.lap))
+        }
     }
 
     func loadLinks(on track: RaceTrack) -> [PilotLink] {
