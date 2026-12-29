@@ -87,7 +87,7 @@ struct ClubLiveFeeds: View {
                 guard !demo.active else { return }
                 let accounts = services.activityBoxAccounts
                 await monitor.engineer.prepareTimingPilot(library: library, archive: services.archive) { track in
-                    try? await accounts.pilotRankings(on: track, period: .week)
+                    try? await accounts.engineerRankings(on: track)
                 }
             }
             // Publish a manual start before the driver locks the phone, without

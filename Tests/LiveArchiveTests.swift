@@ -188,6 +188,17 @@ struct LiveArchiveTests {
 }
 
 struct EngineerPreviousPilotTests {
+    private struct Feed: LiveTimingSource {
+        let origin: LiveTimingOrigin
+        let race: LiveRace
+
+        func listen(to track: RaceTrack, onEvent: @escaping @Sendable (LiveTimingEvent) async throws -> Void) async throws {
+            try await onEvent(.connected(origin))
+            try await onEvent(.update(receivedAt: .now, race: race))
+            try await Task.sleep(for: .seconds(30))
+        }
+    }
+
     // The public archive has its own driver IDs and no Activity Box account ID.
     private struct Archive: RaceArchive {
         let circuit = DemoCircuit(now: Date(timeIntervalSince1970: 1_767_225_600))
@@ -310,12 +321,20 @@ struct EngineerPreviousPilotTests {
             LiveDriver(id: "42", name: "Nova", kart: "3", bestLap: 32010),
             LiveDriver(id: "41", name: "Nova", kart: "9", bestLap: 32005)
         ])
-        var links = LiveBoardLinks()
-        links.update(primary: race, secondary: board, track: .premium)
-        let identity = PersonalRace.Identity(person: "100", archive: reference)
-        let matched = try #require(PersonalRace.match(in: race, track: .premium, origin: .activityBox, links: links, identity: identity))
-        #expect(matched.id == row.id)
-        engineer.start(PersonalRace(scope: scope, driver: matched, race: race, origin: .activityBox, received: .now))
+        // Drive the background monitor with two independent feeds. Neither primary row
+        // has a person ID, and the same nickname appears twice in reverse order.
+        let monitor = PersonalRaceMonitor(engineer: engineer)
+        let model = monitor.board(.premium)
+        let primary = Task { await model.watch(scope: scope, source: Feed(origin: .activityBox, race: race), engineer: engineer) }
+        defer { primary.cancel(); monitor.disconnect() }
+        for _ in 0..<100 where model.race == nil { try await Task.sleep(for: .milliseconds(20)) }
+        try #require(model.race != nil)
+        monitor.enterBackground(library: library, primo: PrimoSession())
+        let secondary = Task { await model.watchPublicBoard(scope: scope, source: Feed(origin: .standard, race: board)) }
+        defer { secondary.cancel() }
+        for _ in 0..<250 where engineer.entry == nil { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(engineer.entry?.driver.id == row.id)
+        #expect(!engineer.startedAutomatically)
         #expect(engineer.waitingSessionID == nil)
         #expect(engineer.timingPilot?.archive.reference == reference)
         engineer.stop()
