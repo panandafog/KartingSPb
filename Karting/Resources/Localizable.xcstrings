@@ -10416,17 +10416,6 @@
         }
       }
     },
-    "Показать расписание" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show opening hours"
-          }
-        }
-      }
-    },
     "Часы работы" : {
       "extractionState" : "manual",
       "localizations" : {

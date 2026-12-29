@@ -82,6 +82,14 @@ struct ClubLiveFeeds: View {
                     await monitor.board(track).watchEngineerIdentity(accounts: services.activityBoxAccounts, engineer: monitor.engineer)
                 }
             }
+            // Restart the lookup even when a quick stop and restart leaves the club unchanged.
+            .task(id: monitor.engineer.waitingSessionID) {
+                guard !demo.active else { return }
+                let accounts = services.activityBoxAccounts
+                await monitor.engineer.prepareTimingPilot(library: library, archive: services.archive) { track in
+                    try? await accounts.engineerRankings(on: track)
+                }
+            }
             // Publish a manual start before the driver locks the phone, without
             // waiting for the next three-second board poll.
             .task(id: MonitorKey(phase: phase, session: demo.active ? nil : monitor.engineer.sessionID)) {

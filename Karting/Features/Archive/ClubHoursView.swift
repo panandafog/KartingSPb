@@ -23,35 +23,11 @@ struct ClubHoursView: View {
         } label: {
             LabeledContent("Часы работы", value: todayHours)
         }
-        .disclosureGroupStyle(ClubHoursDisclosureStyle())
     }
 
     private var todayHours: String {
         guard !failedHours, let hours, let today = hours.days.first(where: { $0.isCurrent == true }) else { return "" }
         return today.displayHours(closed: hours.closed)
-    }
-}
-
-private struct ClubHoursDisclosureStyle: DisclosureGroupStyle {
-    @ScaledMetric private var iconSize: CGFloat = 14
-
-    func makeBody(configuration: Configuration) -> some View {
-        Button {
-            withAnimation { configuration.isExpanded.toggle() }
-        } label: {
-            HStack(spacing: 8) {
-                configuration.label
-                Image(systemName: configuration.isExpanded ? "chevron.down" : "chevron.forward")
-                    .font(.system(size: iconSize, weight: .semibold))
-                    .foregroundStyle(Color(uiColor: .tertiaryLabel))
-                    .frame(width: iconSize)
-                    .accessibilityHidden(true)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityHint(configuration.isExpanded ? Text("Свернуть") : Text("Показать расписание"))
-        if configuration.isExpanded { configuration.content }
     }
 }
 

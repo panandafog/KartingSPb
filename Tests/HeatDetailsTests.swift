@@ -824,9 +824,13 @@ struct ActivityBoxVenueRoutingTests {
         storage.lockPhone()
         #expect(try await client.liveEndpoint(on: .premium).subscription == "START RACE 1@premium")
         #expect(await client.racePortraits(on: .premium, startedAt: .now) != nil)
+        #expect(try await service.engineerRankings(on: .premium)?.first?.pilotID == "21")
+        await #expect(throws: ActivityBoxAccountError.storage) { try await service.pilotRankings(on: .premium, period: .week) }
+        await #expect(throws: ActivityBoxAccountError.storage) { try await service.engineerRankings(on: .revo) }
         await #expect(throws: ActivityBoxAccountError.storage) { try await client.liveEndpoint(on: .revo) }
         await #expect(throws: ActivityBoxAccountError.storage) { try await client.recentRaces(on: .premium) }
         await service.setEngineerTrack(nil)
+        await #expect(throws: ActivityBoxAccountError.storage) { try await service.engineerRankings(on: .premium) }
         await #expect(throws: ActivityBoxAccountError.storage) { try await client.liveEndpoint(on: .premium) }
     }
 

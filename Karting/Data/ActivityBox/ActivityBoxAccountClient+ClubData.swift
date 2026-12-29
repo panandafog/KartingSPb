@@ -252,6 +252,14 @@ extension ActivityBoxAccountClient {
         return try await rankingRecords(on: track, query: query, dates: dates)
     }
 
+    // The phone may lock between reading ranking settings and fetching the rows.
+    // Only the active engineer's club has a live session while Keychain is locked.
+    func engineerRankings(on track: RaceTrack) async throws -> [ActivityBoxPilotRanking]? {
+        try await Self.$timingRead.withValue(true) {
+            try await pilotRankings(on: track, period: .week)
+        }
+    }
+
     func racePortraits(on track: RaceTrack, startedAt: Date) async -> ActivityBoxRacePortraits? {
         await Self.$timingRead.withValue(true) {
             await livePortraits(on: track, startedAt: startedAt)
