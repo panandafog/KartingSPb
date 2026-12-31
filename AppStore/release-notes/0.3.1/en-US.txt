@@ -1,0 +1,1 @@
+Primo Karting results now show kart numbers when driver names are missing. You can still check the standings and compare lap and sector times when the club publishes them.

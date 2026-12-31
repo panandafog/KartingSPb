@@ -5,7 +5,7 @@
 | Field | Value |
 | --- | --- |
 | Name | Karting SPb |
-| Version / Build | 0.3.0 / 20 |
+| Version / Build | 0.3.1 / 22 |
 | Bundle ID | `com.panandafog.karting` |
 | Platforms | iPhone and iPad, iOS 17 or later |
 | Primary category | Sports |
@@ -83,7 +83,7 @@ To try the local demo, tap the club name above the tab bar, choose PitStop Premi
 
 The demo uses fictional drivers and a race replay. Try Live, Club > My races, Rankings and Profile. The QR code is a sample. Edits stay local. The demo does not sign in to a club, retrieve orders, update widgets or run live voice tracking. Tap Demo · Exit to return to the real clubs.
 
-Version 0.3.0 adds Home Screen widgets, direct kart comparisons and new race engineer options. To try the audio without a race, open Profile > Settings > Race Engineer and tap Play sample. Choose Russian to try the two built-in voices and five speaking styles.
+Version 0.3.1 shows Primo Karting results by kart number when the club omits driver names. Open a race from the Club tab to see the standings and any available laps and sectors.
 
 Outside Demo Mode, connect headphones and tap the headphones button in Live during a race to follow a driver. Live Activities show the waiting state and race progress. Background audio supports spoken updates while the screen is locked, including the wait for a race to begin. Timing updates depend on the club feed and connectivity.
 ```
@@ -142,7 +142,7 @@ Outside Demo Mode, connect headphones and tap the headphones button in Live duri
 
 В деморежиме доступны вымышленные профили и повтор гонки. Откройте «Сейчас», «Клуб» → «Мои заезды», «Рейтинг» и «Профиль». QR-код демонстрационный. Правки остаются на устройстве. Деморежим не подключается к аккаунтам клубов, не открывает реальные заказы, не обновляет виджеты и не запускает голосовое сопровождение. Для выхода нажмите «Демо · Выйти».
 
-В версии 0.3.0 появились виджеты для экрана «Домой», прямое сравнение картов и новые настройки гоночного инженера. Чтобы проверить голос без заезда, откройте «Профиль» → «Настройки» → «Гоночный инженер» и нажмите «Прослушать пример». Для русского языка доступны два встроенных голоса и пять стилей речи.
+В версии 0.3.1 результаты Primo Karting отображаются по номерам картов, если клуб не указал имена пилотов. Откройте заезд на вкладке «Клуб», чтобы посмотреть итоговые позиции и доступные времена кругов и секторов.
 
 Вне деморежима подключите наушники, откройте «Сейчас» во время заезда и нажмите на значок наушников, чтобы выбрать пилота. В Live Activity видны ожидание старта и ход заезда. Фоновое аудио нужно для голосовых объявлений при заблокированном экране, в том числе при ожидании старта. Доступность данных зависит от табло клуба и связи.
 ```
