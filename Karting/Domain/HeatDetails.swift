@@ -1,6 +1,16 @@
 import KartingCore
 import Foundation
 
+extension DriverResult {
+    var resultLabel: String {
+        if let publishedName { return publishedName.localizedDriverName }
+        return kart.map { String(localized: "Карт №\($0)") } ?? String(localized: "Без имени")
+    }
+
+    // The label already includes the kart number for anonymous results.
+    var secondaryKart: String? { publishedName == nil ? nil : kart }
+}
+
 extension ResultFact {
     var localizedLabel: String { label.localizedResultText }
 

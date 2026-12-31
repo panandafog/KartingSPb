@@ -15,7 +15,13 @@ struct DriverResultRow: View {
                 .frame(minWidth: 22, alignment: .leading)
                 .accessibilityLabel(String(localized: "Место \(result.position ?? String(localized: "не указано"))"))
             Group {
-                if pilot.track == .primo {
+                if result.publishedName == nil {
+                    Image(systemName: "steeringwheel")
+                        .font(.title2)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 28, height: 28)
+                        .accessibilityHidden(true)
+                } else if pilot.track == .primo {
                     PrimoMemberPortrait(name: pilot.name, finish: PilotRaceMatch.Finish(result), size: 28)
                 } else {
                     ActivityBoxPortrait(pilot: pilot.identity.activityBox, size: 28)
@@ -24,7 +30,7 @@ struct DriverResultRow: View {
             .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    Text(pilot.name.localizedDriverName)
+                    Text(result.resultLabel)
                     if pilot.isMe { Text("Вы").font(.caption).foregroundStyle(.tint) }
                 }
                 if showsPrimoPortrait { DataSourceNotice(.apexPhoto) }
@@ -39,7 +45,7 @@ struct DriverResultRow: View {
                         .foregroundStyle(.secondary)
                 }
                 HStack(spacing: 8) {
-                    if let kart = result.kart { Text("Карт №\(kart)") }
+                    if let kart = result.secondaryKart { Text("Карт №\(kart)") }
                     if let laps = result.laps { Text("Кругов: \(laps)") }
                 }
                 .font(.subheadline)

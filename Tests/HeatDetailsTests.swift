@@ -302,6 +302,50 @@ struct HeatDetailsTests {
         #expect(HeatChartData(drivers: results.drivers).metrics.isEmpty)
     }
 
+    private struct PrimoArchiveTransport: HTTPTransport {
+        func data(for request: URLRequest, retry: Bool) async throws -> Data {
+            let header = #"<p class="session-sub">Track — <time datetime="2026-01-03T08:30:00.000Z"></time></p>"#
+            let table = """
+            <div><table><tr><th>Pos.</th><th>Driver</th><th>Kart</th><th>Best lap</th><th>S1</th></tr>
+            <tr><td>1</td><td></td><td>12</td><td>28.016</td><td>9.101</td></tr>
+            <tr><td>2</td><td>Blue</td><td>7</td><td>29.005</td><td>9.122</td></tr></table></div>
+            """
+            switch request.url {
+            case PrimoArchiveParser.url:
+                return Data((#"<h3><a href="/en/results/primo-karting/18">Race</a></h3>"# + header + table).utf8)
+            case PrimoArchiveParser.url.appending(path: "18"):
+                return Data(("<h1>Race</h1>" + header + "<h2>Final classification</h2>" + table).utf8)
+            case PrimoArchiveParser.replayURL(18):
+                return Data(#"{"frames":[{"rows":[{"kart_no":"12","driver":null,"laps":2,"last_lap":"28.016","s1":"9.101"}]}]}"#.utf8)
+            default:
+                throw URLError(.unsupportedURL)
+            }
+        }
+    }
+
+    @Test
+    func primoKartLabelIsConfinedToPresentation() async throws {
+        let transport = PrimoArchiveTransport()
+        let archive = RaceArchiveRepository(http: transport)
+        let page = try await archive.history(track: .primo, before: nil)
+        let heat = try #require(page.days.first?.heats.first)
+        #expect(heat.driverCount == 2)
+        let results = try await archive.results(track: .primo, heat: heat)
+        let kart = try #require(results.fastestDriver)
+        let number = "12"
+        let label = String(localized: "Карт №\(number)")
+        #expect(kart.resultLabel == label && kart.secondaryKart == nil)
+        #expect(kart.kartProfile?.id == 12 && kart.bestLapNumber == 2)
+        #expect(kart.profile == nil && PilotRaceMatch.Finish(kart) == nil)
+        let chart = try #require(HeatChartData(drivers: results.drivers).drivers.first)
+        #expect(chart.name == label && chart.kart == nil)
+        let sectors = try #require(HeatChartData.publishedSectorComparison(results.drivers).first)
+        #expect(sectors.readings.map(\.name) == [label, "Blue"])
+        #expect(sectors.readings.map(\.kart) == [nil, "7"])
+        let records = try await PrimoRecords(http: transport).results()
+        #expect(records.recentRosters.flatMap(\.names) == ["Blue"])
+    }
+
     @Test
     func primoMobileHistoryKeepsResultAndMemberIDsSeparateForNamesakes() {
         let html = """
