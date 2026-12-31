@@ -173,7 +173,7 @@ struct HeatResultsView: View {
                     ForEach(details.highlights) { ResultFactRow(fact: $0) }
                     if !details.highlights.contains(where: { $0.label == "Лучший круг" }),
                        let fastest = details.fastestDriver, let best = fastest.bestLap {
-                        ResultFactRow(fact: ResultFact(label: "Лучший круг", value: fastest.name,
+                        ResultFactRow(fact: ResultFact(label: "Лучший круг", value: fastest.resultLabel,
                                                       comparison: bestLapCaption(time: best, lap: fastest.bestLapNumber)))
                     }
                 }
@@ -181,10 +181,7 @@ struct HeatResultsView: View {
             if activityBoxRace != nil { RacePaceComparison(details: details, portrait: portrait) }
             chartsLink(details, portrait: portrait)
             Section("Результаты") {
-                if details.drivers.isEmpty {
-                    Text("Нет результатов")
-                        .foregroundStyle(.secondary)
-                }
+                resultNotice(details)
                 ForEach(rows) { row in
                     let result = row.result
                     NavigationLink {
@@ -222,14 +219,28 @@ struct HeatResultsView: View {
         }
     }
 
+    @ViewBuilder
+    private func resultNotice(_ details: RaceResultPresentation) -> some View {
+        if details.drivers.isEmpty {
+            Text("Нет результатов").foregroundStyle(.secondary)
+        } else if details.source == .kartCenterArchive,
+                  details.drivers.contains(where: { $0.publishedName == nil && !$0.lapResults.isEmpty }) {
+            Text("Круги без имени пилота сгруппированы по номеру карта. После смены карта лучшее время в итогах может отличаться.")
+                .font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+
     private func bestKart(_ result: DriverResult) -> String? {
         ActivityBoxKartRecord.kartNumber(result.kartForBestLap) ?? archiveKarts[result.id]
     }
 
     private func pilot(for result: DriverResult, in race: RaceResultPresentation) -> PilotPresentation {
+        guard let name = result.publishedName else {
+            return PilotPresentation(name: "", track: race.summary.track, identity: PilotIdentity(archive: nil, activityBox: nil), isMe: false)
+        }
         let archive = result.profile.map { Pilot(reference: $0, name: result.name, nickname: result.nickname) } ?? archivePilots[result.id]
         let portraits = racePortraits?.startedAt == race.summary.startedAt ? racePortraits : nil
-        return .resolve(name: result.name, on: race.summary.track, library: library, archive: archive,
+        return .resolve(name: name, on: race.summary.track, library: library, archive: archive,
                         personID: result.activityBoxPersonID, matchingPersonalResult: result.id == race.personalDriverID,
                         racePortraits: portraits, kart: bestKart(result), bestLap: ArchiveTime.milliseconds(result.bestLap),
                         nickname: result.nickname)

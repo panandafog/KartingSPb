@@ -87,7 +87,7 @@ struct HeatChartData {
                 (number, Self.segments(Self.points(result.lapResults, metric: .sector(number))))
             })
             guard !positions.isEmpty || !times.isEmpty || !sectors.isEmpty else { return nil }
-            return Driver(id: result.id, name: result.name.localizedDriverName, kart: result.kart, colorIndex: index,
+            return Driver(id: result.id, name: result.resultLabel, kart: result.secondaryKart, colorIndex: index,
                           positions: Self.segments(positions), cleanTimes: Self.segments(clean), allTimes: Self.segments(times), sectors: sectors)
         }
         drivers = chartDrivers
@@ -122,7 +122,7 @@ struct HeatChartData {
             let readings = drivers.compactMap { driver -> PublishedSector.Reading? in
                 let fact = driver.facts.first { $0.label == "S\(number)" }
                 guard let time = ArchiveTime.milliseconds(fact?.value), time > 0 else { return nil }
-                return .init(id: driver.id, name: driver.name.localizedDriverName, kart: driver.kart, time: time)
+                return .init(id: driver.id, name: driver.resultLabel, kart: driver.secondaryKart, time: time)
             }.sorted { ($0.time, $0.id) < ($1.time, $1.id) }
             return readings.count > 1 ? .init(id: number, readings: readings) : nil
         }

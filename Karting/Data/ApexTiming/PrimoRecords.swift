@@ -14,7 +14,10 @@ struct PrimoRecords {
         let sessions = page.flatMap { try? PrimoArchiveParser.parseSessions($0) } ?? []
         try Task.checkCancellation()
         guard !groups.isEmpty || !sessions.isEmpty else { throw ArchiveError.server }
-        let rosters = sessions.map { PrimoPublicResults.Roster(heat: $0.heat, names: $0.drivers.map(\.name)) }
+        let rosters = sessions.compactMap { session -> PrimoPublicResults.Roster? in
+            let names = session.drivers.compactMap(\.publishedName)
+            return names.isEmpty ? nil : .init(heat: session.heat, names: names)
+        }
         return PrimoPublicResults(records: groups, recentRosters: rosters)
     }
 }
