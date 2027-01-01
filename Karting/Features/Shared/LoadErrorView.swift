@@ -283,7 +283,7 @@ struct LoadingStyleSettings: View {
 
     var body: some View {
         Form {
-            Picker("Анимация загрузки", selection: Binding(get: { diagnostics.style }, set: diagnostics.setStyle)) {
+            Picker("Анимация загрузки", selection: Binding(get: { diagnostics.style }, set: { diagnostics.setStyle($0) })) {
                 ForEach(LoadingStyle.allCases, id: \.self) { item in
                     Text(item.title).tag(item)
                 }

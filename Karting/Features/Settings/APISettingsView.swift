@@ -172,9 +172,9 @@ struct APISettingsView: View {
 
     private var diagnosticControls: some View {
         Section {
-            Toggle("Show debug options", isOn: Binding(get: { diagnostics.enabled }, set: diagnostics.setEnabled))
+            Toggle("Show debug options", isOn: Binding(get: { diagnostics.enabled }, set: { diagnostics.setEnabled($0) }))
                 .id("diagnosticTools")
-            Toggle("Показывать источники данных", isOn: Binding(get: { diagnostics.sources }, set: diagnostics.setSources))
+            Toggle("Показывать источники данных", isOn: Binding(get: { diagnostics.sources }, set: { diagnostics.setSources($0) }))
             if diagnostics.enabled {
                 Button("Показать тестовый баннер", systemImage: "bell.badge") {
                     monitor.bannerPreviewTrack = monitor.testPilot?.id ?? track
