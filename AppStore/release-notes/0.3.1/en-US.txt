@@ -1,1 +1,2 @@
-Primo Karting results now show kart numbers when driver names are missing. You can still check the standings and compare lap and sector times when the club publishes them.
+- Primo Karting results now show kart numbers when driver names are missing. You can still check the standings and compare lap and sector times when the club publishes them.
+- To troubleshoot an issue, tap Version ten times in Settings. You can enable diagnostics and copy a report to share with support. Diagnostics are off by default.
