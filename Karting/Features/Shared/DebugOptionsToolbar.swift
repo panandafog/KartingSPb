@@ -1,4 +1,3 @@
-#if DEBUG
 import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
@@ -11,7 +10,8 @@ struct DebugOptionsToolbar: ViewModifier {
     @State private var saving = false
     @State private var document: DebugText?
     @State private var exporting = false
-    @AppStorage("showsDebugOptions") private var showsDebugOptions = false
+    @Environment(DebugOptions.self) private var diagnostics: DebugOptions?
+    private var showsDebugOptions: Bool { diagnostics?.enabled == true }
     @State private var attempt = 0
     @State private var loading = false
     @State private var copied = false
@@ -140,4 +140,3 @@ struct DebugText: FileDocument {
         FileWrapper(regularFileWithContents: Data(text.utf8))
     }
 }
-#endif

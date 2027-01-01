@@ -9394,6 +9394,28 @@
         }
       }
     },
+    "При включении диагностики журнал инженера сохраняется на устройстве. Если скрыть раздел, журнал удалится." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enabling diagnostics saves the race engineer log on this device. Hiding this section clears the log."
+          }
+        }
+      }
+    },
+    "Скрыть настройки диагностики" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide debug options"
+          }
+        }
+      }
+    },
     "Сменить пилота" : {
       "extractionState" : "manual",
       "localizations" : {

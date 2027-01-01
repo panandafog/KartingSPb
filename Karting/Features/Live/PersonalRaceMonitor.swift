@@ -15,20 +15,31 @@ final class PersonalRaceMonitor {
     }
 
     func board(_ track: RaceTrack) -> LiveTimingModel {
-        #if DEBUG
         if simulation?.scope.track == track, let testBoard { return testBoard }
-        #endif
         // Constructed from all cases above.
         return boards[track]!
     }
 
-    #if DEBUG
     var bannerPreviewTrack: RaceTrack?
     private(set) var testPilot: PersonalRace?
+    var nextHeatTestID: UUID?
     private var clearTestActivity = false
     private(set) var simulation: EngineerTestRace?
     private var testBoard: LiveTimingModel?
+    #if DEBUG
     private var testTaskReady = false
+    #endif
+
+    func stopDiagnostics() {
+        bannerPreviewTrack = nil
+        stopPilotTest()
+        if engineer.waitingFor?.waitsForNextHeat == true || nextHeatTestID == engineer.sessionID {
+            resetEngineer()
+        }
+        nextHeatTestID = nil
+        engineer.playback = .automatic
+        for board in boards.values { board.clearDiagnostics() }
+    }
 
     func startSimulation(on track: RaceTrack, audioOnly: Bool = EngineerTestRace.defaultAudioOnly, delay: TimeInterval = 0) {
         guard testPilot == nil, engineer.entry == nil, engineer.waitingFor == nil else { return }
@@ -73,28 +84,23 @@ final class PersonalRaceMonitor {
         current = nil
         clearTestActivity = true
     }
-    #endif
 
     private func candidate(_ track: RaceTrack, library: PilotLibrary, primo: PrimoSession) -> PersonalRace? {
         let model = board(track)
-        #if DEBUG
         if let simulation {
             guard simulation.scope.track == track else { return nil }
             let sample = simulation.sample(at: .now)
             model.simulate(sample)
             guard sample.race.flag != .waiting else { return nil }
         }
-        #endif
         guard let scope = model.scope, let origin = model.origin, let race = model.race,
               model.hasRecentTiming, let received = model.lastSnapshotAt,
               race.hasFreshStandings(receivedAt: received, at: .now) else { return nil }
-        #if DEBUG
         if let testPilot {
             guard var entry = testPilot.selectedUpdate(scope: scope, race: race, origin: origin, received: received) else { return nil }
             entry.lapInterval = model.lapInterval(for: entry.driver)
             return entry
         }
-        #endif
         var verified: PrimoLiveDriverReference?
         if track == .primo, case .signedIn(let ranking) = primo.status, ranking.memberID == primoMatch?.member {
             verified = primoMatch?.reference
@@ -110,9 +116,7 @@ final class PersonalRaceMonitor {
     }
 
     private func profile(for request: EngineerRequest, library: PilotLibrary, primo: PrimoSession) -> EngineerRequest? {
-        #if DEBUG
         if simulation?.scope == request.scope, request.profile == .simulation { return request }
-        #endif
         return EngineerRequest.own(in: board(request.scope.track).scope ?? request.scope, library: library, primo: primo)
     }
 
@@ -270,9 +274,7 @@ final class PersonalRaceMonitor {
 
     @discardableResult
     func startWaitingRace(_ sample: PersonalRace?, profile: EngineerRequest?) -> Bool {
-        #if DEBUG
         if engineer.waitingFor?.waitsForNextHeat == true { return startNextHeatIfReady() }
-        #endif
         guard let match = engineer.requestedRace(in: [sample].compactMap({ $0 }), profile: profile) else { return false }
         current = match
         startEngineer(for: match)
@@ -280,9 +282,7 @@ final class PersonalRaceMonitor {
     }
 
     func disconnect() {
-        #if DEBUG
         stopPilotTest()
-        #endif
         resetEngineer()
         endBackgroundWork(resuming: true)
     }
@@ -394,7 +394,6 @@ extension PersonalRaceMonitor {
                         < (second.race.latestTiming?.date ?? second.race.startedAt ?? second.received)
                 }
             }
-            #if DEBUG
             if UIApplication.shared.applicationState == .active { startNextHeatIfReady() }
             if testPilot != nil {
                 if let current { testPilot = current } else if engineer.entry == nil && engineer.waitingFor == nil { stopPilotTest() }
@@ -404,7 +403,6 @@ extension PersonalRaceMonitor {
                 await publisher.refresh(nil, immediately: true)
                 guard !Task.isCancelled else { return }
             }
-            #endif
             let finish = updateForegroundEngineer()
             if let current, UIApplication.shared.applicationState == .active, requested != nil || engineer.shouldAutoStart(current) {
                 startEngineer(for: current, automatically: requested == nil)

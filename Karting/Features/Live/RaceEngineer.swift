@@ -29,19 +29,15 @@ final class RaceEngineer: NSObject, AVSpeechSynthesizerDelegate {
     private let audio: EngineerAudioSession
     private let journal: EngineerJournal
     private let player: EngineerSpeechPlayer?
-    #if DEBUG
     enum Playback { case automatic, buffered, system }
     var playback = Playback.automatic
     var speechReady: Bool { player?.ready == true }
     var speechUnavailable: Bool { player?.unavailable == true }
-    #endif
     private var hasSession: Bool { entry != nil || waitingFor != nil }
     var monitoredTrack: RaceTrack? { entry?.id ?? waitingFor?.scope.track }
     var outputRunning: Bool { player?.outputRunning == true }
     private var usePreparedSpeech: Bool {
-        #if DEBUG
         if playback != .automatic { return playback == .buffered }
-        #endif
         return true
     }
     private(set) var issue: String?
@@ -393,12 +389,10 @@ extension RaceEngineer {
                 current = token
                 return nil
             }
-            #if DEBUG
             if playback == .buffered {
                 if entry == nil { releaseAudio() }
                 return String(localized: "Не удалось воспроизвести объявление.")
             }
-            #endif
             journal.record("PCM: falling back to system speech")
         }
         return speakDirectly(text)

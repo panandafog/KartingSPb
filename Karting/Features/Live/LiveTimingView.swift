@@ -54,11 +54,9 @@ struct LiveTimingView: View {
                         (personal.canStartEngineer || monitor.engineer.entry != nil) {
                         RaceVoiceControls(monitor: monitor, race: personal, showingSettings: $showingEngineerSettings)
                     }
-                    #if DEBUG
                     if monitor.testPilot != nil {
                         Button("Остановить проверку", systemImage: "stop.circle") { monitor.stopPilotTest() }
                     }
-                    #endif
                 }
             } else if let active = monitor.engineer.entry {
                 Section {
@@ -87,7 +85,6 @@ struct LiveTimingView: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
-                #if DEBUG
                 if monitor.simulation?.scope.track != track {
                     if model.scope == scope, let origin = model.origin {
                         DataSourceNotice(DataSource.live(on: track, origin: origin))
@@ -95,7 +92,6 @@ struct LiveTimingView: View {
                         DataSourceNotice(.apexLive)
                     }
                 }
-                #endif
             }
 
             if race == nil && (model.scope != scope || model.connection == .connecting) {
@@ -179,11 +175,9 @@ struct LiveTimingView: View {
             DriverDisplay(model: monitor.board(personal.scope.track), scope: personal.scope, initial: personal.target)
         }
         .fullScreenCover(item: $display) { DriverDisplay(model: model, scope: scope, initial: $0.target) }
-        #if DEBUG
         .modifier(DebugOptionsToolbar(report: {
             await model.exportReport(for: scope, accounts: services.activityBoxAccounts)
         }, allowsSaving: true, filename: "Live-Timing.txt"))
-        #endif
         .navigationDestination(for: LivePilotDestination.self) { destination in
             switch destination {
             case .timingProfile(let reference, let name):

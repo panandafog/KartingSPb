@@ -25,6 +25,7 @@ struct KartingApp: App {
     private var archiveSelection: Binding<ArchiveAPI> { .constant(.activityBox) }
     #endif
     @State private var services = AppServices.live
+    @State private var diagnostics = DebugOptions()
     #if DEBUG && targetEnvironment(simulator)
     @State private var demoSession: DemoSession? = StoreScene.selected == nil ? nil : DemoSession()
     #else
@@ -54,6 +55,8 @@ struct KartingApp: App {
                     .task { await resetLocalData() }
             } else {
                 content
+                    .environment(diagnostics)
+                    .environment(\.loadingStyle, diagnostics.loadingStyle)
                     .environment(\.appServices, services)
                     .environment(\.demo, DemoControl(active: false) {
                         demoSession = DemoSession()
@@ -71,12 +74,9 @@ struct KartingApp: App {
             try primoSession.signOut()
             try await services.clearLocalData()
             try pilots.clearLocalData()
-            #if DEBUG
-            EngineerJournal.shared.clear()
-            #endif
-            for key in [EngineerSettings.key, PersonalRace.bannerSetting, PersonalRace.activitySetting, LoadingStyle.key, "raceTrack", "archiveAPI",
-                        "showsDataSources", PilotIndexSchedule.setting,
-                        "showsDebugOptions", "kartRankingSort", "rankingCategory", "kartRankingPeriod", "pilotRankingPeriod"]
+            diagnostics.clearLocalData()
+            for key in [EngineerSettings.key, PersonalRace.bannerSetting, PersonalRace.activitySetting, "raceTrack", "archiveAPI",
+                        PilotIndexSchedule.setting, "kartRankingSort", "rankingCategory", "kartRankingPeriod", "pilotRankingPeriod"]
                 + DriverPreferences.keys {
                 UserDefaults.standard.removeObject(forKey: key)
             }
@@ -289,9 +289,7 @@ private struct RaceBannerOverlay: View {
     @State private var dismissedRace: PersonalRace.BannerID?
 
     private var bannerRace: PersonalRace? {
-        #if DEBUG
         guard monitor.bannerPreviewTrack == nil else { return nil }
-        #endif
         guard showsRaceBanner, !demo.active, let entry = monitor.current,
               entry.shouldShowBanner(visibleTrack: liveRootVisible ? selectedLiveTrack : nil,
                                      dismissed: dismissedRace) else { return nil }
@@ -300,7 +298,6 @@ private struct RaceBannerOverlay: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            #if DEBUG
             if let preview = monitor.bannerPreviewTrack {
                 PersonalRaceBanner(club: preview, kart: monitor.testPilot?.state.kart ?? "17") {
                     monitor.bannerPreviewTrack = nil
@@ -310,7 +307,6 @@ private struct RaceBannerOverlay: View {
                 }
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
-            #endif
             if let bannerRace {
                 PersonalRaceBanner(club: bannerRace.id, kart: bannerRace.state.kart) {
                     dismissedRace = bannerRace.bannerID
@@ -322,9 +318,7 @@ private struct RaceBannerOverlay: View {
             }
         }
         .animation(.easeOut(duration: 0.22), value: bannerRace?.bannerID)
-        #if DEBUG
         .animation(.easeOut(duration: 0.22), value: monitor.bannerPreviewTrack)
-        #endif
     }
 }
 

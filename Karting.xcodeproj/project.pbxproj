@@ -106,6 +106,7 @@
 		ACD34799F583599EE91E7860 /* ActivityBoxClubView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DFA175A7A842D4558C547B5 /* ActivityBoxClubView.swift */; };
 		AD12F4038E35A704AC1A53CA /* EngineerStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2A210C62C672A8FD143B6E /* EngineerStatus.swift */; };
 		ADC4B4D3B3C748228F65F231 /* PersonalRace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 036829A7DBB712CB6BB5C78E /* PersonalRace.swift */; };
+		AE0BF94E633A9EDBE19743B7 /* DebugOptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = E59A440C2275DFF28398D333 /* DebugOptions.swift */; };
 		AE551399E198D5AD4F89067C /* ClubWidgetStats.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9437171964B378FD321DDA1D /* ClubWidgetStats.swift */; };
 		AF10393391956C297BDB75A5 /* KartRankingMerge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E7E85FB74C21255A5B87F20 /* KartRankingMerge.swift */; };
 		B1D07764457A7B58BDF54465 /* LiveArchiveTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29F49C4E8898F675AA501DC1 /* LiveArchiveTests.swift */; };
@@ -124,6 +125,7 @@
 		C9CE77975E90772A7BF357DB /* ActivityBoxAccessClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DDDA28F398212AD9600BF56 /* ActivityBoxAccessClient.swift */; };
 		CA4652001148120305A5DB26 /* EngineerClipAssembly.swift in Sources */ = {isa = PBXBuildFile; fileRef = DFF4BE2149B0661391E58F0E /* EngineerClipAssembly.swift */; };
 		CA85302A5B4E34E449D871D1 /* EngineerVoiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86DD5B140A83584165D682BB /* EngineerVoiceTests.swift */; };
+		CE444E8003AEB047C75C7E5B /* DebugOptionsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E51EC041AFB8BFDCF1B7604C /* DebugOptionsTests.swift */; };
 		CEB34FE893057FD268B2F681 /* RankingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AE362581CF1D8B11B8893CB /* RankingsView.swift */; };
 		CEC08907ABA73402DBD04F0E /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 2B46B8807C95EE0253366022 /* Assets.xcassets */; };
 		D50B605B1D4FF5FEDE9100B1 /* RaceWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8FAA73651F8A7748C55B25E /* RaceWidget.swift */; };
@@ -315,6 +317,8 @@
 		E08C2F7E569115336F6F0A7D /* DriverDisplayOrientation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriverDisplayOrientation.swift; sourceTree = "<group>"; };
 		E0E5743227A384837DC467CA /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
 		E21F4077ECBC697A6D9187C9 /* GigaEdge-ru-1.m4a */ = {isa = PBXFileReference; path = "GigaEdge-ru-1.m4a"; sourceTree = "<group>"; };
+		E51EC041AFB8BFDCF1B7604C /* DebugOptionsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugOptionsTests.swift; sourceTree = "<group>"; };
+		E59A440C2275DFF28398D333 /* DebugOptions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugOptions.swift; sourceTree = "<group>"; };
 		E9FE20FA30BEBB2C8F20CB16 /* RaceEngineerSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RaceEngineerSettings.swift; sourceTree = "<group>"; };
 		EC0E94380226D42496930952 /* ActivityBoxProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityBoxProfileView.swift; sourceTree = "<group>"; };
 		ECD44CDB676D6A43F969FB8E /* EngineerVoiceCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngineerVoiceCatalog.swift; sourceTree = "<group>"; };
@@ -378,6 +382,7 @@
 			isa = PBXGroup;
 			children = (
 				DF10D5E13B6717C0409881CC /* APISettingsView.swift */,
+				E59A440C2275DFF28398D333 /* DebugOptions.swift */,
 				67C43AA7E1E1A69D771655A9 /* DriverDisplaySettings.swift */,
 				CB2A210C62C672A8FD143B6E /* EngineerStatus.swift */,
 				5E395901C656AE5FD89EB2B9 /* EngineerVoiceSettings.swift */,
@@ -609,6 +614,7 @@
 		E839F4C7FFA44E7D36CA5062 /* Tests */ = {
 			isa = PBXGroup;
 			children = (
+				E51EC041AFB8BFDCF1B7604C /* DebugOptionsTests.swift */,
 				86DD5B140A83584165D682BB /* EngineerVoiceTests.swift */,
 				BF049D63BCBC103B2F4E0035 /* HeatDetailsTests.swift */,
 				29F49C4E8898F675AA501DC1 /* LiveArchiveTests.swift */,
@@ -822,6 +828,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				CE444E8003AEB047C75C7E5B /* DebugOptionsTests.swift in Sources */,
 				CA85302A5B4E34E449D871D1 /* EngineerVoiceTests.swift in Sources */,
 				1F9EE835CAB00FDDCD6EB83E /* HeatDetailsTests.swift in Sources */,
 				B1D07764457A7B58BDF54465 /* LiveArchiveTests.swift in Sources */,
@@ -872,6 +879,7 @@
 				79835C839039647D995373D5 /* ClubStatsView.swift in Sources */,
 				5E2F400A35F2012EB78FFC3B /* ClubWidgetStats.swift in Sources */,
 				6AD84FB2D1AC1A6FCE45498E /* DataSourceNotice.swift in Sources */,
+				AE0BF94E633A9EDBE19743B7 /* DebugOptions.swift in Sources */,
 				7BBD28593C3EEF3B5CA5710F /* DebugOptionsToolbar.swift in Sources */,
 				8666CB7CA28AEFCD3700865F /* DemoAccount.swift in Sources */,
 				8A8B4F030725263EFFAC413B /* DemoCircuit.swift in Sources */,

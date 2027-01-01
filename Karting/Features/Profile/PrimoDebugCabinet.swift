@@ -1,4 +1,3 @@
-#if DEBUG
 import SwiftUI
 import WebKit
 
@@ -301,4 +300,3 @@ private extension PrimoDebugWebView {
         }
         """#
 }
-#endif

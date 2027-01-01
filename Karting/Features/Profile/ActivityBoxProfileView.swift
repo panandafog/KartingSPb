@@ -47,22 +47,8 @@ struct ActivityBoxProfileView: View {
             }
         }
         .navigationTitle("Профиль")
-        #if DEBUG
         .modifier(DebugOptionsToolbar(report: { await services.activityBoxAccounts.raceLicenseDebugReport(on: track) },
                                       primaryAction: phoneSignInButton))
-        #else
-        .toolbar {
-            if let phoneSignInButton {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        phoneSignInButton
-                    } label: {
-                        Label("Параметры экрана", systemImage: "ellipsis.circle")
-                    }
-                }
-            }
-        }
-        #endif
         .refreshTab(id: track, every: 120) {
             if !ready || personalPilot != nil { await loadAccount(allowCache: true) }
         }

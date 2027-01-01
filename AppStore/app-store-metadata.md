@@ -85,6 +85,8 @@ The demo uses fictional drivers and a race replay. Try Live, Club > My races, Ra
 
 Version 0.3.1 shows Primo Karting results by kart number when the club omits driver names. Open a race from the Club tab to see the standings and any available laps and sectors.
 
+Outside Demo Mode, tap Version ten times in Profile > Settings to reveal Debug options. The switches start off. You can display data sources, inspect local reports and simulate a race. Hide debug options clears the diagnostic log and hides the controls.
+
 Outside Demo Mode, connect headphones and tap the headphones button in Live during a race to follow a driver. Live Activities show the waiting state and race progress. Background audio supports spoken updates while the screen is locked, including the wait for a race to begin. Timing updates depend on the club feed and connectivity.
 ```
 
@@ -143,6 +145,8 @@ Outside Demo Mode, connect headphones and tap the headphones button in Live duri
 В деморежиме доступны вымышленные профили и повтор гонки. Откройте «Сейчас», «Клуб» → «Мои заезды», «Рейтинг» и «Профиль». QR-код демонстрационный. Правки остаются на устройстве. Деморежим не подключается к аккаунтам клубов, не открывает реальные заказы, не обновляет виджеты и не запускает голосовое сопровождение. Для выхода нажмите «Демо · Выйти».
 
 В версии 0.3.1 результаты Primo Karting отображаются по номерам картов, если клуб не указал имена пилотов. Откройте заезд на вкладке «Клуб», чтобы посмотреть итоговые позиции и доступные времена кругов и секторов.
+
+Вне деморежима откройте «Профиль» → «Настройки» и десять раз нажмите на строку «Версия». Появятся выключенные переключатели диагностики. Можно показать источники данных, посмотреть локальные отчёты и запустить тестовый заезд. Кнопка «Скрыть настройки диагностики» очищает журнал и скрывает раздел.
 
 Вне деморежима подключите наушники, откройте «Сейчас» во время заезда и нажмите на значок наушников, чтобы выбрать пилота. В Live Activity видны ожидание старта и ход заезда. Фоновое аудио нужно для голосовых объявлений при заблокированном экране, в том числе при ожидании старта. Доступность данных зависит от табло клуба и связи.
 ```

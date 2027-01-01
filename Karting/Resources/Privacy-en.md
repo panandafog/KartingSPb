@@ -28,7 +28,7 @@ Signing out does not delete your account or results at the provider. To withdraw
 
 ## Data sharing
 
-The developer does not sell data or use advertising trackers. When you open directions, the map provider receives the destination. When you share results or receipts, you choose the recipient. Debug builds also allow you to copy diagnostic reports. Diagnostics may contain race times, results and technical details. Review the content before sending it.
+The developer does not sell data or use advertising trackers. When you open directions, the map provider receives the destination. When you share results or receipts, you choose the recipient. When you enable diagnostics, the app keeps a race engineer log on the device. You can copy a report and choose whether to share it. Diagnostics may contain race times, results and technical details. Review the content before sending it.
 
 ## Contact
 

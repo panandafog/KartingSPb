@@ -35,9 +35,7 @@ final class PrimoSession {
 
     init(client: PrimoBestTimesClient = .init()) { self.client = client }
 
-    #if DEBUG
     var debugBrowserCookies: [HTTPCookie] { account?.cookies.webCookies ?? [] }
-    #endif
 
     func restore() async {
         if let restoration {

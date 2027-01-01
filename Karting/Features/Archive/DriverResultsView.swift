@@ -39,7 +39,6 @@ struct DriverResultsView: View {
         return archiveMatch.pilot
     }
 
-    #if DEBUG
     private var debugReport: (@MainActor () async throws -> String)? {
         guard let race = activityBoxRace else { return nil }
         return { [services, result, track = pilot.track] in
@@ -48,7 +47,6 @@ struct DriverResultsView: View {
                                                                             observedRaces: observedRaces, archive: services.archive)
         }
     }
-    #endif
 
     var body: some View {
         List {
@@ -119,9 +117,7 @@ struct DriverResultsView: View {
         }
         .navigationTitle(result.publishedName == nil ? result.resultLabel : String(localized: "Результат заезда"))
         .navigationBarTitleDisplayMode(.inline)
-        #if DEBUG
         .modifier(DebugOptionsToolbar(report: debugReport))
-        #endif
         .task(id: archiveLookup) { [lookup = archiveLookup] in
             guard let lookup else { return }
             if pilot.identity.activityBox == nil {
