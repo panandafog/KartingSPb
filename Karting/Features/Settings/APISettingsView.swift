@@ -22,18 +22,45 @@ struct APISettingsView: View {
     @AppStorage(PilotIndexSchedule.setting) private var refreshPilotIndex = false
     @AppStorage(PersonalRace.bannerSetting) private var showsRaceBanner = true
     @AppStorage(PersonalRace.activitySetting) private var autoActivity = true
-    #if DEBUG
-    @AppStorage("showsDataSources") private var showsDataSources = false
-    @AppStorage("showsDebugOptions") private var showsDebugOptions = false
+    @Environment(DebugOptions.self) private var diagnostics
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var versionTaps = VersionTaps()
+    @State private var versionBounds = CGRect.zero
     @Environment(PersonalRaceMonitor.self) private var monitor
     @Environment(\.appServices) private var services
     @State private var retry = 0
     @State private var checks: [ActivityBoxAccessCheck] = []
     @State private var failure: String?
     @State private var loading = false
-    #endif
+
+    private var catalogueVisible: Bool {
+        api == .activityBox && (DebugOptions.developerBuild || diagnostics.enabled)
+    }
 
     var body: some View {
+        ScrollViewReader { reader in
+            settings
+                .onChange(of: diagnostics.visible) { _, visible in
+                    if visible {
+                        withAnimation { reader.scrollTo("diagnosticTools", anchor: .center) }
+                    }
+                }
+        }
+        .navigationTitle("Настройки")
+        .onChange(of: scenePhase) { versionTaps = VersionTaps() }
+        .sensoryFeedback(.success, trigger: diagnostics.visible) { _, visible in visible }
+        .task(id: catalogueVisible ? retry : nil) {
+            if catalogueVisible {
+                await checkAccess()
+            } else {
+                checks = []
+                failure = nil
+                loading = false
+            }
+        }
+    }
+
+    private var settings: some View {
         Form {
             #if DEBUG
             Section {
@@ -78,7 +105,23 @@ struct APISettingsView: View {
             Section {
                 let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
                 let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
-                LabeledContent("Версия", value: "\(version) (\(build))")
+                let row = LabeledContent("Версия", value: "\(version) (\(build))")
+                if diagnostics.visible {
+                    row
+                } else {
+                    row
+                        .contentShape(Rectangle())
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityAction { versionTapped() }
+                        .onGeometryChange(for: CGRect.self) { proxy in
+                            let frame = proxy.frame(in: .global)
+                            return frame.insetBy(dx: 0, dy: min(0, (frame.height - 44) / 2))
+                        } action: { versionBounds = $0 }
+                        .onDisappear {
+                            versionBounds = .zero
+                            versionTaps = VersionTaps()
+                        }
+                }
                 NavigationLink("О приложении") { AboutKartingView() }
                 PrivacyPolicyLink()
                 Button("Удалить данные с устройства", role: .destructive) { confirmingReset = true }
@@ -90,22 +133,8 @@ struct APISettingsView: View {
                     }
             }
 
-            #if DEBUG
-            Section("Debug options") {
-                Toggle("Show debug options", isOn: $showsDebugOptions)
-                Toggle("Показывать источники данных", isOn: $showsDataSources)
-                if showsDebugOptions {
-                    Button("Показать тестовый баннер", systemImage: "bell.badge") {
-                        monitor.bannerPreviewTrack = monitor.testPilot?.id ?? track
-                    }
-                    NavigationLink("Проверка участия в заезде") {
-                        PersonalRaceTestSettings(track: track)
-                    }
-                    NavigationLink("Анимация загрузки") { LoadingStyleSettings() }
-                }
-            }
-
-            if api == .activityBox {
+            if diagnostics.visible { diagnosticControls }
+            if catalogueVisible {
                 Section {
                     if loading {
                         LoadingIndicator("Чтение каталога трасс…")
@@ -125,17 +154,48 @@ struct APISettingsView: View {
                     Text("Проверяем, объявлены ли методы истории, табло и рейтинга. Для загрузки данных нужен вход.")
                 }
             }
-            #endif
         }
-        .navigationTitle("Настройки")
-        #if DEBUG
-        .task(id: api == .activityBox ? retry : nil) {
-            if api == .activityBox { await checkAccess() }
-        }
-        #endif
+        // A Form button can coalesce very fast taps. Observe each touch without
+        // interfering with scrolling, links or switches elsewhere in the form.
+        .simultaneousGesture(SpatialTapGesture(coordinateSpace: .global).onEnded { tap in
+            if versionBounds.contains(tap.location) {
+                versionTapped()
+            } else {
+                versionTaps = VersionTaps()
+            }
+        }, including: diagnostics.visible ? .subviews : .all)
     }
 
-    #if DEBUG
+    private func versionTapped() {
+        if versionTaps.register() { diagnostics.unlock() }
+    }
+
+    private var diagnosticControls: some View {
+        Section {
+            Toggle("Show debug options", isOn: Binding(get: { diagnostics.enabled }, set: { diagnostics.setEnabled($0) }))
+                .id("diagnosticTools")
+            Toggle("Показывать источники данных", isOn: Binding(get: { diagnostics.sources }, set: { diagnostics.setSources($0) }))
+            if diagnostics.enabled {
+                Button("Показать тестовый баннер", systemImage: "bell.badge") {
+                    monitor.bannerPreviewTrack = monitor.testPilot?.id ?? track
+                }
+                NavigationLink("Проверка участия в заезде") {
+                    PersonalRaceTestSettings(track: track)
+                }
+                NavigationLink("Анимация загрузки") { LoadingStyleSettings() }
+            }
+            #if !DEBUG
+            Button("Скрыть настройки диагностики") { diagnostics.reset() }
+            #endif
+        } header: {
+            Text("Debug options")
+        } footer: {
+            #if !DEBUG
+            Text("При включении диагностики журнал инженера сохраняется на устройстве. Если скрыть раздел, журнал удалится.")
+            #endif
+        }
+    }
+
     private func checkAccess() async {
         guard !Task.isCancelled else { return }
         loading = true
@@ -151,7 +211,6 @@ struct APISettingsView: View {
             loading = false
         }
     }
-    #endif
 }
 
 private struct AboutKartingView: View {
@@ -276,7 +335,6 @@ struct DemoSignInHint: View {
     }
 }
 
-#if DEBUG
 private struct PersonalRaceTestSettings: View {
     let track: RaceTrack
     @Environment(PersonalRaceMonitor.self) private var monitor
@@ -284,7 +342,7 @@ private struct PersonalRaceTestSettings: View {
     @State private var showingSettings = false
     @State private var prefersAudioOnly = EngineerTestRace.defaultAudioOnly
 
-    private var audioOnly: Bool { prefersAudioOnly && monitor.engineer.playback != .system }
+    private var audioOnly: Bool { !DebugOptions.developerBuild || (prefersAudioOnly && monitor.engineer.playback != .system) }
 
     var body: some View {
         @Bindable var engineer = monitor.engineer
@@ -307,8 +365,10 @@ private struct PersonalRaceTestSettings: View {
                 }
             } else if !demo.active {
                 Section {
+                    #if DEBUG
                     Toggle("Только фоновое аудио", isOn: Binding(get: { audioOnly }, set: { prefersAudioOnly = $0 }))
                         .disabled(engineer.playback == .system)
+                    #endif
                     Button("Тестовый заезд на 12 минут", systemImage: "play.circle") {
                         monitor.startSimulation(on: track, audioOnly: audioOnly)
                     }
@@ -384,4 +444,3 @@ private struct PersonalRaceTestSettings: View {
         .monospacedDigit()
     }
 }
-#endif

@@ -60,9 +60,7 @@ struct RaceEngineerSettings: View {
                 .disabled(!engineer.settings.enabled)
         }
         .navigationTitle("Гоночный инженер")
-        #if DEBUG
         .modifier(DebugOptionsToolbar(report: { EngineerJournal.shared.report }, allowsSaving: true, filename: "Race-Engineer.txt"))
-        #endif
         .navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -152,6 +150,7 @@ struct RaceVoiceControls: View {
 }
 
 struct LiveEngineerButton: View {
+    @Environment(DebugOptions.self) private var diagnostics: DebugOptions?
     let monitor: PersonalRaceMonitor
     let scope: LiveTimingModel.Scope
     @Binding var choosing: Bool
@@ -163,10 +162,8 @@ struct LiveEngineerButton: View {
                 Button("Остановить инженера", systemImage: "stop.circle.fill") { monitor.stopEngineer() }
             } else {
                 Button("Запустить инженера", systemImage: "headphones") {
-                    #if !DEBUG
-                    if monitor.engineer.waitingFor == nil, let own = monitor.current, own.scope == scope,
-                       monitor.startSelectedEngineer(own) { return }
-                    #endif
+                    if diagnostics?.allowsTestDriver != true, monitor.engineer.waitingFor == nil,
+                       let own = monitor.current, own.scope == scope, monitor.startSelectedEngineer(own) { return }
                     choosing = true
                 }
             }
@@ -206,6 +203,7 @@ struct EngineerWaitingSection: View {
 }
 
 struct EngineerPilotPicker: View {
+    @Environment(DebugOptions.self) private var diagnostics: DebugOptions?
     let monitor: PersonalRaceMonitor
     let scope: LiveTimingModel.Scope
     @Environment(\.dismiss) private var dismiss
@@ -248,8 +246,7 @@ struct EngineerPilotPicker: View {
                 let board = monitor.board(scope.track)
                 let entries = board.scope == scope ? board.engineerEntries() : []
                 personalChoice
-                #if DEBUG
-                if monitor.testPilot == nil {
+                if diagnostics?.allowsTestDriver == true, monitor.testPilot == nil {
                     if let request = monitor.engineer.waitingFor, request.scope == scope, request.waitsForNextHeat {
                         EngineerWaitingSection(request: request) { monitor.engineer.cancelWait() }
                     } else {
@@ -265,7 +262,6 @@ struct EngineerPilotPicker: View {
                         }
                     }
                 }
-                #endif
                 Section {
                     if entries.isEmpty {
                         Text("Сейчас на табло нет доступных пилотов.").foregroundStyle(.secondary)

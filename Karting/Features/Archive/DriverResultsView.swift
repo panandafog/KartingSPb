@@ -39,7 +39,6 @@ struct DriverResultsView: View {
         return archiveMatch.pilot
     }
 
-    #if DEBUG
     private var debugReport: (@MainActor () async throws -> String)? {
         guard let race = activityBoxRace else { return nil }
         return { [services, result, track = pilot.track] in
@@ -48,19 +47,11 @@ struct DriverResultsView: View {
                                                                             observedRaces: observedRaces, archive: services.archive)
         }
     }
-    #endif
 
     var body: some View {
         List {
-            Section {
-                if !pilot.isMe, let archive = matchedArchivePilot ?? pilot.identity.archive {
-                    let resolved = PilotPresentation.resolve(name: pilot.name, on: pilot.track, library: library, archive: archive,
-                                                             confirmed: pilot.identity.activityBox)
-                    PilotResultHeader(pilot: resolved, allowsSearch: allowsSearch, raceStart: raceStart)
-                    DataSourceNotice(.publicArchive)
-                } else {
-                    PilotResultHeader(pilot: pilot, allowsSearch: allowsSearch, raceStart: raceStart)
-                }
+            if result.publishedName != nil {
+                pilotSection
             }
             Section("Итоги") {
                 DataSourceNotice(source)
@@ -97,10 +88,11 @@ struct DriverResultsView: View {
                             .padding(.vertical, 8)
                     }
                     NavigationLink {
-                        HeatChartsView(title: result.name.localizedDriverName, drivers: [result], source: source,
+                        HeatChartsView(title: result.resultLabel, drivers: [result], source: source,
                                        initialMetric: .lapTime, portrait: { _ in pilot.identity.activityBox })
                     } label: {
-                        Label("Графики пилота", systemImage: "chart.xyaxis.line")
+                        Label(result.publishedName == nil ? String(localized: "Графики заезда") : String(localized: "Графики пилота"),
+                              systemImage: "chart.xyaxis.line")
                     }
                 }
             }
@@ -123,11 +115,9 @@ struct DriverResultsView: View {
                 }
             }
         }
-        .navigationTitle("Результат заезда")
+        .navigationTitle(result.publishedName == nil ? result.resultLabel : String(localized: "Результат заезда"))
         .navigationBarTitleDisplayMode(.inline)
-        #if DEBUG
         .modifier(DebugOptionsToolbar(report: debugReport))
-        #endif
         .task(id: archiveLookup) { [lookup = archiveLookup] in
             guard let lookup else { return }
             if pilot.identity.activityBox == nil {
@@ -143,6 +133,19 @@ struct DriverResultsView: View {
             } else {
                 await PilotPresentation.linkVerifiedArchiveProfile(match, matchedBy: lookup, raceID: activityBoxRace?.id,
                                                                    services: services, library: library)
+            }
+        }
+    }
+
+    private var pilotSection: some View {
+        Section {
+            if !pilot.isMe, let archive = matchedArchivePilot ?? pilot.identity.archive {
+                let resolved = PilotPresentation.resolve(name: pilot.name, on: pilot.track, library: library, archive: archive,
+                                                         confirmed: pilot.identity.activityBox)
+                PilotResultHeader(pilot: resolved, allowsSearch: allowsSearch, raceStart: raceStart)
+                DataSourceNotice(.publicArchive)
+            } else {
+                PilotResultHeader(pilot: pilot, allowsSearch: allowsSearch, raceStart: raceStart)
             }
         }
     }

@@ -4,6 +4,7 @@ import UIKit
 
 #if DEBUG
 import BackgroundTasks
+#endif
 
 // Bind the test to the board that was visible when the user armed it. A socket
 // reconnect or a different provider's identifier must not count as a new heat.
@@ -71,6 +72,8 @@ extension PersonalRaceMonitor {
         }
         guard let selected = wait.select(from: model, scope: request.scope, now: now) else { return false }
         engineer.start(selected, selected: true)
+        // Once the wait is consumed, distinguish this test from a regular manual selection.
+        if engineer.selectedEntry != nil { nextHeatTestID = engineer.sessionID }
         EngineerJournal.shared.record("Grid: random pilot selected, audio=\(engineer.outputRunning)")
         return engineer.selectedEntry != nil
     }
@@ -106,6 +109,7 @@ struct EngineerTestRace {
     }
 }
 
+#if DEBUG
 /// Fix the measurement at launch. Untimed sessions report real crossings without a target.
 struct RaceWorkProgress {
     enum Unit { case laps, seconds, untimed }

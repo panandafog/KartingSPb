@@ -86,10 +86,9 @@ struct UserProfileView: View {
 
 private struct PrimoProfileView: View {
     @Environment(PrimoSession.self) private var session
-    #if DEBUG
-    @AppStorage("showsDebugOptions") private var showsDebugOptions = false
+    @Environment(DebugOptions.self) private var diagnostics: DebugOptions?
+    private var showsDebugOptions: Bool { diagnostics?.enabled == true }
     @State private var showingDebugCabinet = false
-    #endif
     @State private var error: String?
 
     var body: some View {
@@ -112,27 +111,23 @@ private struct PrimoProfileView: View {
                     Button("Закрыть сессию Primo", role: .destructive, action: signOut)
                 }
             }
-            #if DEBUG
             if showsDebugOptions, case .signedIn = session.status {
                 Section("Debug") {
                     Button("Веб-кабинет Primo", systemImage: "ladybug") { showingDebugCabinet = true }
                 }
             }
-            #endif
             if let error {
                 Text(error).foregroundStyle(.secondary)
             }
         }
         .navigationTitle("Профиль")
         .navigationBarTitleDisplayMode(.inline)
-        #if DEBUG
         .sheet(isPresented: $showingDebugCabinet) {
             PrimoDebugCabinet(cookies: session.debugBrowserCookies)
         }
         .onChange(of: showsDebugOptions) { _, enabled in
             if !enabled { showingDebugCabinet = false }
         }
-        #endif
     }
 
     private func signOut() {

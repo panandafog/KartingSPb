@@ -85,9 +85,7 @@ struct DriverDisplay: View {
                     }
                 }
             }
-            #if DEBUG
             .modifier(DebugOptionsToolbar(report: { await debugInfo() }, allowsSaving: true))
-            #endif
             .toolbar(controls || choosing ? .visible : .hidden, for: .navigationBar)
         }
         .background(DriverDisplayOrientation(landscape: landscape && !choosing))
@@ -266,7 +264,6 @@ struct DriverDisplay: View {
         .frame(maxWidth: .infinity)
     }
 
-    #if DEBUG
     private func debugInfo() async -> String {
         let row = driver
         let stats = [row?.position, row?.laps, row?.lastLap, laps.previous, row?.bestLap, laps.delta]
@@ -279,5 +276,4 @@ struct DriverDisplay: View {
             await model.exportReport(for: scope, accounts: services.activityBoxAccounts)
         ].joined(separator: "\n")
     }
-    #endif
 }

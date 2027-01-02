@@ -44,6 +44,10 @@ make build
 
 For device builds, enable the same App Group for `Karting` and `RaceWidget`. If you use another team, register a group for your team and set its identifier in both [ClubStats.entitlements](ClubStats.entitlements) and [ClubWidgetStats.swift](Shared/ClubWidgetStats.swift). Only the selected club and display statistics are shared with the extension. The app handles profile requests.
 
+### Diagnostics
+
+In Release, go to **Profile → Settings** and tap the **Version** row ten times in succession. This reveals **Debug options**. You can turn on source labels and diagnostic tools independently. Both start off. The app remembers your choices across launches. **Hide debug options** turns both off, clears the local diagnostic log and hides the section. In Debug the section is always visible.
+
 ### Race engineer voices
 
 On iPhone, choose Russian in **Race engineer → Voice** to try five speaking styles. By default, the engineer announces the position and lap time rounded to tenths of a second. Each language remembers its own voice. The two optional Russian voices use clips generated offline with [GigaEdge TTS](https://huggingface.co/ai-sage/GigaEdge-Models/tree/d73a095e41605a0c943b3058d37b63e62c77fb5f/tts/model) ([component notices](https://huggingface.co/ai-sage/GigaEdge-Models/blob/d73a095e41605a0c943b3058d37b63e62c77fb5f/tts/model/NOTICE)). The app bundles the recordings and their indexes. It assembles announcements locally without downloading a model or sending timing data to a speech service.

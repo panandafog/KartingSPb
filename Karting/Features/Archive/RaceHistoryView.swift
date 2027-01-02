@@ -191,19 +191,15 @@ private struct MyRacesView: View {
             }
         }
         .navigationTitle("Мои заезды")
-        #if DEBUG
         .modifier(DebugOptionsToolbar(report: coverageReport))
-        #endif
         .task { await load() }
         .refreshable { await load() }
     }
 
-    #if DEBUG
     private var coverageReport: (@MainActor () async throws -> String)? {
         guard let races, !races.isEmpty else { return nil }
         return { try await PilotCoverage.report(races, on: track, services: services, library: library) }
     }
-    #endif
 
     private func load() async {
         failure = nil

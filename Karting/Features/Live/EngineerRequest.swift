@@ -7,19 +7,15 @@ struct EngineerRequest: Equatable {
         case activityBox(String)
         case archive(Int)
         case primo(String)
-        #if DEBUG
         case simulation
         case nextHeat(NextHeatWait)
-        #endif
     }
 
     let scope: LiveTimingModel.Scope
     let profile: Profile
 
     var waitsForNextHeat: Bool {
-        #if DEBUG
         if case .nextHeat = profile { return true }
-        #endif
         return false
     }
 

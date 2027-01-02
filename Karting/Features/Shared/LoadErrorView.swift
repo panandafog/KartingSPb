@@ -19,11 +19,7 @@ private struct DelayedShimmer: ViewModifier {
     var showsPlaceholderWhileWaiting = false
     @Environment(\.shimmerPhase) private var parentPhase
     @State private var ready = false
-    #if DEBUG
-    @AppStorage(LoadingStyle.key) private var style = LoadingStyle.shimmer
-    #else
-    private let style = LoadingStyle.shimmer
-    #endif
+    @Environment(\.loadingStyle) private var style
 
     func body(content: Content) -> some View {
         let waiting = parentPhase == .waiting || (parentPhase == .unset && style == .shimmer && !ready)
@@ -43,6 +39,10 @@ private struct DelayedShimmer: ViewModifier {
 
 private enum ShimmerPhase { case unset, waiting, visible }
 
+extension EnvironmentValues {
+    @Entry var loadingStyle = LoadingStyle.shimmer
+}
+
 private extension EnvironmentValues {
     @Entry var shimmerPhase = ShimmerPhase.unset
 }
@@ -51,11 +51,7 @@ private struct LoadingEffect: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.shimmerPhase) private var phase
     @Environment(\.layoutDirection) private var direction
-    #if DEBUG
-    @AppStorage(LoadingStyle.key) private var style = LoadingStyle.shimmer
-    #else
-    private let style = LoadingStyle.shimmer
-    #endif
+    @Environment(\.loadingStyle) private var style
 
     func body(content: Content) -> some View {
         // Replacing a List row's root when the delay ends restarts DelayedShimmer.
@@ -97,11 +93,7 @@ extension View {
 
 struct LoadingIndicator: View {
     let title: LocalizedStringKey
-    #if DEBUG
-    @AppStorage(LoadingStyle.key) private var style = LoadingStyle.shimmer
-    #else
-    private let style = LoadingStyle.shimmer
-    #endif
+    @Environment(\.loadingStyle) private var style
 
     init(_ title: LocalizedStringKey) {
         self.title = title
@@ -153,11 +145,7 @@ private struct TrackLoadingMark: View {
 
 private struct LoadingOverlay: View {
     let title: LocalizedStringKey
-    #if DEBUG
-    @AppStorage(LoadingStyle.key) private var style = LoadingStyle.shimmer
-    #else
-    private let style = LoadingStyle.shimmer
-    #endif
+    @Environment(\.loadingStyle) private var style
 
     var body: some View {
         ZStack {
@@ -290,13 +278,12 @@ struct LoadingProfile: View {
     }
 }
 
-#if DEBUG
 struct LoadingStyleSettings: View {
-    @AppStorage(LoadingStyle.key) private var style = LoadingStyle.shimmer
+    @Environment(DebugOptions.self) private var diagnostics
 
     var body: some View {
         Form {
-            Picker("Анимация загрузки", selection: $style) {
+            Picker("Анимация загрузки", selection: Binding(get: { diagnostics.style }, set: { diagnostics.setStyle($0) })) {
                 ForEach(LoadingStyle.allCases, id: \.self) { item in
                     Text(item.title).tag(item)
                 }
@@ -313,7 +300,6 @@ struct LoadingStyleSettings: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 }
-#endif
 
 struct LoadErrorView: View {
     let message: String

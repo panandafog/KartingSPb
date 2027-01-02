@@ -31,9 +31,7 @@ final class LiveTimingModel {
     @ObservationIgnored private var awaitingChangedStandings = false
     @ObservationIgnored private var lastGridReport = Date.distantPast
     @ObservationIgnored private var lastGridState = ""
-    #if DEBUG
     private(set) var connectionNumber = 0
-    #endif
     private var estimates = LiveLapEstimates()
     var initialLapStarts: [String: Date] { estimates.initialLapStarts }
     var typicalLapDuration: TimeInterval? { estimates.typicalLapDuration }
@@ -75,10 +73,8 @@ final class LiveTimingModel {
 
     @ObservationIgnored private var publicBoard: LiveRace?
     private var archiveStart: (heatID: String, date: Date)?
-    #if DEBUG
     @ObservationIgnored private var lastBoard: (race: LiveRace, received: Date)?
     private var diagnostics: [(date: Date, message: String)] = []
-    #endif
 
     var startedAt: Date? {
         if let archiveStart, archiveStart.heatID == archiveHeatID { return archiveStart.date }
@@ -183,9 +179,7 @@ final class LiveTimingModel {
         if self.scope != scope {
             self.scope = scope
             origin = nil
-            #if DEBUG
             diagnostics = []
-            #endif
             resetRace()
         }
         lastPacketAt = nil
@@ -254,9 +248,7 @@ final class LiveTimingModel {
                 }
                 EngineerJournal.shared.record("Timing: connected, waiting for packet")
             }
-            #if DEBUG
             connectionNumber += 1
-            #endif
             if engineer.waitingFor?.scope == scope {
                 EngineerJournal.shared.record("Grid: connected to \(origin)")
             }
@@ -287,24 +279,25 @@ final class LiveTimingModel {
                 }
                 if origin == .activityBox || scope.track == .drive { reconcile(snapshot, track: scope.track) }
                 estimates.update(snapshot, at: receivedAt)
-                #if DEBUG
-                if origin == .activityBox, !snapshot.drivers.isEmpty {
+                if EngineerJournal.shared.isEnabled, origin == .activityBox, !snapshot.drivers.isEmpty {
                     lastBoard = (snapshot, receivedAt)
                 }
-                #endif
                 race = snapshot
             }
         }
     }
 
     func recordDiagnostic(_ message: String, at date: Date = .now) {
-        #if DEBUG
+        guard EngineerJournal.shared.isEnabled else { return }
         diagnostics.append((date, message))
         if diagnostics.count > 40 { diagnostics.removeFirst() }
-        #endif
     }
 
-    #if DEBUG
+    func clearDiagnostics() {
+        diagnostics = []
+        lastBoard = nil
+    }
+
     func simulate(_ sample: PersonalRace) {
         if race?.drivers.first?.laps != sample.race.drivers.first?.laps {
             EngineerJournal.shared.record("Simulation: lap \(sample.driver.laps ?? 0)")
@@ -318,12 +311,8 @@ final class LiveTimingModel {
         race = sample.race
     }
 
-    #endif
-
     private func resetRace() {
-        #if DEBUG
         lastBoard = nil
-        #endif
         race = nil
         lastRunningChangeAt = nil
         awaitingChangedStandings = false
@@ -398,7 +387,6 @@ extension LiveTimingModel {
     }
 }
 
-#if DEBUG
 extension LiveTimingModel {
     func debugReport(for scope: Scope, at date: Date = .now) -> String {
         let current = self.scope == scope
@@ -440,4 +428,3 @@ extension LiveTimingModel {
         return header + "\n" + race.memberComparison(track: scope.track, startedAt: start, records: records, windows: windows)
     }
 }
-#endif

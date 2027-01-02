@@ -18,20 +18,15 @@ struct ClubLiveFeeds: View {
     @Environment(\.appServices) private var services
     @Environment(\.demo) private var demo
 
-    #if DEBUG
-    @AppStorage("showsDebugOptions") private var debugOptions = false
-    #endif
+    @Environment(DebugOptions.self) private var diagnostics: DebugOptions?
+    private var debugOptions: Bool { diagnostics?.enabled == true }
 
     var body: some View {
         Color.clear
             .background {
                 ForEach(RaceTrack.allCases, id: \.self) { track in
                     if phase != .background || (!monitor.backgroundFinished && (monitor.engineer.monitoredTrack ?? monitor.current?.id) == track) {
-                        #if DEBUG
                         if monitor.simulation?.scope.track != track { feed(track) }
-                        #else
-                        feed(track)
-                        #endif
                     }
                 }
             }
@@ -49,8 +44,7 @@ struct ClubLiveFeeds: View {
                 if next == .active { monitor.endBackgroundWork(resuming: true) }
                 if next == .background && !demo.active { monitor.enterBackground(library: library, primo: primo) }
             }
-            #if DEBUG
-            #if targetEnvironment(simulator)
+            #if DEBUG && targetEnvironment(simulator)
             .onAppear {
                 if ProcessInfo.processInfo.arguments.contains("--simulate-grid") {
                     monitor.startSimulation(on: selected, delay: 60)
@@ -65,11 +59,9 @@ struct ClubLiveFeeds: View {
             }
             .onChange(of: debugOptions) { _, enabled in
                 if !enabled {
-                    monitor.bannerPreviewTrack = nil
-                    monitor.stopPilotTest()
+                    monitor.stopDiagnostics()
                 }
             }
-            #endif
             .onDisappear {
                 monitor.disconnect()
                 Task { await services.activityBoxAccounts.setEngineerTrack(nil) }
@@ -133,11 +125,7 @@ struct ClubLiveFeeds: View {
         let signedIn = effective == .activityBox && library.hasActivityBoxSession(on: track)
         let scope = LiveTimingModel.Scope(track: track, api: effective, signedIntoActivityBox: signedIn)
         let hasArchive = library.myProfile(on: track) != nil
-        #if DEBUG
         let followsTestPilot = debugOptions && monitor.testPilot?.id == track
-        #else
-        let followsTestPilot = false
-        #endif
         let enabled = selected == track || followsTestPilot || following(track) ||
             (!demo.active && (signedIn || hasArchive || (track == .primo && primoSignedIn)))
         let publicBoard = enabled && !demo.active && model.scope == scope && (

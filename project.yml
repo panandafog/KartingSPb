@@ -6,13 +6,13 @@ options:
 settings:
   base:
     SWIFT_VERSION: '6.0'
-    MARKETING_VERSION: 0.3.0
-    CURRENT_PROJECT_VERSION: 20
+    MARKETING_VERSION: 0.3.1
+    CURRENT_PROJECT_VERSION: 23
     DEVELOPMENT_TEAM: 3HG9ZBM8AV
 packages:
   KartingCore:
     url: https://github.com/panandafog/KartingCore.git
-    exactVersion: 0.20.1
+    exactVersion: 0.20.2
 targets:
   Karting:
     type: application

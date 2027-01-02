@@ -38,9 +38,7 @@ extension PersonalRaceMonitor {
     func activityForDriver(_ sample: PersonalRace) -> RaceActivitySnapshot {
         let personal = current.map { sample.continuesEngineer(for: $0) } == true
         var showName = engineer.selectedEntry != nil && !personal
-        #if DEBUG
         if testPilot != nil && simulation == nil { showName = true }
-        #endif
         let model = board(sample.id)
         let now = Date.now
         let signal = model.signal(at: now)

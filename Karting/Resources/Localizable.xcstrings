@@ -5884,6 +5884,17 @@
         }
       }
     },
+    "Круги без имени пилота сгруппированы по номеру карта. После смены карта лучшее время в итогах может отличаться." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anonymous laps are grouped by kart number. After a kart change, the best lap in the standings may differ from the replay."
+          }
+        }
+      }
+    },
     "Круги и секторы" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9379,6 +9390,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hide all"
+          }
+        }
+      }
+    },
+    "При включении диагностики журнал инженера сохраняется на устройстве. Если скрыть раздел, журнал удалится." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enabling diagnostics saves the race engineer log on this device. Hiding this section clears the log."
+          }
+        }
+      }
+    },
+    "Скрыть настройки диагностики" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide debug options"
           }
         }
       }

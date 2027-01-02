@@ -83,12 +83,10 @@ struct PrimoLiveDriverView: View {
             if details != nil, (try? await Task.sleep(for: .milliseconds(350))) == nil { return }
             await load()
         }
-        #if DEBUG
         .modifier(DebugOptionsToolbar(report: {
             guard let scope = model.scope else { return "Live Timing · no scope" }
             return model.debugReport(for: scope)
         }))
-        #endif
     }
 
     @ViewBuilder
